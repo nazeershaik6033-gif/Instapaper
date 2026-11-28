@@ -5559,7 +5559,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const setRView=v=>{onSetting&&onSetting({routineView:v});vibrate(6);setView(v==='list'?'manage':'today')};
   const viewSwitch=dark=>{const cur=view==='manage'?'list':layoutOf(appK);
     const b=(k,icon,label)=>h('button',{key:k,onClick:()=>setRView(k),'aria-label':label+' view','aria-pressed':cur===k,title:label,className:'act95',
-      style:{width:34,height:28,borderRadius:14,display:'flex',alignItems:'center',justifyContent:'center',transition:'background 160ms',
+      style:{width:dark?34:28,height:28,borderRadius:14,display:'flex',alignItems:'center',justifyContent:'center',transition:'background 160ms',
         background:cur===k?(dark?'#fff':T.fg):'transparent',color:cur===k?(dark?'#000':T.bg):(dark?'#fff':T.fg)}},icon);
     return h('div',{role:'group','aria-label':'View',style:Object.assign({display:'flex',gap:2,padding:3,borderRadius:17,flexShrink:0,pointerEvents:'auto'},
         dark?{background:'rgba(0,0,0,.45)',border:'1px solid rgba(255,255,255,.25)',backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}:{background:T.card})},
@@ -6261,16 +6261,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       :activeTab==='_other'?[{g:null,list:ungrouped}]:[{g:mGroups.find(x=>x.id===activeTab)||null,list:tabList}];
     const shown=sections.map(({g,list})=>({g,list:list.filter(matchQ)})).filter(x=>x.list.length||!q);
     if(!shown.length)return h('div',{style:{textAlign:'center',color:T.sub,fontSize:14,padding:'34px 20px'}},q?'Nothing matches “'+query.trim()+'”.':'No accounts here yet.');
-    /* today's paper is ready (from your auto-paper groups or videos you transcribed): one tap to read it */
-    const paperBanner=paperToday&&onOpenPaper?h('button',{onClick:()=>onOpenPaper(paperToday.id),className:'act98',
-      style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',margin:'6px 0 8px',padding:'12px 14px',borderRadius:16,color:'#fff',
-        background:'linear-gradient(135deg,#124a43,#06201f)',boxShadow:'0 6px 18px rgba(4,20,23,.25)'}},
-      h('span',{style:{width:40,height:40,borderRadius:11,background:'rgba(255,255,255,.12)',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.newspaper(21)),
-      h('span',{style:{flex:1,minWidth:0}},
-        h('span',{style:{display:'block',fontSize:15.5,fontWeight:750}},'Today’s paper is ready'),
-        h('span',{style:{display:'block',fontSize:12.5,opacity:.75,marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},paperToday.stories.length+' stories · '+paperToday.stories.map(x=>x.headline).slice(0,2).join(' · '))),
-      h('span',{style:{fontSize:13,fontWeight:750,padding:'7px 12px',borderRadius:14,background:'linear-gradient(90deg,#7ee06a,#e2ff7e)',color:'#0b2a1c',flexShrink:0}},'Read')):null;
-    return h('div',null,paperBanner,shown.map(({g,list})=>{const key=g?g.id:'_other';
+    return h('div',null,shown.map(({g,list})=>{const key=g?g.id:'_other';
       return h('div',{key,style:{marginBottom:6}},secHead(g,list),shorts&&!shorts.max?shortsEl(key):null,
         list.length?list.map(subRow):h('div',{style:{fontSize:13.5,color:T.sub,padding:'14px 4px'}},'No accounts in this group yet — tap + to add one.'))}));
   };
@@ -6323,7 +6314,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
      buttons in a row overflowed the screen and buried the two that matter. */
   const iconBtn=(icon,onClick,label,o)=>{const x=o||{};
     return h('button',{onClick,disabled:x.disabled,'aria-label':label,className:'act90',
-      style:{position:'relative',display:'flex',alignItems:'center',justifyContent:'center',width:38,height:38,borderRadius:19,flexShrink:0,
+      style:{position:'relative',display:'flex',alignItems:'center',justifyContent:'center',width:x.size||38,height:x.size||38,borderRadius:19,flexShrink:0,
         background:x.active?hexA(T.accent,.16):'transparent',color:x.active?T.accent:T.meta,opacity:x.disabled?.5:1}},
       icon,
       x.badge?h('span',{style:{position:'absolute',top:1,right:0,minWidth:16,height:16,padding:'0 4px',borderRadius:8,background:T.accent,color:'#fff',fontSize:9.5,fontWeight:700,display:'flex',alignItems:'center',justifyContent:'center',pointerEvents:'none',border:'1.5px solid '+T.bg}},x.badge):null)};
@@ -6524,20 +6515,30 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   return h('div',null,
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
-    h('div',{style:{display:'flex',alignItems:'center',gap:4,padding:'8px 10px 4px 14px'}},
+    /* collapsed: one › pill with the period and the new count; tap it and the header springs back */
+    h('div',{style:{overflow:'hidden',maxHeight:hdrMin?64:0,transition:'max-height 460ms cubic-bezier(.22,1,.36,1)'}},
+      h('button',{onClick:()=>setHdrMin(false),'aria-label':'Show the header',tabIndex:hdrMin?0:-1,className:'act95',
+        style:{display:'inline-flex',alignItems:'center',gap:8,margin:'8px 0 6px 14px',height:38,padding:'0 14px 0 10px',borderRadius:19,background:T.card,color:T.fg,fontSize:13.5,fontWeight:650,
+          boxShadow:'0 4px 14px rgba(0,0,0,.12)',transform:hdrMin?'translateX(0)':'translateX(-120%)',opacity:hdrMin?1:0,transition:'transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease'}},
+        h('span',{style:{display:'flex',color:T.accent}},Icons.chevR(17)),curSlot.name,
+        newCount>0?h('span',{style:{fontSize:11.5,fontWeight:800,color:'#fff',background:T.accent,borderRadius:9,padding:'1px 7px'}},newCount>99?'99+':newCount):null)),
+    h('div',{style:{overflow:'hidden',maxHeight:hdrMin?0:640,opacity:hdrMin?0:1,transform:hdrMin?'translateX(-104%)':'none',
+      transition:'max-height 480ms cubic-bezier(.22,1,.36,1), transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease'}},
+    h('div',{style:{display:'flex',alignItems:'center',gap:3,padding:'8px 8px 4px 8px'}},
+      h('button',{onClick:()=>setHdrMin(true),'aria-label':'Hide the header',className:'act90',style:{width:28,height:28,borderRadius:14,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',color:T.meta,background:T.card}},Icons.back(14)),
       /* The period is a labelled pill (the screen shows "now" unless you pick another); the view switch sits beside it */
       h('button',{onClick:()=>setSlotSheet(true),className:'act98','aria-label':'Routine windows',
-        style:{flexShrink:0,display:'flex',alignItems:'center',gap:7,height:36,padding:'0 12px',borderRadius:18,background:sel?hexA(T.accent,.16):T.card,color:sel?T.accent:T.fg,fontSize:13.5,fontWeight:600}},
-        Icons.calendar(15),curSlot.name,
-        win.sel===win.activeSlotId?h('span',{style:{fontSize:10.5,fontWeight:600,color:T.accent}},'now'):h('span',{style:{fontSize:10.5,fontWeight:600,color:T.sub}},fmtClock(curSlot.time))),
-      h('span',{style:{width:6,flexShrink:0}}),viewSwitch(false),
+        style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:36,padding:'0 11px',borderRadius:18,background:sel?hexA(T.accent,.16):T.card,color:sel?T.accent:T.fg,fontSize:13.5,fontWeight:600}},
+        curSlot.name,
+        win.sel===win.activeSlotId?h('span',{'aria-label':'now',title:'Current period',style:{width:7,height:7,borderRadius:4,background:T.accent,flexShrink:0}}):h('span',{style:{fontSize:10.5,fontWeight:600,color:T.sub}},fmtClock(curSlot.time))),
+      h('span',{style:{width:2,flexShrink:0}}),viewSwitch(false),
       h('div',{style:{flex:1}}),
-      iconBtn(Icons.search(19),toggleSearch,'Search',{active:searchOpen}),
-      iconBtn(aiBusy?h(Spinner,{T,size:16}):Icons.ai(19),runDigest,'Summarize what’s new',{badge:newCount>0?(newCount>99?'99+':String(newCount)):'',disabled:aiBusy}),
-      iconBtn(Icons.dots(20),()=>setMoreOpen(true),'More')),
+      iconBtn(Icons.search(18),toggleSearch,'Search',{active:searchOpen,size:32}),
+      iconBtn(aiBusy?h(Spinner,{T,size:16}):Icons.ai(18),runDigest,'Summarize what’s new',{badge:newCount>0?(newCount>99?'99+':String(newCount)):'',disabled:aiBusy,size:32}),
+      iconBtn(Icons.dots(19),()=>setMoreOpen(true),'More',{size:32})),
     appRowM,
     ((total||briefLog.length||kept.length)&&activeTab!=='catchup')?groupRowM:null,
-    (total||briefLog.length||kept.length)?refreshBar:null,
+    (total||briefLog.length||kept.length)?refreshBar:null),
     fixRow,
     searchRow,
     /* Rail and content sit side by side: the rail scrolls (and sticks) on its
