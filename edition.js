@@ -313,7 +313,7 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
     }catch(e){if(alive.current)setErr('Couldn’t lay out the page with AI ('+((e&&e.message)||'error')+') — showing the plain edition.')}
     if(alive.current)setBusy('');
   };
-  useEffect(()=>{if(!ed&&paras.length&&typeof translateEngine==='function'&&translateEngine(S))build(false)},[lang,text.length]);
+  /* (the automatic AI layout is gone: it often failed and showed "Laying out…" / errors; the clean layout is used) */
   /* reading progress */
   const finRef=useRef(false);
   const onScroll=()=>{const el=scRef.current;if(!el)return;const m=el.scrollHeight-el.clientHeight;setProg(m>0?Math.min(1,el.scrollTop/m):1);
@@ -498,7 +498,7 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
               h('span',{style:{color:accent,fontSize:'1.6em',lineHeight:0,verticalAlign:'-.35em',marginRight:4}},'“'),q))))),
         h('div',{style:{textAlign:'center',fontFamily:"'Inter',system-ui",fontSize:12,fontWeight:600,letterSpacing:'.12em',textTransform:'uppercase',opacity:.55,marginTop:24}},'— End of edition —'),
         h('div',{style:{display:'flex',gap:8,justifyContent:'center',flexWrap:'wrap',marginTop:16,fontFamily:"'Inter',system-ui"}},
-          chip(false,'⤓ Download',()=>setPanel('download')),chip(false,'Notes & highlights',()=>setNh('notes')),view.plain?chip(false,'✦ Lay out with AI',()=>build(true)):null))),
+          chip(false,'⤓ Download',()=>setPanel('download')),chip(false,'Notes & highlights',()=>setNh('notes'))))),
     /* selection / highlight bar */
     !selBar&&paras.length?h('div',{style:{position:'absolute',left:'50%',transform:'translateX(-50%)',bottom:'calc(12px + env(safe-area-inset-bottom))',zIndex:3,padding:'6px 12px',borderRadius:16,
       background:bg,border:'1px solid '+rule,boxShadow:'0 4px 16px rgba(0,0,0,.12)',fontFamily:"'Inter',system-ui,sans-serif",fontSize:12,fontWeight:600,whiteSpace:'nowrap',pointerEvents:'none',opacity:.92}},
@@ -537,7 +537,6 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
       row('HTML file','A single file with this layout and fonts; opens offline in any browser',()=>{setPanel(null);(window.InstaShields?window.InstaShields.downloadText:dl)(fileBase+'.html',html(),'text/html')},Icons.file?Icons.file(19):Icons.download(19)),
       row('Save to my library','A copy in Home with highlights, notes and listen-aloud — also on the Editions shelf',saveCopy,Icons.plus(19)))):null,
     panel==='more'?sheet('Edition',h(Fragment,null,
-      row(view.plain?'Lay out with AI':'Lay out again with AI','New headline, sections and pull quotes',()=>{setPanel(null);build(true)},Icons.ai(19)),
       row('Notes & highlights','Your notepad and every highlight',()=>{setPanel(null);setNh('notes')},Icons.notes?Icons.notes(19):null),
       row('Languages',langs.length>1?langs.map(k=>k==='orig'?origName:k).join(' · '):'Add a transcript in another language',()=>setPanel('lang'),EdIcons.lang(19)),
       row('Copy transcript',lang==='orig'?'The original text':lang+' text',()=>{copyText(text);toastFn('Transcript copied');setPanel(null)},Icons.copy(19)),
@@ -640,7 +639,7 @@ function EditionsShelf({T,articles,onOpen,papers,onOpenPaper,onCombine,M}){
         h('div',null,
           h('div',{style:{textAlign:'center',fontFamily:SERIF,fontWeight:900,fontSize:13,borderBottom:'2px double '+T.fg,paddingBottom:4,marginBottom:7,marginRight:18}},'The Daily Transcript'),
           h('div',{style:{fontFamily:SERIF,fontWeight:800,fontSize:15.5,lineHeight:1.2,display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}},(ed&&ed.headline)||a.title),
-          h('div',{style:{fontSize:11,color:T.sub,marginTop:6,fontFamily:"'Inter',system-ui",overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},(a.author||a.source||'')+(ed?'':' · tap to lay out'))))))
+          h('div',{style:{fontSize:11,color:T.sub,marginTop:6,fontFamily:"'Inter',system-ui",overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},(a.author||a.source||''))))))
     :h('button',{onClick:M.onPage,className:'act98',style:{margin:'0 16px',width:'calc(100% - 32px)',textAlign:'left',padding:'14px 16px',borderRadius:12,background:T.card,color:T.sub,fontSize:14,lineHeight:1.45}},
       todayPaper||todayEds.length?'You’ve read today’s editorial. ':'No editorial for today yet. ',h('span',{style:{color:T.accent,fontWeight:650}},'All editions'+(unreadAll?' · '+unreadAll+' unread':'')+' ›')));
 }
@@ -706,7 +705,7 @@ function EditionsPage({T,articles,papers,M,onOpen,onOpenPaper,onClose}){
     const P=it.type==='paper'?it.p:null,a=P?null:it.x.a,ed=P?null:it.x.ed;
     const vid=P?(P.stories.find(x=>x.videoId)||{}).videoId:a.videoId;
     const title=P?(P.label||'Your paper'):((ed&&ed.headline)||a.title);
-    const meta=P?paperMast(P)+(P.kind==='custom'?' · '+P.stories.length+' stories · combined':''):(a.author||'')+(ed?'':' · not laid out yet');
+    const meta=P?paperMast(P)+(P.kind==='custom'?' · '+P.stories.length+' stories · combined':''):(a.author||'');
     const kids=it.kids||[],isOpen=openK.has(keyOf(it));
     const tap=()=>sel?flip(it):P?onOpenPaper(P.id):onOpen(a.id);
     return h('div',{key:keyOf(it),role:'button',onClick:tap,className:'act98',style:{display:'flex',alignItems:'center',gap:12,padding:'10px 4px',borderBottom:'1px solid '+T.hair,cursor:'pointer',background:on?hexA(T.accent,.08):'transparent'}},

@@ -272,6 +272,43 @@ const TRANSCRIBE_SITES=[
   {id:'yt2t',name:'YouTubeToTranscript',sub:'Free · opens straight to this video',url:id=>'https://youtubetotranscript.com/transcript?v='+encodeURIComponent(id),direct:true},
   {id:'tactiq',name:'Tactiq',sub:'Free · instant · captions-based · paste the link',url:()=>'https://tactiq.io/tools/youtube-transcript'}
 ];
+/* Get transcript: no website, no leaving the app. First YouTube's own captions (the caption track listed in the
+   video page, read through the app's proxies), then the transcript website's page read the same way. Resolves to
+   {text, src} or throws; the sheet then falls back to opening the website. */
+const TX_RETURN_KEY='insta_tx_return';
+async function fetchYouTubeTranscript(vid){
+  const tidy=t=>String(t||'').replace(/\s+/g,' ').replace(/\s([,.!?;:])/g,'$1').trim();
+  const asText=raw=>{
+    try{const j=JSON.parse(raw);const segs=[];(j.events||[]).forEach(ev=>(ev.segs||[]).forEach(sg=>{if(sg.utf8)segs.push(sg.utf8)}));if(segs.length)return tidy(segs.join(' '))}catch(e){}
+    const doc=new DOMParser().parseFromString(raw,'text/xml');const ts=[].slice.call(doc.getElementsByTagName('text')).concat([].slice.call(doc.getElementsByTagName('p')));
+    return tidy(ts.map(n=>(n.textContent||'').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&amp;/g,'&')).join(' '));
+  };
+  /* 1. YouTube captions */
+  try{
+    const page=await fetchRawAcross('https://www.youtube.com/watch?v='+vid+'&hl=en',t=>/captionTracks/.test(t),15000);
+    const m=/"captionTracks":(\[.*?\])\s*,\s*"(?:audioTracks|translationLanguages|defaultAudioTrackIndex)/.exec(page);
+    if(m){
+      const tracks=JSON.parse(m[1]);
+      const pick=tracks.find(x=>/^en/.test(x.languageCode)&&x.kind!=='asr')||tracks.find(x=>/^en/.test(x.languageCode))||tracks.find(x=>x.kind!=='asr')||tracks[0];
+      if(pick&&pick.baseUrl){
+        const u=pick.baseUrl.replace(/\\u0026/g,'&');
+        const raw=await fetchRawAcross(u+(u.includes('fmt=')?'':'&fmt=json3'),t=>t&&t.length>50,15000);
+        const text=asText(raw);
+        if(text.length>200)return{text,src:'YouTube captions'+(pick.kind==='asr'?' (auto)':'')+(pick.languageCode&&!/^en/.test(pick.languageCode)?' · '+pick.languageCode:'')};
+      }
+    }
+  }catch(e){}
+  /* 2. the transcript website's page, read in the background */
+  try{
+    const html=await fetchRawAcross('https://youtubetotranscript.com/transcript?v='+encodeURIComponent(vid),t=>/transcript/i.test(t)&&t.length>2000,18000);
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    doc.querySelectorAll('script,style,nav,header,footer,button,noscript').forEach(n=>n.remove());
+    let best='';
+    doc.querySelectorAll('[id*="transcript" i],[class*="transcript" i]').forEach(n=>{const t=tidy(n.textContent);if(t.length>best.length)best=t});
+    if(best.length>400)return{text:best,src:'YouTubeToTranscript'};
+  }catch(e){}
+  throw new Error('no captions');
+}
 const TX_WORKFLOW='transcribe.yml';
 /* Where the Whisper job runs: your own Mac as a self-hosted runner (home
    internet, which YouTube doesn't block) or GitHub's servers (blocked). */
@@ -5491,6 +5528,9 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [pday,setPday]=useState(null);const [filterOpen,setFilterOpen]=useState(false);
   const [ytPl,setYtPl]=useState(null); // YouTube playlist picker: {sel:[urls], link}
   const [todayAcct,setTodayAcct]=useState(null); // Today: one channel picked from the circles row
+  /* the Today header can slide away to the left (‹), leaving a round › tab that brings it back; remembered */
+  const [hdrMin,setHdrMinS]=useState(()=>{try{return localStorage.getItem('insta_rt_hdr')==='1'}catch(e){return false}});
+  const setHdrMin=v=>{vibrate(6);setHdrMinS(v);try{localStorage.setItem('insta_rt_hdr',v?'1':'0')}catch(e){}};
   const todaySwipe=useRef({x:0,y:0,on:false,edge:false});
   useEffect(()=>{onView&&onView(view)},[view]); // the app hides its floating bar on Today
   const [mSel,setMSel]=useState(null); // Manage: ids ticked in Select mode (null = off)
@@ -6368,7 +6408,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
       const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
       return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
-    const padTop=circlesRow?176:92;
+    const padTop=hdrMin?60:(circlesRow?176:92);
+    const SPRING='transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease';
     /* swipe left anywhere — or right from the left edge, like iPhone back — returns to the My Routine list */
     const swipeBack={
       onTouchStart:e=>{if(e.touches.length!==1){todaySwipe.current.on=false;return}const t=e.touches[0];const inRow=!!(e.target&&e.target.closest&&e.target.closest('.sx,input,textarea'));
@@ -6386,9 +6427,18 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         posts,max:false,embedded:true,header:false,height:'100%',padTop:padTop,padBottom:'calc(12px + env(safe-area-inset-bottom))',toastFn,hidden:!!overlayOpen,
         isDone:p=>!!seenMap[p.e.url],onDone:p=>p.earlier?doneEarlier(p):shortsDone(p),
         isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),onTool:vtool,txOf}),
-      h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:4,padding:'calc(10px + '+SAFE_T+') 0 16px',background:'linear-gradient(to bottom,rgba(0,0,0,.8),rgba(0,0,0,.45) 70%,rgba(0,0,0,0))',pointerEvents:'none'}},
+      /* the › tab that brings the header back */
+      h('button',{onClick:()=>setHdrMin(false),'aria-label':'Show the header','aria-hidden':!hdrMin,tabIndex:hdrMin?0:-1,className:'act90',
+        style:{position:'absolute',zIndex:5,top:'calc(10px + '+SAFE_T+')',left:10,width:42,height:42,borderRadius:21,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',
+          background:'rgba(20,20,24,.55)',border:'1px solid rgba(255,255,255,.28)',backdropFilter:'blur(14px)',WebkitBackdropFilter:'blur(14px)',boxShadow:'0 6px 18px rgba(0,0,0,.35)',
+          transform:hdrMin?'translateX(0) scale(1)':'translateX(-72px) scale(.6)',opacity:hdrMin?1:0,pointerEvents:hdrMin?'auto':'none',transition:SPRING}},
+        Icons.chevR(20),
+        totalNew?h('span',{style:{position:'absolute',top:-4,right:-6,minWidth:18,height:18,padding:'0 5px',borderRadius:9,background:'#d62976',color:'#fff',fontSize:10.5,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center'}},totalNew>99?'99+':totalNew):null),
+      h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:4,padding:'calc(10px + '+SAFE_T+') 0 16px',background:'linear-gradient(to bottom,rgba(0,0,0,.8),rgba(0,0,0,.45) 70%,rgba(0,0,0,0))',pointerEvents:'none',
+        transform:hdrMin?'translateX(-104%)':'none',opacity:hdrMin?0:1,transition:SPRING}},
         /* status line: routine window (tap to switch) · total new · last update (tap to refresh) · ⋯ */
-        h('div',{style:{display:'flex',alignItems:'center',gap:0,height:26,padding:'0 6px 0 16px',marginBottom:6,color:'#fff',fontSize:14,pointerEvents:'auto',whiteSpace:'nowrap'}},
+        h('div',{style:{display:'flex',alignItems:'center',gap:0,height:26,padding:'0 6px 0 8px',marginBottom:6,color:'#fff',fontSize:14,pointerEvents:hdrMin?'none':'auto',whiteSpace:'nowrap'}},
+          h('button',{onClick:()=>setHdrMin(true),'aria-label':'Hide the header',className:'act90',style:{width:26,height:26,borderRadius:13,flexShrink:0,marginRight:6,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',background:'rgba(255,255,255,.14)',border:'1px solid rgba(255,255,255,.22)'}},Icons.back(14)),
           h('button',{onClick:()=>setSlotSheet(true),'aria-label':'Period: '+curSlot.name,className:'act95',style:{color:'#fff',fontSize:14.5,fontWeight:700,flexShrink:0}},curSlot.name),
           h('span',{style:{width:8,flexShrink:0}}),viewSwitch(true),h('span',{style:{width:6,flexShrink:0}}),
           h('span',{style:{color:'rgba(255,255,255,.62)',flexShrink:0}},'\u00a0· '+totalNew+' new ·\u00a0'),
@@ -6747,7 +6797,10 @@ function scriptLang(t){
    A paste box saved with the video, online-AI translations kept per
    language, and every way to get a transcript: Whisper on GitHub, Gemini,
    the Claude app, or a transcription website. */
-function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspaper}){
+function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspaper,back}){
+  const [cameBack,setCameBack]=useState(!!back); // returned from a transcript website: Paste is the next step
+  const [savedFrom]=useState(a.transcriptAt||0); // a transcript that lands while this is open shows "Saved ✓"
+  const [fetching,setFetching]=useState(false);
   const vid=videoIdOf(a);
   const job=useTxJob(vid);
   const [draft,setDraft]=useState(a.transcript||'');
@@ -6781,6 +6834,15 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
     }catch(e){toastFn('Tap in the box, then long-press → Paste')}
   };
   const doClear=()=>{if(!confirm('Clear the saved transcript and its translations?'))return;setTab('');setDraft('');save('')};
+  /* one tap: captions fetched in the background; if that fails, the website opens and this sheet waits for Paste */
+  const doFetch=async()=>{
+    setError('');setFetching(true);setBusy('Getting the transcript…');
+    try{const r=await fetchYouTubeTranscript(vid);save(r.text,r.src);if(alive.current){setTab('');setDraft(r.text)}toastFn('Transcript saved')}
+    catch(e){if(alive.current){setBusy('');toastFn('Couldn’t fetch it here — opening YouTubeToTranscript. Copy it there, then come back.');doSite(TRANSCRIBE_SITES.find(x=>x.id==='yt2t'))}}
+    if(alive.current){setBusy('');setFetching(false)}
+  };
+  const doPasteBack=async()=>{setCameBack(false);await doPaste()};
+  const justSaved=(a.transcriptAt||0)>savedFrom&&String(a.transcript||'').trim().length>80;
   const doGemini=async()=>{
     if(!S.geminiKey){setError('Gemini needs a free API key — add one in Settings → AI → Google Gemini.');return}
     setError('');setBusy('Transcribing with Gemini…');
@@ -6802,6 +6864,10 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
     setBusy('');
   };
   const doSite=site=>{
+    /* iOS may reload the app while the website is open: remember this sheet so it comes back, ready to paste */
+    try{localStorage.setItem(TX_RETURN_KEY,JSON.stringify({id:a.id,at:Date.now()}))}catch(e){}
+    const onVis=()=>{if(document.visibilityState==='visible'){setCameBack(true);document.removeEventListener('visibilitychange',onVis)}};
+    document.addEventListener('visibilitychange',onVis);
     copyText(link);
     toastFn(site.direct?'Opening '+site.name+' — copy the transcript, come back, tap Paste':'Link copied — paste it on '+site.name+', then copy the transcript back here');
     openExternalUrl(site.url(vid));
@@ -6910,14 +6976,21 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
     h(ARow,{T,icon:Icons.send(20),label:'Claude app',sub:'Claude writes the transcript there; copy it back and tap Paste',onClick:doClaude}),
     h(ARow,{T,icon:Icons.send(20),label:'DeepSeek app',sub:'Prompt is copied — paste it in DeepSeek (turn on Search), then copy the transcript back and tap Paste',onClick:doDeepSeek}));
 
+  const bigBtn=(label,sub,fn,bg,fg,pulse)=>h('button',{onClick:fn,className:'act98'+(pulse?' fc-pulse':''),style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'13px 15px',borderRadius:14,background:bg,color:fg}},
+    h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:16,fontWeight:750}},label),sub?h('span',{style:{display:'block',fontSize:12.5,opacity:.8,marginTop:2}},sub):null),h('span',{style:{fontSize:20,opacity:.8}},'›'));
   return h(Sheet,{T,onClose,title:'Transcript',maxH:'94%',z:80},
     h('div',{style:{padding:'0 20px 12px',fontSize:13,color:T.meta,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},a.title),
+    justSaved?h('div',{className:'fc-in',style:{margin:'0 20px 12px',padding:'12px 14px',borderRadius:14,background:'#2f9e44',color:'#fff',display:'flex',alignItems:'center',gap:10}},
+      h('span',{style:{fontSize:20}},'✓'),h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:15.5,fontWeight:750}},'Transcript saved'),h('span',{style:{display:'block',fontSize:12.5,opacity:.85}},(a.transcriptSrc||'')+' · '+String(a.transcript||'').split(/\s+/).length.toLocaleString()+' words')),
+      onNewspaper?h('button',{onClick:onNewspaper,className:'act95',style:{padding:'8px 14px',borderRadius:16,background:'#fff',color:'#1f6f31',fontWeight:750,fontSize:14}},'Read'):null)
+    :cameBack?h('div',{style:{padding:'0 20px 12px'}},bigBtn('Paste transcript','Back from the website: tap to paste what you copied',doPasteBack,T.accent,'#fff',true))
+    :!(a.transcript||'').trim()&&!fetching?h('div',{style:{padding:'0 20px 12px'}},bigBtn('Get transcript','One tap · fetched in the background, you stay here',doFetch,T.fg,T.bg,false)):null,
     onNewspaper&&(draft||a.transcript||'').trim()?h('div',{style:{padding:'0 20px 12px'}},
       h('button',{onClick:()=>{if(draft.trim()&&draft!==(a.transcript||''))patch({transcript:draft,transcriptAt:Date.now()});onNewspaper()},className:'act98',
         style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'12px 14px',borderRadius:12,background:'#f3eee2',color:'#1c1a16',border:'1px solid #d9cfb6'}},
         h('span',{style:{fontFamily:"'Playfair Display',Georgia,serif",fontWeight:900,fontSize:20,lineHeight:1}},'📰'),
         h('span',{style:{flex:1}},h('span',{style:{display:'block',fontFamily:"'Playfair Display',Georgia,serif",fontWeight:800,fontSize:16}},'Read as newspaper'),
-          h('span',{style:{display:'block',fontSize:12,opacity:.7,marginTop:2}},'AI front page, sections & pull quotes · download as PDF or HTML')))):null,
+          h('span',{style:{display:'block',fontSize:12,opacity:.7,marginTop:2}},'Newspaper layout · download as PDF or HTML')))):null,
     error?h('div',{style:{margin:'0 20px 12px',padding:'11px 14px',borderRadius:10,background:T.card,fontSize:13,color:T.danger,lineHeight:1.45}},error):null,
     busy?h('div',{style:{margin:'0 20px 12px',padding:'12px 14px',borderRadius:10,background:T.card,display:'flex',alignItems:'center',gap:10,fontSize:13.5,color:T.meta}},h(Spinner,{T,size:16}),busy):null,
     box,
@@ -9889,13 +9962,9 @@ function App(){
     if(body.length<6500){openExternalUrl(base+'&body='+encodeURIComponent(body));toastFn('On GitHub press “Submit new issue”. The page goes up within 15 minutes.')}
     else{copyText(body);openExternalUrl(base);toastFn('Copied. On GitHub paste it into the box, then press “Submit new issue”.')}
   };
-  useEffect(()=>{
-    if(!vidTool||!vidTool.autoRead)return;
-    const a=data.articles.find(x=>x.id===vidTool.id);
-    if(a&&String(a.transcript||'').trim().length>=200&&(a.transcriptAt||0)>vidTool.at){
-      const id=vidTool.id;setVidTool(null);setTimeout(()=>{setEdition({id,panel:null});toastFn('Transcript in · opening the newspaper')},250);
-    }
-  },[data.articles,vidTool]);
+  /* back from a transcript website after iOS reloaded the app: reopen that video's transcript sheet, ready to paste */
+  useEffect(()=>{try{const r=JSON.parse(localStorage.getItem(TX_RETURN_KEY)||'null');localStorage.removeItem(TX_RETURN_KEY);
+    if(r&&r.id&&Date.now()-r.at<30*60000&&dataRef.current.articles.some(x=>x.id===r.id))setTimeout(()=>setVidTool({id:r.id,back:true}),400)}catch(e){}},[]);
   const findVideo=vid=>dataRef.current.articles.find(a=>!a.isEdition&&(a.videoId===vid||ytIdOf(a.url)===vid));
   /* a routine video becomes a library item (once) so it can hold its transcript, editions and notes */
   const ensureVideoArticle=(e,sourceName)=>{
@@ -9950,7 +10019,7 @@ function App(){
     if(kind==='summary'){setAiOpen({articleId:id});return}
     /* Transcribe → read: the transcript sheet asks how (Whisper, Gemini, Claude, a website); the moment a
        transcript lands, the sheet closes and the newspaper edition opens by itself */
-    if(kind==='read'){if(has){setEdition({id,panel:null});return}setVidTool({id,autoRead:true,at:(a&&a.transcriptAt)||0});return}
+    if(kind==='read'){if(has){setEdition({id,panel:null});return}setVidTool({id});return}
     if(kind==='transcript'||!has){if(kind!=='transcript')toastFn('Add the transcript first — it then becomes a newspaper');setVidTool({id});return}
     setEdition({id,panel:kind==='translate'?'translate':kind==='notes'?'notes':null});
   };
@@ -10521,7 +10590,7 @@ function App(){
     sheet&&sheet.type==='editText'?(()=>{const a=byId(sheet.id);return a?h(EditTextSheet,{T,article:a,onClose:()=>setSheet(null),
       onSave:(title,html)=>saveEditedContent(sheet.id,title,html)}):null})():null,
 
-    vidTool&&byId(vidTool.id)?h(TranscriptSheet,{T,S,a:byId(vidTool.id),patch:p=>patchArticle(vidTool.id,p),update,toastFn,onClose:()=>setVidTool(null),
+    vidTool&&byId(vidTool.id)?h(TranscriptSheet,{key:vidTool.id+(vidTool.back?':b':''),T,S,a:byId(vidTool.id),back:!!vidTool.back,patch:p=>patchArticle(vidTool.id,p),update,toastFn,onClose:()=>setVidTool(null),
       onMaximize:()=>{const id=vidTool.id;setVidTool(null);setEdition({id})},onNewspaper:()=>{const id=vidTool.id;setVidTool(null);setEdition({id})}}):null,
     paperBuild&&window.InstaEdition?h(window.InstaEdition.PaperBuilder,{T,S,posts:paperBuild,articles:data.articles,ensure:ensureVideoArticle,patchArticle,toastFn,
       onClose:()=>setPaperBuild(null),onBuilt:p=>{update(d=>({...d,papers:[p,...(d.papers||[])].slice(0,30)}));setPaperBuild(null);setPaperOpen(p.id);toastFn('Today’s paper is ready')}}):null,
