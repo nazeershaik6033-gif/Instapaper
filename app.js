@@ -8964,7 +8964,9 @@ function SourcesSyncBox({T,S,brief,set,toastFn}){
         st.runUrl&&(st.state==='error'||st.state==='building')?h('button',{onClick:()=>openExternalUrl(st.runUrl),style:{fontSize:12.5,color:T.accent,flexShrink:0}},'Log ↗'):null),
       h('div',{style:{display:'flex',gap:8,marginTop:10}},
         h('button',{onClick:()=>syncSourcesNow(brief).then(()=>toastFn('Sent ✓'),e=>toastFn(String(e&&e.message||e))),disabled:st.state==='sending',className:'act95',
-          style:{padding:'10px 16px',borderRadius:10,background:T.accent,color:'#fff',fontSize:14,fontWeight:650,opacity:st.state==='sending'?.5:1}},st.state==='error'?'Try again':'Sync now')))
+          style:{padding:'10px 16px',borderRadius:10,background:T.accent,color:'#fff',fontSize:14,fontWeight:650,opacity:st.state==='sending'?.5:1}},st.state==='error'?'Try again':'Sync now'),
+        h('button',{onClick:()=>{if(confirm('Disconnect GitHub? This removes the saved token from this device. You can paste a new one afterwards.')){set({ghToken:''});toastFn('GitHub disconnected')}},className:'act95',
+          style:{padding:'10px 16px',borderRadius:10,background:T.card,color:'#c2410c',fontSize:14,fontWeight:600,border:'1px solid '+T.hair}},'Disconnect GitHub')))
     :h(Fragment,null,
       h('div',{style:{...small,marginBottom:10}},'Make this automatic (recommended): paste a GitHub token and the app sends your sources itself. You only do this once, and transcripts use the same token.'),
       h('div',{style:{...small,lineHeight:1.7,marginBottom:8}},
@@ -9355,6 +9357,8 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
           '4. Generate, copy, and paste it here:'),
         h('input',{type:'password',value:S.ghToken||'',onChange:e=>set({ghToken:e.target.value.trim()}),placeholder:'github_pat_\u2026',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
           style:{width:'100%',padding:'11px 13px',borderRadius:10,border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:13.5,fontFamily:'ui-monospace,monospace'}}),
+        S.ghToken?h('button',{onClick:()=>{if(confirm('Disconnect GitHub? This removes the saved token from this device.')){set({ghToken:''});toastFn('GitHub disconnected')}},className:'act95',
+          style:{marginTop:8,padding:'8px 14px',borderRadius:10,background:T.card,color:'#c2410c',fontSize:13.5,fontWeight:600,border:'1px solid '+T.hair}},'Disconnect GitHub'):null,
         h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'14px 0 8px'}},'Whisper model'),
         h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:4}},
           WHISPER_MODELS.map(([id,label])=>h('button',{key:id,onClick:()=>set({whisperModel:id}),className:'act95 trc',
