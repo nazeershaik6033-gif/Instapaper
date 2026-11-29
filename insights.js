@@ -213,7 +213,7 @@ function ProgressRing({p,size,T}){
 }
 function greeting(){const h0=new Date().getHours();return h0<5?'Good night':h0<12?'Good morning':h0<17?'Good afternoon':'Good evening'}
 
-function HomeDashboard({T,data,onOpen,onGo}){
+function HomeDashboard({T,data,onOpen,onGo,filterBtn}){
   const [kind,setKind]=useState(()=>{try{return localStorage.getItem('insta_dash_period')||'week'}catch(e){return'week'}});
   const [chart,setChart]=useState('saved');
   const [open,setOpen]=useState(()=>{try{return localStorage.getItem('insta_dash_closed')!=='1'}catch(e){return true}});
@@ -255,7 +255,9 @@ function HomeDashboard({T,data,onOpen,onGo}){
     h('div',{style:{minWidth:0}},
       h('div',{style:{fontSize:12,fontWeight:650,letterSpacing:'.08em',textTransform:'uppercase',color:T.sub}},new Date().toLocaleDateString([],{weekday:'long',day:'numeric',month:'long'})),
       h('div',{style:{fontSize:27,fontWeight:700,fontFamily:SERIF,letterSpacing:'-.015em',lineHeight:1.15,marginTop:3}},greeting())),
-    h('button',{onClick:toggle,className:'act95',style:{padding:'7px 12px',borderRadius:16,background:T.card,color:T.fg,fontSize:12.5,fontWeight:600,flexShrink:0}},open?'Hide insights':'Show insights'));
+    h('div',{style:{display:'flex',alignItems:'center',gap:8,flexShrink:0}},
+      h('button',{onClick:toggle,className:'act95',style:{padding:'7px 12px',borderRadius:16,background:T.card,color:T.fg,fontSize:12.5,fontWeight:600,flexShrink:0}},open?'Hide insights':'Show insights'),
+      filterBtn||null));
   if(!open)return h('div',{style:{padding:'14px 16px 10px'}},hd);
   const seg=h('div',{style:{display:'inline-flex',background:T.card,borderRadius:12,padding:3,gap:2}},
     [['week','Week'],['month','Month']].map(([k,l])=>h('button',{key:k,onClick:()=>setK(k),className:'act95',style:{padding:'6px 16px',borderRadius:9,fontSize:13,fontWeight:650,background:kind===k?T.bg:'transparent',color:kind===k?T.fg:T.sub,boxShadow:kind===k?'0 1px 4px rgba(0,0,0,.12)':'none'}},l)));

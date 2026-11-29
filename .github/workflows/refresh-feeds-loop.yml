@@ -40,7 +40,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      EVERY_MIN: 15
+      EVERY_MIN: 10
       RUN_FOR_MIN: 330
     steps:
       - name: Take over from any older loop
@@ -183,6 +183,8 @@ jobs:
               node scripts/auto-transcribe.mjs routine-sources.json "$pub/feeds/feeds.json" || echo "auto-paper failed $(date -u +%T)"
               publish "$pub/feeds" feeds-data && echo "feeds published $(date -u +%T)" || echo "feeds publish failed $(date -u +%T)"
               if node scripts/build-social-feed.mjs routine-sources.json "$pub/feeds/feeds.json" "$pub/social"; then
+                # channel logos / profile pictures for the app's story rings (once a week per account)
+                node scripts/fetch-avatars.mjs routine-sources.json "$pub/social" || echo "avatars failed $(date -u +%T)"
                 publish "$pub/social" social-feed && echo "social feed published" || echo "social feed publish failed"
                 if [ -n "$MINIFLUX_URL" ] && [ -n "$MINIFLUX_TOKEN" ]; then
                   node scripts/miniflux-sync.mjs routine-sources.json "$pub/social/index.json" || echo "miniflux sync failed"

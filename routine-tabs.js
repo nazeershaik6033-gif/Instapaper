@@ -12,14 +12,13 @@ const {Fragment,useState,useEffect,useMemo,useRef}=React;
 const TABS=[['feed','Feed'],['reels','Reels'],['legacy','Legacy'],['accounts','Accounts']];
 const PINK='#d62976';
 const toBody=el=>window.ReactDOM&&ReactDOM.createPortal?ReactDOM.createPortal(el,document.body):el;
-const GLASS={background:'rgba(28,28,32,.78)',backdropFilter:'blur(16px) saturate(160%)',WebkitBackdropFilter:'blur(16px) saturate(160%)',border:'1px solid rgba(255,255,255,.14)'};
 
 /* ---------- tab row ---------- */
-function RoutineTabBar({T,active,onTab,onSearch,searchOn,dark,badges}){
+function RoutineTabBar({T,tabs,active,onTab,onSearch,searchOn,dark,badges}){
   const fg=dark?'#fff':T.fg,sub=dark?'rgba(255,255,255,.55)':T.sub,hair=dark?'rgba(255,255,255,.12)':T.hair,acc=dark?PINK:T.accent;
   return h('div',{role:'tablist','aria-label':'My Routine',style:{display:'flex',alignItems:'flex-end',height:44,padding:'0 6px 0 8px',borderBottom:'1px solid '+hair}},
     h('div',{className:'sx',style:{display:'flex',alignItems:'flex-end',gap:0,minWidth:0,flex:1,overflowX:'auto',height:'100%'}},
-      TABS.map(([k,l])=>{const on=active===k,n=badges&&badges[k];
+      (tabs||TABS).map(([k,l])=>{const on=active===k,n=badges&&badges[k];
         return h('button',{key:k,role:'tab','aria-selected':on,onClick:()=>onTab(k),className:'act95',
           style:{position:'relative',flexShrink:0,display:'flex',alignItems:'center',gap:4,padding:'0 10px 11px',fontSize:15.5,fontWeight:on?750:600,color:on?fg:sub,whiteSpace:'nowrap',transition:'color 160ms'}},
           l,n?h('span',{style:{fontSize:10.5,fontWeight:800,color:acc,alignSelf:'flex-start',marginTop:-2}},n>99?'99+':String(n)):null,
@@ -46,14 +45,20 @@ function RoutineSearch({T,dark,value,onChange,placeholder}){
 /* ---------- the pill at the bottom that opens the controls ---------- */
 const SLIDERS=s=>h('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round'},
   h('path',{d:'M4 7h9M17 7h3M4 17h3M11 17h9'}),h('circle',{cx:15,cy:7,r:2.2}),h('circle',{cx:9,cy:17,r:2.2}));
-function ControlPill({parts,busy,dot,onClick,hidden}){
-  return h('button',{onClick,'aria-label':'Show options: '+parts.filter(Boolean).join(', '),className:'act95',
-    style:Object.assign({},GLASS,{position:'fixed',zIndex:6,left:'50%',bottom:'calc(16px + env(safe-area-inset-bottom))',maxWidth:'calc(100vw - 32px)',
-      display:'flex',alignItems:'center',gap:8,padding:'0 16px',height:44,borderRadius:22,color:'#fff',fontSize:13.5,fontWeight:650,whiteSpace:'nowrap',
-      boxShadow:'0 10px 28px rgba(0,0,0,.5)',transform:hidden?'translate(-50%,90px)':'translate(-50%,0)',transition:'transform 320ms cubic-bezier(.2,.9,.2,1)'})},
-    h('span',{style:{width:7,height:7,borderRadius:4,flexShrink:0,background:dot||'#4a7fd4',animation:busy?'spk 900ms linear infinite':'none'}}),
-    h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',minWidth:0}},parts.filter(Boolean).map((p,i)=>h(Fragment,{key:i},i?h('span',{style:{opacity:.45,margin:'0 6px'}},'·'):null,p))),
-    h('span',{style:{display:'flex',opacity:.85,flexShrink:0}},SLIDERS(15)));
+function ControlPill({T,parts,busy,dot,onClick,hidden,onHome}){
+  /* glass in the app's own colours: light frosted on light themes, dark on dark */
+  const dk=!T||isDarkTheme(T.id);
+  const glass={background:dk?'rgba(28,28,32,.78)':hexA(T.bg,.82),backdropFilter:'blur(18px) saturate(170%)',WebkitBackdropFilter:'blur(18px) saturate(170%)',
+    border:'1px solid '+(dk?'rgba(255,255,255,.14)':hexA(T.fg,.08)),color:dk?'#fff':T.fg,boxShadow:dk?'0 10px 28px rgba(0,0,0,.5)':'0 10px 30px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.06)'};
+  return h('div',{className:'rt-pill',style:{position:'fixed',zIndex:6,left:'50%',bottom:'calc(16px + env(safe-area-inset-bottom))',maxWidth:'calc(100vw - 24px)',display:'flex',alignItems:'center',gap:8,
+      transform:hidden?'translate(-50%,96px)':'translate(-50%,0)',opacity:hidden?0:1,transition:'transform 460ms var(--spring), opacity 260ms ease',willChange:'transform'}},
+    onHome?h('button',{onClick:onHome,'aria-label':'Home screen',title:'Home',className:'act90',
+      style:Object.assign({},glass,{flexShrink:0,width:44,height:44,borderRadius:22,display:'flex',alignItems:'center',justifyContent:'center'})},Icons.home?Icons.home(19):'⌂'):null,
+    h('button',{onClick,'aria-label':'Show options: '+parts.filter(Boolean).join(', '),className:'act95',
+      style:Object.assign({},glass,{minWidth:0,display:'flex',alignItems:'center',gap:8,padding:'0 16px',height:44,borderRadius:22,fontSize:13.5,fontWeight:650,whiteSpace:'nowrap'})},
+      h('span',{style:{width:7,height:7,borderRadius:4,flexShrink:0,background:dot||'#4a7fd4',animation:busy?'spk 900ms linear infinite':'none'}}),
+      h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',minWidth:0}},parts.filter(Boolean).map((p,i)=>h(Fragment,{key:i},i?h('span',{style:{opacity:.45,margin:'0 6px'}},'·'):null,p))),
+      h('span',{style:{display:'flex',opacity:.85,flexShrink:0}},SLIDERS(15))));
 }
 
 /* ---------- the bottom sheet with every control ---------- */
@@ -120,10 +125,16 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
   const [ix,setIx]=useState(ixCache.j);
   const [ixFailed,setIxFailed]=useState(false);
   const sync=typeof useSourcesSync==='function'?useSourcesSync():{};
+  /* sent through a GitHub issue (no token): remember when, and keep re-checking the job's list each minute until it lists them */
+  const [sentAt,setSentAtS]=useState(()=>{try{return+localStorage.getItem('insta_acct_sent')||0}catch(e){return 0}});
+  const setSentAt=v=>{setSentAtS(v);try{v?localStorage.setItem('insta_acct_sent',String(v)):localStorage.removeItem('insta_acct_sent')}catch(e){}};
   useEffect(()=>{let alive=true;loadIndex(false).then(j=>{if(!alive)return;setIx(j);setIxFailed(!j)});return()=>{alive=false}},[sync.state]);
+  useEffect(()=>{if(!sentAt)return;let alive=true;
+    const iv=setInterval(()=>loadIndex(true).then(j=>{if(alive&&j){setIx(j);setIxFailed(false)}}),60000);
+    return()=>{alive=false;clearInterval(iv)}},[sentAt]);
   const nPosts=(n,w)=>n+' '+(n===1?w:w+'s');
   const q=String(query||'').trim().toLowerCase();
-  const all=items.filter(it=>srcOf(it)!=='web');
+  const all=items.map(it=>typeof fixSocialItem==='function'?fixSocialItem(it):it).filter(it=>srcOf(it)!=='web');
   const plats=SRC_DEF.filter(([k])=>k!=='web'&&all.some(it=>srcOf(it)===k));
   const pk=plat==='muted'||plat==='all'||plats.some(([k])=>k===plat)?plat:'all';
   const hd=it=>{if(it.socialHandle)return'@'+String(it.socialHandle).replace(/^@/,'');if(it.kind==='telegram'&&it.handle)return'@'+it.handle;
@@ -134,6 +145,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
   const statusOf=it=>{
     if(it.muted)return{tone:'mute',text:'Muted · hidden from Feed, Reels and Legacy'};
     const p=srcOf(it);const c=feeds[it.id];const n=c&&c.entries?c.entries.length:0;
+    if(BRIDGED_PLATS[p]&&!bridgedHandle(it))return{tone:'wait',text:'App shortcut · opens '+platName(p)+', no account to follow'};
     if(BRIDGED_PLATS[p]){
       const a=ixAcct(it);
       if(!ix)return n?{tone:'ok',text:nPosts(n,'post')}:{tone:'wait',text:ixFailed?'No posts yet':'Checking…'};
@@ -145,7 +157,11 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
     if(p==='youtube')return{tone:'wait',text:'Finding the channel… (Edit it if this stays)'};
     return{tone:'warn',text:'Profile only · no feed',fix:'auto'};
   };
-  const unsynced=all.filter(it=>!it.muted&&BRIDGED_PLATS[srcOf(it)]&&ix&&!ixAcct(it));
+  const unsynced=all.filter(it=>!it.muted&&BRIDGED_PLATS[srcOf(it)]&&bridgedHandle(it)&&ix&&!ixAcct(it));
+  /* waiting on GitHub: sent less than 25 minutes ago and the job hasn't rebuilt since (it runs every few minutes) */
+  const waiting=!!sentAt&&unsynced.length>0&&Date.now()-sentAt<25*60000&&!(ix&&ix.builtAt>sentAt+60000);
+  const stillMissing=!!sentAt&&unsynced.length>0&&!waiting;
+  useEffect(()=>{if(sentAt&&ix&&!unsynced.length)setSentAt(0)},[ix,unsynced.length]);
   const shown=all.filter(it=>(pk==='all'?true:pk==='muted'?!!it.muted:srcOf(it)===pk)&&(!q||((it.name||'')+' '+hd(it)+' '+gName(it.groupId)+' '+platName(srcOf(it))).toLowerCase().indexOf(q)>=0))
     .sort((a,b)=>(!!a.muted-!!b.muted)||String(a.name||'').localeCompare(String(b.name||''),undefined,{sensitivity:'base'}));
   /* sections: by app on All, by group inside one app */
@@ -161,7 +177,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
   const doSync=()=>{
     if(!hasSources(brief))return;
     if(GH_TOKEN_NOW){toastFn('Sending your accounts to GitHub…');syncSourcesNow(brief).then(()=>toastFn('Sent ✓ Their posts arrive in about 2 minutes'),e=>toastFn(String(e&&e.message||e)))}
-    else setupServerRefresh(brief,toastFn);
+    else{setupServerRefresh(brief,toastFn);setSentAt(Date.now())}
   };
   const fix=(it,how)=>{if(how==='sync')doSync();else if(how==='backup')onConnect(it);else if(how==='auto')onAutoFeed(it)};
   const TONE={ok:'#2f9e44',warn:'#d97706',bad:T.danger,wait:T.sub,mute:T.sub};
@@ -179,7 +195,8 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
       style:{display:'flex',alignItems:'center',gap:12,padding:'10px 6px',borderRadius:12,background:on?hexA(T.accent,.08):'transparent',opacity:it.muted?.55:1,cursor:'pointer'}},
       sel?h('span',{style:{width:22,height:22,borderRadius:11,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid '+(on?T.accent:T.hair),background:on?T.accent:'transparent',color:'#fff'}},on?Icons.check(13):null):null,
       h('span',{style:{position:'relative',width:44,height:44,borderRadius:22,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',background:groupColor(it.id),color:'#fff',fontSize:17,fontWeight:800}},
-        nm.replace(/^@/,'').charAt(0).toUpperCase(),
+        h('span',{style:{position:'absolute',inset:0,borderRadius:'50%',overflow:'hidden',display:'flex',alignItems:'center',justifyContent:'center'}},
+          h(window.AvatarPic,{it,fallback:nm.replace(/^@/,'').charAt(0).toUpperCase()})),
         h('span',{style:{position:'absolute',right:-3,bottom:-3,width:19,height:19,borderRadius:10,background:T.bg,display:'flex',alignItems:'center',justifyContent:'center',color:T.meta}},(SRC_ICON[srcOf(it)]||SRC_ICON.web)(12))),
       h('span',{style:{flex:1,minWidth:0}},
         h('span',{style:{display:'block',fontSize:15,fontWeight:650,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},nm),
@@ -198,12 +215,14 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
     /* the one thing that stops new accounts showing posts: the feed job doesn't know them yet */
     unsynced.length||sync.state==='building'||sync.state==='sending'||(sync.state==='error'&&sync.err)?h('div',{style:{margin:'10px 2px 6px',padding:'12px 14px',borderRadius:14,background:sync.state==='error'?hexA(T.danger,.1):hexA('#d97706',.12)}},
       h('div',{style:{fontSize:14,fontWeight:700,color:T.fg,marginBottom:3}},
-        sync.state==='building'||sync.state==='sending'?'Adding your accounts to the feed job…':sync.state==='error'?'Couldn’t send your accounts':unsynced.length+' new account'+(unsynced.length===1?'':'s')+' can’t show posts yet'),
+        sync.state==='building'||sync.state==='sending'||waiting?'Adding your accounts to the feed job…':sync.state==='error'?'Couldn’t send your accounts':stillMissing?unsynced.length+' account'+(unsynced.length===1?' is':'s are')+' still missing from the feed job':unsynced.length+' new account'+(unsynced.length===1?'':'s')+' can’t show posts yet'),
       h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5}},
         sync.state==='building'||sync.state==='sending'?(typeof syncLabel==='function'?syncLabel(sync):'Building…')
           :sync.state==='error'?sync.err
+          :waiting?'Sent '+fmtAgo(sentAt)+'. GitHub applies it on its next run (usually within 15 minutes); this updates by itself.'
+          :stillMissing?'The job ran but didn’t get '+unsynced.slice(0,3).map(it=>cleanName(it)||hd(it)).join(', ')+(unsynced.length>3?' and '+(unsynced.length-3)+' more':'')+'. Check the issue was submitted (not just opened), then send again.'
           :unsynced.slice(0,4).map(it=>cleanName(it)||hd(it)).join(', ')+(unsynced.length>4?' and '+(unsynced.length-4)+' more':'')+' aren’t on your GitHub feed job, which fetches Instagram and X posts for free. Send them once and their posts arrive within minutes.'),
-      sync.state==='building'||sync.state==='sending'?null:h('button',{onClick:doSync,className:'act95',style:{marginTop:10,padding:'9px 14px',borderRadius:11,background:T.fg,color:T.bg,fontSize:13.5,fontWeight:700}},GH_TOKEN_NOW?'Send now':'Send on GitHub (1 tap)')):null,
+      sync.state==='building'||sync.state==='sending'||waiting?null:h('button',{onClick:doSync,className:'act95',style:{marginTop:10,padding:'9px 14px',borderRadius:11,background:T.fg,color:T.bg,fontSize:13.5,fontWeight:700}},GH_TOKEN_NOW?'Send now':stillMissing?'Send again':'Send on GitHub (1 tap)')):null,
     h('div',{className:'sx',style:{display:'flex',gap:7,overflowX:'auto',padding:'10px 2px 8px'}},
       pchip('all','All',all.length),
       plats.map(([k,l])=>pchip(k,k==='x'?'X':l,all.filter(it=>srcOf(it)===k).length)),
