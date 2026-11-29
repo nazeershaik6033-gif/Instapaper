@@ -6,14 +6,48 @@
 <meta name="theme-color" content="#ffffff"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<meta name="apple-mobile-web-app-title" content="Instapaper"/>
+<meta name="apple-mobile-web-app-title" content="Evolve"/>
 <meta name="mobile-web-app-capable" content="yes"/>
 <meta name="description" content="Save and store articles for reading: offline, on-the-go, anytime, anywhere, perfectly formatted."/>
 <link rel="apple-touch-icon" href="icon-180.png"/>
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"/>
 <link rel="manifest" href="manifest.json"/>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%23141416'/%3E%3Crect x='12' y='8' width='12' height='2.6' fill='%23f8f8f6'/%3E%3Crect x='16' y='8' width='4' height='20' fill='%23f8f8f6'/%3E%3Crect x='12' y='25.4' width='12' height='2.6' fill='%23f8f8f6'/%3E%3C/svg%3E"/>
-<title>Instapaper</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%230a2a2a'/%3E%3Cpath%20d='M32.0%2029.0%20L32.3%2028.8%20L32.7%2028.7%20L33.1%2028.6%20L33.6%2028.6%20L34.0%2028.7%20L34.5%2028.8%20L35.0%2028.9%20L35.4%2029.2%20L35.9%2029.4%20L36.3%2029.8%20L36.7%2030.2%20L37.0%2030.7%20L37.3%2031.2%20L37.6%2031.8%20L37.7%2032.5%20L37.8%2033.1%20L37.8%2033.8%20L37.8%2034.5%20L37.6%2035.2%20L37.4%2035.9%20L37.1%2036.6%20L36.7%2037.3%20L36.1%2037.9%20L35.6%2038.5%20L34.9%2039.0%20L34.2%2039.5%20L33.4%2039.8%20L32.5%2040.1%20L31.6%2040.3%20L30.7%2040.4%20L29.7%2040.4%20L28.7%2040.2%20L27.8%2040.0%20L26.8%2039.6%20L25.9%2039.2%20L25.0%2038.6%20L24.2%2037.9%20L23.4%2037.1%20L22.7%2036.2%20L22.2%2035.2%20L21.7%2034.1%20L21.3%2033.0%20L21.1%2031.8%20L21.0%2030.6%20L21.1%2029.4%20L21.2%2028.1%20L21.6%2026.9%20L22.0%2025.7%20L22.6%2024.5%20L23.4%2023.4%20L24.3%2022.4%20L25.3%2021.4%20L26.4%2020.6%20L27.6%2019.9%20L28.9%2019.3%20L30.3%2018.8%20L31.8%2018.6%20L33.3%2018.4%20L34.8%2018.5%20L36.3%2018.7%20L37.8%2019.1%20L39.3%2019.6%20L40.7%2020.4%20L42.1%2021.3%20L43.3%2022.3%20L44.5%2023.5%20L45.5%2024.8%20L46.4%2026.3%20L47.1%2027.9%20L47.6%2029.5%20L48.0%2031.2%20L48.2%2033.0%20L48.1%2034.8%20L47.9%2036.6%20L47.5%2038.4%20L46.8%2040.2%20L46.0%2041.8%20L45.0%2043.4%20L43.8%2044.9%20L42.4%2046.3%20L40.8%2047.5%20L39.2%2048.6%20L37.4%2049.4%20L35.4%2050.1%20L33.5%2050.5%20L31.4%2050.8%20L29.3%2050.8%20L27.2%2050.5%20L25.2%2050.1%20L23.1%2049.4%20L21.2%2048.5%20L19.3%2047.3%20L17.6%2046.0%20L16.0%2044.4%20L14.6%2042.7%20L13.4%2040.8%20L12.3%2038.7%20L11.5%2036.6%20L11.0%2034.3%20L10.7%2032.0%20L10.6%2029.6%20L10.8%2027.3%20L11.3%2024.9%20L12.0%2022.6%20L13.0%2020.4%20L14.3%2018.3%20L15.8%2016.3%20L17.5%2014.4%20L19.4%2012.8%20L21.5%2011.4%20L23.7%2010.2%20L26.1%209.2%20L28.7%208.5%20L31.2%208.1%20L33.9%208.0%20L36.5%208.2%20L39.2%208.6%20L41.8%209.4%20L44.3%2010.4%20L46.7%2011.8'%20fill='none'%20stroke='%23b6f55a'%20stroke-width='5'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E"/>
+<title>Evolve</title>
+<script>
+/* When embedded in another app (Naz Trades) inside an iframe, iOS Safari
+   mis-applies "maximum-scale" / "viewport-fit=cover" and renders the app
+   zoomed-in. Normalise the viewport so it lays out 1:1 with the frame. */
+try{
+  if(window.self!==window.top){
+    var _vp=document.querySelector('meta[name="viewport"]');
+    if(_vp)_vp.setAttribute('content','width=device-width, initial-scale=1.0');
+  }
+}catch(e){}
+</script>
+<script>
+/* iPhone home-screen apps with a see-through status bar: iOS can size the page as if the screen were
+   shorter by the top inset, leaving an empty strip at the bottom. Measure the real height and stretch
+   the app (and every full-screen layer) to the true bottom edge. --vgap is 0 where the bug is absent. */
+(function(){
+  function fit(){
+    try{
+      var r=document.documentElement,g=0;
+      var standalone=window.navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+      if(standalone&&/iPhone|iPod/.test(navigator.userAgent)&&window.self===window.top){
+        var land=window.innerWidth>window.innerHeight;
+        var full=land?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);
+        g=Math.round(full-window.innerHeight);if(g<0||g>110)g=0;
+      }
+      r.style.setProperty('--vgap',g+'px');r.style.setProperty('--app-h',window.innerHeight+'px');
+      if(g>0)r.classList.add('vgap');else r.classList.remove('vgap');
+      window.__screenFit={inner:window.innerHeight,screen:screen.height,gap:g,standalone:standalone};
+    }catch(e){}
+  }
+  fit();window.addEventListener('resize',fit);window.addEventListener('orientationchange',function(){setTimeout(fit,300)});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')setTimeout(fit,100)});
+})();
+</script>
 <script>
 /* paint the saved theme before anything renders to avoid a flash */
 try{
@@ -34,20 +68,41 @@ try{
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Merriweather:ital,wght@0,400;0,700;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Inter:wght@400;500;600&family=Noto+Serif+Telugu:wght@400;600&family=Noto+Serif+Devanagari:wght@400;600&display=swap" rel="stylesheet"/>
+<!-- Bootstrap: used only for its img-fluid / table-responsive utilities that keep
+     scraped article content (oversized images, tables, embeds) from forcing
+     horizontal scroll in the reader. Loaded before our own <style> block so our
+     rules win the cascade on any overlapping selector. -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" crossorigin/>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js" crossorigin></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" crossorigin defer></script>
 <style>
 *{-webkit-tap-highlight-color:transparent;box-sizing:border-box}
 html{height:-webkit-fill-available;height:100dvh}
-body{min-height:-webkit-fill-available;min-height:100dvh;margin:0;padding:0;background:#fff;overflow:hidden;overscroll-behavior-y:none;-webkit-font-smoothing:antialiased;-webkit-touch-callout:none}
+html.vgap,html.vgap body{height:calc(var(--app-h,100dvh) + var(--vgap,0px));min-height:calc(var(--app-h,100dvh) + var(--vgap,0px))}
+/* once the page is stretched to the real height, fixed layers and bars line up with the true bottom by themselves */
+body{font-family:var(--uif);min-height:-webkit-fill-available;min-height:100dvh;margin:0;padding:0;background:#fff;overflow:hidden;overscroll-behavior-y:none;-webkit-font-smoothing:antialiased;-webkit-touch-callout:none}
 #root{height:100dvh;margin:0;padding:0;overflow:hidden}
 div,span,button,h1,h2,h3,h4,h5,h6,p,label{-webkit-user-select:none;user-select:none}
 button{border:none;background:none;padding:0;color:inherit;font:inherit;cursor:pointer}
+button{font-family:inherit}
 input,textarea,select{-webkit-user-select:text!important;user-select:text!important;-webkit-touch-callout:default;touch-action:auto;font-size:16px;font-family:inherit}
 input:focus,textarea:focus,select:focus{outline:none}
 a{-webkit-touch-callout:default}
 .sx::-webkit-scrollbar,.sy::-webkit-scrollbar{display:none}
 .sx,.sy{scrollbar-width:none}
+/* Vertical lists/panels: momentum-scroll, but don't let an overscroll at the
+   top/bottom chain into the body and rubber-band the whole app; don't let
+   accidentally-wide content force a sideways scrollbar either. */
+.sy{overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;overflow-x:hidden}
+.sx{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+/* centered phone frame so the mobile layout doesn't stretch on wide screens */
+.appframe{position:relative;width:100%;height:100dvh}
+html.vgap .appframe{height:calc(var(--app-h,100dvh) + var(--vgap,0px))}
+@media(min-width:520px){
+  body{display:flex;justify-content:center;background:#0a0a0a!important}
+  .appframe{max-width:440px;transform:translateZ(0);box-shadow:0 0 0 1px rgba(255,255,255,.06),0 24px 70px rgba(0,0,0,.6)}
+}
 .spl{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#fff;color:#1c1c1e;font-family:'Playfair Display',Georgia,serif;font-weight:600;font-size:30px;z-index:200;transition:opacity 320ms}
 .spl.hide{opacity:0;pointer-events:none}
 @keyframes fdk{from{opacity:0}to{opacity:1}}
@@ -57,7 +112,61 @@ a{-webkit-touch-callout:default}
 @keyframes slk{from{transform:translateX(-100%)}to{transform:translateX(0)}}
 .slid{animation:slk 260ms cubic-bezier(.2,.9,.2,1) both}
 @keyframes spk{to{transform:rotate(360deg)}}
+/* My Routine: one spring for everything, tab changes glide in from the side you're heading, cards rise in once */
+:root{--spring:cubic-bezier(.22,1.25,.36,1);--glide:cubic-bezier(.2,.9,.2,1)}
+@keyframes rtTabR{from{opacity:0;transform:translate3d(32px,0,0)}to{opacity:1;transform:none}}
+@keyframes rtTabL{from{opacity:0;transform:translate3d(-32px,0,0)}to{opacity:1;transform:none}}
+@keyframes rtCard{from{opacity:0;transform:translate3d(0,16px,0) scale(.985)}to{opacity:1;transform:none}}
+.rt-tabR{animation:rtTabR 420ms var(--glide) backwards}.rt-tabL{animation:rtTabL 420ms var(--glide) backwards}
+.rt-card{animation:rtCard 520ms var(--glide) backwards;content-visibility:auto;contain-intrinsic-size:auto 560px}
+.rt-rise{animation:rtCard 520ms var(--glide) backwards}
+.rt-sheet-row{transition:transform 360ms var(--spring),background-color 180ms ease}
+html.motion-subtle .rt-tabR,html.motion-subtle .rt-tabL,html.motion-subtle .rt-card,html.motion-subtle .rt-rise{animation-duration:200ms}
 .spin{animation:spk 800ms linear infinite}
+@keyframes ppk{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
+.ppin{transform-origin:bottom right;animation:ppk 190ms cubic-bezier(.2,.9,.2,1) both}
+.fc-pop{animation:fcpop 460ms cubic-bezier(.2,1.4,.4,1) both}
+@keyframes fcpop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}
+.fc-in{animation:pgk 260ms cubic-bezier(.2,.8,.2,1) both}
+.fc-pulse{animation:fcp 1.5s ease-in-out infinite}
+@keyframes fcp{0%,100%{box-shadow:0 0 0 0 rgba(0,122,255,.5)}50%{box-shadow:0 0 0 9px rgba(0,122,255,0)}}
+.img-fade{opacity:0;transition:opacity 260ms ease-out}.img-fade.on{opacity:1}
+.soc-in{animation:pgk 240ms cubic-bezier(.2,.8,.2,1) both}
+html.motion-off .fc-pop,html.motion-off .fc-in,html.motion-off .fc-pulse,html.motion-off .soc-in{animation:none}
+@media (prefers-reduced-motion:reduce){html:not(.motion-forced) .fc-pop,html:not(.motion-forced) .fc-in,html:not(.motion-forced) .fc-pulse,html:not(.motion-forced) .soc-in{animation:none}}
+.addtile{animation:addk 360ms cubic-bezier(.2,1.3,.4,1) backwards}
+@keyframes addk{from{transform:translateY(10px) scale(.86);opacity:0}to{transform:none;opacity:1}}
+:root{--uif:-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif}
+/* ---- motion: Settings → Display & Motion (rich · subtle · off); iPhone Reduce Motion is respected ---- */
+@keyframes suk2{from{transform:translateY(70px) scale(.985);opacity:0}to{transform:none;opacity:1}}
+@keyframes fdk2{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+@keyframes pgk{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes tabk{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+@keyframes shm{to{background-position:-200% 0}}
+@keyframes cff{to{transform:translate3d(var(--dx),110vh,0) rotate(var(--rot));opacity:.9}}
+html.motion-rich .shn{animation:suk2 460ms cubic-bezier(.16,1.22,.36,1) both}
+html.motion-rich .fdin{animation:fdk2 280ms cubic-bezier(.2,.8,.2,1) both}
+html.motion-rich .act95,html.motion-rich .act90{transition:transform 320ms cubic-bezier(.2,1.5,.4,1)}
+html.motion-rich .act98{transition:transform 320ms cubic-bezier(.2,1.5,.4,1),opacity 150ms,background-color 150ms}
+html.motion-rich .act98:active{transform:scale(.97);opacity:.8}
+.pgin{animation:pgk 340ms cubic-bezier(.2,.9,.2,1) backwards} /* "backwards", not "both": a transform kept after the animation would trap position:fixed sheets inside the page */
+html.motion-subtle .pgin{animation-duration:180ms}
+.tabpop{animation:tabk 420ms cubic-bezier(.2,1.2,.4,1) both}
+/* floating bottom nav: gliding highlight pill (squash & stretch on the move) and a springy, glowing + */
+.navpill{transition:transform 480ms cubic-bezier(.34,1.3,.5,1)}
+.navgoo{animation:navgoo 480ms cubic-bezier(.3,1.2,.5,1) both}
+@keyframes navgoo{0%{transform:scale(.82,.86);opacity:.55}40%{transform:scale(1.22,.9);opacity:1}72%{transform:scale(.96,1.04)}100%{transform:none}}
+.navplus{transition:transform 560ms cubic-bezier(.2,1.7,.4,1),box-shadow 300ms}
+.navplusb:active .navplus{transform:scale(.82);transition-duration:130ms}
+/* book reader: chapter / page arrivals */
+.bkinR{animation:bkinR 300ms cubic-bezier(.2,.85,.25,1) both}.bkinL{animation:bkinL 300ms cubic-bezier(.2,.85,.25,1) both}.bkfade{animation:fdk2 240ms ease both}
+@keyframes bkinR{from{transform:translate3d(36%,0,0);opacity:.2}to{transform:none;opacity:1}}
+@keyframes bkinL{from{transform:translate3d(-36%,0,0);opacity:.2}to{transform:none;opacity:1}}
+.shimmer{background:linear-gradient(90deg,rgba(127,127,127,.12) 25%,rgba(127,127,127,.24) 50%,rgba(127,127,127,.12) 75%);background-size:200% 100%;animation:shm 1.2s linear infinite}
+html.motion-off *:not(.spin),html.motion-off *:not(.spin)::before,html.motion-off *:not(.spin)::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}
+@media (prefers-reduced-motion:reduce){html:not(.motion-forced) *:not(.spin){animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}
+html.ui-bold body{-webkit-text-stroke:.32px currentColor}
+.cff{position:fixed;top:-14px;width:8px;height:14px;border-radius:2px;z-index:9999;pointer-events:none;animation:cff linear forwards}
 .act90:active{transform:scale(.9)}
 .act95:active{transform:scale(.95)}
 .act98{transition:background-color 150ms}
@@ -66,12 +175,15 @@ a{-webkit-touch-callout:default}
 .trc{transition:background-color 180ms,border-color 180ms,color 180ms,opacity 180ms}
 /* ---------- reader content ---------- */
 .rc,.rc *{-webkit-user-select:text!important;user-select:text!important}
+.rc{overflow-wrap:anywhere;word-break:break-word}
 .rc p{margin:0 0 1.15em}
 .rc h2,.rc h3,.rc h4,.rc h5,.rc h6{line-height:1.3;margin:1.5em 0 .6em;font-weight:700}
 .rc h2{font-size:1.32em}
 .rc h3{font-size:1.18em}
 .rc h4,.rc h5,.rc h6{font-size:1.05em}
 .rc img{max-width:100%;height:auto;border-radius:7px;margin:1.3em auto;display:block}
+.rc iframe,.rc video,.rc embed,.rc object{max-width:100%}
+.rc table{max-width:100%}
 .rc figure{margin:1.3em 0}
 .rc figcaption{font-size:.78em;color:var(--meta);text-align:center;margin-top:-.6em;line-height:1.45}
 .rc blockquote{margin:1.3em 0;padding:.1em 0 .1em 1.1em;border-left:3px solid var(--hair);font-style:italic;color:inherit}
@@ -83,27 +195,76 @@ a{-webkit-touch-callout:default}
 .rc code{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.86em;background:var(--card);border-radius:4px;padding:1px 5px}
 .rc pre code{background:none;padding:0}
 .rc hr{border:none;border-top:1px solid var(--hair);margin:2em auto;width:40%}
+.rc.mag h2,.rc.mag h3,.rc.mag h4{font-family:'Inter',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-weight:750;letter-spacing:-.018em;line-height:1.25}
+.rc.mag h2{font-size:1.38em;margin:1.7em 0 .55em}.rc.mag h3{font-size:1.2em}
+.rc.mag p{margin:0 0 1.2em}
+.rc.mag strong,.rc.mag b{font-weight:700}
+.rc.mag blockquote{margin:1.8em 0;padding:.2em 0 .2em 1.15em;border-left:3px solid currentColor;font-style:normal;font-weight:500;font-size:1.06em;line-height:1.55}
+.rc.mag img{border-radius:16px;margin:1.6em auto}
+.rc.mag figcaption{font-family:'Inter',-apple-system,system-ui,sans-serif;font-size:.74em}
+.rc.mag ul li::marker,.rc.mag ol li::marker{color:var(--meta)}
+.rc.mag hr{width:22%;border-top-width:2px}
 .rc mark.hl{background:var(--hl);color:inherit;border-radius:2px;padding:.5px 0;cursor:pointer}
 .rc mark.hl.hln{border-bottom:2px dotted #c9a227}
-/* ---------- paged (book) mode ---------- */
-.paged .rc img,.paged img{max-height:62vh;object-fit:contain;break-inside:avoid;-webkit-column-break-inside:avoid}
-.paged .rc figure,.paged .rc pre,.paged .rc blockquote,.paged .rc li{break-inside:avoid;-webkit-column-break-inside:avoid}
-.paged h1{break-after:avoid;-webkit-column-break-after:avoid}
+.rc mark.fnd{background:#ffd54d;color:#1c1c1e;border-radius:2px;padding:.5px 0}
+.rc mark.fnd.cur{background:#ff9430;color:#1c1c1e}
 input[type=range]{-webkit-appearance:none;appearance:none;height:26px;background:transparent}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(128,128,136,.35)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.12);box-shadow:0 1px 5px rgba(0,0,0,.3);margin-top:-9px}
 </style>
 </head>
 <body>
-<div class="spl" id="spl">Instapaper</div>
+<div class="spl" id="spl">Evolve</div>
 <div id="root"></div>
+<script>
+/* Watchdog: if the app hasn't mounted shortly after load, the cached app.js
+   or React runtime is probably broken — clear caches + service worker once and
+   reload to self-heal. If the app did mount, just fade the splash out. */
+setTimeout(function(){
+  var root=document.getElementById('root');
+  var spl=document.getElementById('spl');
+  var mounted=root&&root.childElementCount>0;
+  if(mounted){try{sessionStorage.removeItem('insta_recover')}catch(e){}if(spl)spl.classList.add('hide');return;}
+  var tried;try{tried=sessionStorage.getItem('insta_recover')}catch(e){}
+  if(!tried){
+    try{sessionStorage.setItem('insta_recover','1')}catch(e){}
+    var reload=function(){location.reload()};
+    var jobs=[];
+    try{if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}))}catch(e){}
+    try{if(navigator.serviceWorker)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}))}catch(e){}
+    Promise.all(jobs).then(reload,reload);
+  }else if(spl){
+    spl.innerHTML='<div style="text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px;color:#76767c;padding:30px;line-height:1.55">Couldn’t load Evolve.<br/>Check your connection, then fully close and reopen the app.</div>';
+  }
+},7000);
+</script>
+<script src="shields.js"></script>
+<script src="social.js"></script>
+<script src="insights.js"></script>
+<script src="edition.js"></script>
+<script src="browser.js"></script>
+<script src="books.js"></script>
+<script src="ocr.js"></script>
+<script src="routine-social.js"></script>
+<script src="routine-tabs.js"></script>
+<script src="home-topics.js"></script>
 <script src="app.js"></script>
 <script>
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){
     navigator.serviceWorker.register('sw.js').catch(function(){});
+    var refreshing=false;
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(!refreshing){refreshing=true;window.location.reload()}
+    });
   });
 }
+/* Fallback: if React never mounts (CDN blocked, JS error before createRoot, etc.)
+   hide the splash after 8 s so the user isn't permanently stuck on the loading screen. */
+setTimeout(function(){
+  var s=document.getElementById('spl');
+  if(s&&!s.classList.contains('hide'))s.classList.add('hide');
+},8000);
 </script>
 </body>
 </html>

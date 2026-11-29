@@ -1,20 +1,30 @@
-/* Instapaper PWA service worker — offline app shell + runtime caching */
-const CACHE = 'instapaper-shell-v12';
-const SHELL = ['./', './index.html', './app.js', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
-const RUNTIME_HOSTS = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+/* Evolve PWA service worker — offline app shell + runtime caching */
+/* redeploy trigger: retry Pages deploy after a transient GitHub Pages failure */
+const CACHE = 'instapaper-shell-v207';
+/* big libraries fetched on demand (the PDF reader) live in their own cache so app updates don't re-download them */
+const LIB_CACHE = 'insta-libs-v1';
+const SHELL = ['./', './index.html', './app.js', './shields.js', './social.js', './insights.js', './edition.js', './browser.js', './books.js', './ocr.js', './routine-social.js', './routine-tabs.js', './home-topics.js', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png',
+  './newspaper.html', './newspaper.js', './newspaper.manifest.json',
+  'https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js',
+  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css',
+  'https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js'];
+const RUNTIME_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE)
-      .then(c => Promise.allSettled(SHELL.map(u => c.add(u))))
+      /* cache: 'reload' skips the phone's web cache, so a new version never caches old files */
+      .then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, { cache: 'reload' })))))
       .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', e => {
+  /* old app shells go; downloaded ad-block lists (insta-filters-*) outlive app updates */
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== LIB_CACHE && !k.startsWith('insta-filters')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -22,7 +32,8 @@ self.addEventListener('activate', e => {
 async function staleWhileRevalidate(req, navFallback) {
   const c = await caches.open(CACHE);
   const cached = await c.match(req, { ignoreSearch: navFallback });
-  const net = fetch(req).then(res => {
+  /* always check the server for a newer file (a navigation request can't take options, so use its URL) */
+  const net = fetch(req.mode === 'navigate' ? req.url : req, { cache: 'no-cache' }).then(res => {
     if (res && res.ok) c.put(req, res.clone()).catch(() => {});
     return res;
   }).catch(() => null);
@@ -37,7 +48,7 @@ async function staleWhileRevalidate(req, navFallback) {
 }
 
 async function cacheFirst(req) {
-  const c = await caches.open(CACHE);
+  const c = await caches.open(/\/pdf\.js\/|tesseract|@tesseract\.js-data|html2canvas|jspdf/.test(req.url) ? LIB_CACHE : CACHE);
   const cached = await c.match(req);
   if (cached) return cached;
   try {
