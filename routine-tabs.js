@@ -1,0 +1,290 @@
+/* Instapaper — My Routine › tabs: Feed · Reels · Legacy · Accounts
+   - RoutineTabBar: the underlined tab row with a search button (dark over the full-screen feed, themed on pages)
+   - RoutineSearch: the search field it opens; each tab filters its own content with it
+   - ControlPill + ControlSheet: everything that used to sit on top of the feed (period, app, group, day, refresh,
+     playlist / paper) lives in one bottom sheet, opened from a small pill at the bottom of the screen
+   - AccountsView: every account and channel you follow — add, bulk import, edit, mute, move to a group, delete,
+     and whether its posts are actually reaching the app (with the one tap that fixes it)
+   Loaded before app.js; app.js globals (h, Icons, Sheet, ARow, SRC_DEF, SRC_ICON, srcOf, hasFeed, …) are used at call time. */
+(function(){
+'use strict';
+const {Fragment,useState,useEffect,useMemo,useRef}=React;
+const TABS=[['feed','Feed'],['reels','Reels'],['legacy','Legacy'],['accounts','Accounts']];
+const PINK='#d62976';
+const toBody=el=>window.ReactDOM&&ReactDOM.createPortal?ReactDOM.createPortal(el,document.body):el;
+const GLASS={background:'rgba(28,28,32,.78)',backdropFilter:'blur(16px) saturate(160%)',WebkitBackdropFilter:'blur(16px) saturate(160%)',border:'1px solid rgba(255,255,255,.14)'};
+
+/* ---------- tab row ---------- */
+function RoutineTabBar({T,active,onTab,onSearch,searchOn,dark,badges}){
+  const fg=dark?'#fff':T.fg,sub=dark?'rgba(255,255,255,.55)':T.sub,hair=dark?'rgba(255,255,255,.12)':T.hair,acc=dark?PINK:T.accent;
+  return h('div',{role:'tablist','aria-label':'My Routine',style:{display:'flex',alignItems:'flex-end',height:44,padding:'0 6px 0 8px',borderBottom:'1px solid '+hair}},
+    h('div',{className:'sx',style:{display:'flex',alignItems:'flex-end',gap:0,minWidth:0,flex:1,overflowX:'auto',height:'100%'}},
+      TABS.map(([k,l])=>{const on=active===k,n=badges&&badges[k];
+        return h('button',{key:k,role:'tab','aria-selected':on,onClick:()=>onTab(k),className:'act95',
+          style:{position:'relative',flexShrink:0,display:'flex',alignItems:'center',gap:4,padding:'0 10px 11px',fontSize:15.5,fontWeight:on?750:600,color:on?fg:sub,whiteSpace:'nowrap',transition:'color 160ms'}},
+          l,n?h('span',{style:{fontSize:10.5,fontWeight:800,color:acc,alignSelf:'flex-start',marginTop:-2}},n>99?'99+':String(n)):null,
+          h('span',{style:{position:'absolute',left:10,right:10,bottom:-1,height:2.5,borderRadius:2,background:acc,transform:on?'scaleX(1)':'scaleX(0)',transition:'transform 220ms cubic-bezier(.2,.9,.2,1)'}}))})),
+    h('button',{onClick:onSearch,'aria-label':searchOn?'Close search':'Search','aria-pressed':!!searchOn,className:'act90',
+      style:{flexShrink:0,alignSelf:'center',width:36,height:36,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',
+        background:searchOn?(dark?'#fff':T.fg):(dark?'rgba(255,255,255,.12)':T.card),color:searchOn?(dark?'#000':T.bg):fg}},
+      searchOn?Icons.x(17):Icons.search(17)));
+}
+
+/* ---------- search field ---------- */
+function RoutineSearch({T,dark,value,onChange,placeholder}){
+  const ref=useRef(null);
+  useEffect(()=>{const t=setTimeout(()=>{try{ref.current&&ref.current.focus({preventScroll:true})}catch(e){}},60);return()=>clearTimeout(t)},[]);
+  const fg=dark?'#fff':T.fg,sub=dark?'rgba(255,255,255,.55)':T.sub;
+  return h('div',{style:{padding:'8px 12px 6px'}},
+    h('div',{style:{display:'flex',alignItems:'center',gap:9,borderRadius:12,padding:'9px 12px',background:dark?'rgba(255,255,255,.12)':T.search,border:'1px solid '+(value?(dark?'rgba(255,255,255,.5)':T.accent):(dark?'rgba(255,255,255,.12)':T.hair))}},
+      h('span',{style:{display:'flex',color:sub,flexShrink:0}},Icons.search(16)),
+      h('input',{ref,value,onChange:e=>onChange(e.target.value),placeholder,autoCapitalize:'none',autoCorrect:'off',spellCheck:false,enterKeyHint:'search',
+        style:{flex:1,minWidth:0,border:'none',background:'transparent',color:fg,fontSize:15.5,outline:'none'}}),
+      value?h('button',{onClick:()=>onChange(''),'aria-label':'Clear search',className:'act90',style:{display:'flex',color:sub,flexShrink:0}},Icons.x(16)):null));
+}
+
+/* ---------- the pill at the bottom that opens the controls ---------- */
+const SLIDERS=s=>h('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round'},
+  h('path',{d:'M4 7h9M17 7h3M4 17h3M11 17h9'}),h('circle',{cx:15,cy:7,r:2.2}),h('circle',{cx:9,cy:17,r:2.2}));
+function ControlPill({parts,busy,dot,onClick,hidden}){
+  return h('button',{onClick,'aria-label':'Show options: '+parts.filter(Boolean).join(', '),className:'act95',
+    style:Object.assign({},GLASS,{position:'fixed',zIndex:6,left:'50%',bottom:'calc(16px + env(safe-area-inset-bottom))',maxWidth:'calc(100vw - 32px)',
+      display:'flex',alignItems:'center',gap:8,padding:'0 16px',height:44,borderRadius:22,color:'#fff',fontSize:13.5,fontWeight:650,whiteSpace:'nowrap',
+      boxShadow:'0 10px 28px rgba(0,0,0,.5)',transform:hidden?'translate(-50%,90px)':'translate(-50%,0)',transition:'transform 320ms cubic-bezier(.2,.9,.2,1)'})},
+    h('span',{style:{width:7,height:7,borderRadius:4,flexShrink:0,background:dot||'#4a7fd4',animation:busy?'spk 900ms linear infinite':'none'}}),
+    h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',minWidth:0}},parts.filter(Boolean).map((p,i)=>h(Fragment,{key:i},i?h('span',{style:{opacity:.45,margin:'0 6px'}},'·'):null,p))),
+    h('span',{style:{display:'flex',opacity:.85,flexShrink:0}},SLIDERS(15)));
+}
+
+/* ---------- the bottom sheet with every control ---------- */
+function ControlSheet(props){
+  /* picking an app, group, period or day applies it and closes the sheet: one tap, back to the feed */
+  const pc=fn=>v=>{fn(v);props.onClose()};
+  return ControlSheetBody(Object.assign({},props,{onApp:pc(props.onApp),onGroup:pc(props.onGroup),onSlot:pc(props.onSlot),onDay:pc(props.onDay)}));
+}
+function ControlSheetBody({T,title,apps,appK,onApp,groups,grpK,onGroup,slots,slotK,activeSlotId,onSlot,onEditSlots,days,dayK,onDay,todayN,status,statusBad,refreshing,onRefresh,onFix,actions,onClose}){
+  const lbl=t=>h('div',{style:{fontSize:11,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub,margin:'16px 2px 9px'}},t);
+  const chip=(key,label,on,fn,n,dot)=>h('button',{key,onClick:fn,'aria-pressed':!!on,className:'act95',
+    style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 13px',borderRadius:11,fontSize:13.5,fontWeight:on?700:600,whiteSpace:'nowrap',
+      background:on?T.fg:T.card,color:on?T.bg:T.fg,transition:'background 140ms,color 140ms'}},
+    dot?h('span',{style:{width:7,height:7,borderRadius:4,background:dot,flexShrink:0}}):null,label,
+    n?h('span',{style:{fontSize:11,fontWeight:800,opacity:on?.75:.55}},n>99?'99+':String(n)):null);
+  const row=children=>h('div',{className:'sx',style:{display:'flex',gap:7,overflowX:'auto',paddingBottom:2,flexWrap:'wrap'}},children);
+  return h(Sheet,{portal:true,T,onClose,title:title||'Show in Feed',z:80,maxH:'88%'},
+    h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
+      apps.length>1?h(Fragment,null,lbl('Apps'),
+        h('div',{style:{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:'12px 8px'}},
+          apps.map(a=>{const on=a.k===appK;
+            return h('button',{key:a.k,onClick:()=>onApp(a.k),'aria-pressed':on,className:'act95',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:6,color:T.fg,fontSize:12,fontWeight:on?700:500}},
+              h('span',{style:{position:'relative',width:58,height:58,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',background:on?T.fg:T.card,color:on?T.bg:T.fg,transition:'background 140ms'}},
+                (SRC_ICON[a.k]||SRC_ICON.web)(23),
+                a.n?h('span',{style:{position:'absolute',top:-5,right:-6,minWidth:20,height:20,padding:'0 6px',borderRadius:10,background:PINK,color:'#fff',fontSize:10.5,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid '+T.sheet}},a.n>99?'99+':a.n):null),
+              a.l)}))):null,
+      groups&&groups.length?h(Fragment,null,lbl('Groups'),row([chip('all','All',grpK==='all',()=>onGroup('all'))].concat(groups.map(g=>chip(g.id,g.name,grpK===g.id,()=>onGroup(g.id),g.n,g.color))))):null,
+      slots&&slots.length?h(Fragment,null,lbl('Period'),row([chip('_now','Now',!slotK,()=>onSlot(null))].concat(slots.map(s=>chip(s.id,s.name+(s.id===activeSlotId?' •':''),slotK===s.id,()=>onSlot(s.id))))
+        .concat(onEditSlots?[h('button',{key:'_e',onClick:onEditSlots,className:'act95','aria-label':'Edit periods',style:{flexShrink:0,height:34,padding:'0 11px',borderRadius:11,color:T.accent,fontSize:13,fontWeight:650}},'Edit')]:[]))):null,
+      days?h(Fragment,null,lbl('Day'),row([chip('_today','Today',!dayK,()=>onDay(null),todayN)].concat(days.map(d=>chip(d.key,d.label,dayK===d.key,()=>onDay(d.key),d.n))))):null,
+      h('div',{style:{display:'flex',gap:8,marginTop:20}},
+        h('button',{onClick:onRefresh,disabled:refreshing,className:'act95',style:{flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:7,padding:'12px',borderRadius:13,background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,opacity:refreshing?.6:1}},
+          h('span',{style:{display:'flex',animation:refreshing?'spk 900ms linear infinite':'none'}},Icons.refresh(16)),refreshing?'Refreshing…':'Refresh')),
+      h('div',{style:{fontSize:12,color:statusBad?T.danger:T.sub,textAlign:'center',marginTop:9,lineHeight:1.45}},status,
+        onFix?h('button',{onClick:onFix,style:{color:T.accent,fontWeight:650,fontSize:12,marginLeft:6}},'Fix'):null),
+      actions&&actions.filter(Boolean).length?h('div',{style:{marginTop:14,borderRadius:14,background:T.card,overflow:'hidden'}},
+        actions.filter(Boolean).map((a,i)=>h('button',{key:i,onClick:a.onClick,className:'act98',style:{display:'flex',alignItems:'center',gap:13,width:'100%',textAlign:'left',padding:'12px 14px',color:T.fg,borderTop:i?'1px solid '+T.hair:'none'}},
+          h('span',{style:{display:'flex',color:T.meta,flexShrink:0}},a.icon),
+          h('span',{style:{flex:1,minWidth:0}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:600}},a.label),a.sub?h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:1}},a.sub):null),
+          h('span',{style:{display:'flex',color:T.hair}},Icons.chevR(14))))):null));
+}
+
+/* ---------- Accounts ---------- */
+const PLAT_OF_URL=u=>/youtu\.?be/i.test(u)?'youtube':/instagram\.com/i.test(u)?'instagram':/(^|\/\/|\.)(x|twitter)\.com/i.test(u)?'x':/(^|\/\/)(t|telegram)\.me\//i.test(u)?'telegram':/threads\.(net|com)/i.test(u)?'threads':/bsky\.app/i.test(u)?'bluesky':/reddit\.com/i.test(u)?'reddit':/substack\.com/i.test(u)?'substack':'';
+const platName=k=>((SRC_DEF.find(x=>x[0]===k)||[0,k])[1]);
+const cleanName=it=>String(it.name||'').replace(/\s·\s(Instagram|X|Threads|Bluesky|Mastodon|Reddit|Telegram|YouTube|Substack)$/,'');
+const keyOf=it=>{const p=srcOf(it);const hd=String(it.socialHandle||it.handle||it.channelId||it.url||'').replace(/^@/,'').toLowerCase();return p+':'+hd};
+/* the free-feed index the GitHub job publishes (each bridged account's status), read once per minute at most */
+let ixCache={at:0,j:null,p:null};
+function loadIndex(force){
+  if(!force&&ixCache.j&&Date.now()-ixCache.at<60000)return Promise.resolve(ixCache.j);
+  if(ixCache.p)return ixCache.p;
+  ixCache.p=fetchWithTimeout(socialFeedIndexUrl(),{cache:'no-store'},9000).then(r=>r.ok?r.json():null).then(j=>{ixCache={at:Date.now(),j,p:null};return j},()=>{ixCache.p=null;return ixCache.j});
+  return ixCache.p;
+}
+
+function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,onMove,onDelete,onOpen,onConnect,onAutoFeed,toastFn,padBottom}){
+  const [plat,setPlat]=useState('all');
+  const [sel,setSel]=useState(null);           // ids ticked in Select mode
+  const [act,setAct]=useState(null);           // account whose actions are open
+  const [bulk,setBulk]=useState(null);         // bulk import: {plat, text, groupId}
+  const [moveMany,setMoveMany]=useState(null); // ids to move
+  const [delMany,setDelMany]=useState(null);   // ids to delete
+  const [ix,setIx]=useState(ixCache.j);
+  const [ixFailed,setIxFailed]=useState(false);
+  const sync=typeof useSourcesSync==='function'?useSourcesSync():{};
+  useEffect(()=>{let alive=true;loadIndex(false).then(j=>{if(!alive)return;setIx(j);setIxFailed(!j)});return()=>{alive=false}},[sync.state]);
+  const nPosts=(n,w)=>n+' '+(n===1?w:w+'s');
+  const q=String(query||'').trim().toLowerCase();
+  const all=items.filter(it=>srcOf(it)!=='web');
+  const plats=SRC_DEF.filter(([k])=>k!=='web'&&all.some(it=>srcOf(it)===k));
+  const pk=plat==='muted'||plat==='all'||plats.some(([k])=>k===plat)?plat:'all';
+  const hd=it=>{if(it.socialHandle)return'@'+String(it.socialHandle).replace(/^@/,'');if(it.kind==='telegram'&&it.handle)return'@'+it.handle;
+    const m=String(it.url||'').match(/youtube\.com\/(@[\w.\-]+)/);return m?m[1]:it.kind==='youtube'?'YouTube channel':domainOf(it.url||'')};
+  const gName=id=>{const g=groups.find(x=>x.id===id);return g?g.name:''};
+  /* is this account's content reaching the app? */
+  const ixAcct=it=>{const p=srcOf(it),h0=bridgedHandle(it).toLowerCase();return ix&&(ix.accounts||[]).find(a=>a.platform===p&&String(a.handle||'').toLowerCase()===h0)};
+  const statusOf=it=>{
+    if(it.muted)return{tone:'mute',text:'Muted · hidden from Feed, Reels and Legacy'};
+    const p=srcOf(it);const c=feeds[it.id];const n=c&&c.entries?c.entries.length:0;
+    if(BRIDGED_PLATS[p]){
+      const a=ixAcct(it);
+      if(!ix)return n?{tone:'ok',text:nPosts(n,'post')}:{tone:'wait',text:ixFailed?'No posts yet':'Checking…'};
+      if(!a)return{tone:'warn',text:'Not on your feed job yet · posts can’t arrive',fix:'sync'};
+      if(a.status==='ok')return{tone:a.stale?'warn':'ok',text:nPosts(a.posts||n,'post')+' · via '+(a.via||'free feed')+(a.stale?' · last good copy':''),fix:a.stale?'backup':null};
+      return{tone:'bad',text:'Free feed blocked for this account',fix:'backup'};
+    }
+    if(hasFeed(it))return n?{tone:'ok',text:nPosts(n,p==='youtube'?'video':'post')+(c.fetchedAt?' · '+fmtAgo(c.fetchedAt):'')}:{tone:'wait',text:p==='youtube'&&!it.channelId?'Finding the channel…':'No posts fetched yet',fix:p==='youtube'?null:'auto'};
+    if(p==='youtube')return{tone:'wait',text:'Finding the channel… (Edit it if this stays)'};
+    return{tone:'warn',text:'Profile only · no feed',fix:'auto'};
+  };
+  const unsynced=all.filter(it=>!it.muted&&BRIDGED_PLATS[srcOf(it)]&&ix&&!ixAcct(it));
+  const shown=all.filter(it=>(pk==='all'?true:pk==='muted'?!!it.muted:srcOf(it)===pk)&&(!q||((it.name||'')+' '+hd(it)+' '+gName(it.groupId)+' '+platName(srcOf(it))).toLowerCase().indexOf(q)>=0))
+    .sort((a,b)=>(!!a.muted-!!b.muted)||String(a.name||'').localeCompare(String(b.name||''),undefined,{sensitivity:'base'}));
+  /* sections: by app on All, by group inside one app */
+  const sections=useMemo(()=>{
+    const m=new Map();const keyF=pk==='all'||pk==='muted'?(it=>'p:'+srcOf(it)):(it=>'g:'+(groups.some(g=>g.id===it.groupId)?it.groupId:''));
+    shown.forEach(it=>{const k=keyF(it);if(!m.has(k))m.set(k,[]);m.get(k).push(it)});
+    const out=[...m.entries()].map(([k,list])=>({k,list,title:k.startsWith('p:')?platName(k.slice(2)):(gName(k.slice(2))||'Not in a group')}));
+    const ord=k=>k.startsWith('p:')?SRC_DEF.findIndex(x=>x[0]===k.slice(2)):(k==='g:'?1e6:groups.findIndex(g=>'g:'+g.id===k));
+    return out.sort((a,b)=>ord(a.k)-ord(b.k));
+  },[shown.map(x=>x.id+(x.muted?'m':'')+x.groupId).join(),pk]);
+  const setMuted=(ids,on)=>{onBrief(b=>({...b,items:(b.items||[]).map(x=>ids.includes(x.id)?{...x,muted:on||undefined}:x)}));toastFn(on?(ids.length===1?'Muted':'Muted '+ids.length):(ids.length===1?'Unmuted':'Unmuted '+ids.length));setSel(null)};
+  const flip=id=>setSel(c=>{const x=c||[];return x.includes(id)?x.filter(y=>y!==id):x.concat([id])});
+  const doSync=()=>{
+    if(!hasSources(brief))return;
+    if(GH_TOKEN_NOW){toastFn('Sending your accounts to GitHub…');syncSourcesNow(brief).then(()=>toastFn('Sent ✓ Their posts arrive in about 2 minutes'),e=>toastFn(String(e&&e.message||e)))}
+    else setupServerRefresh(brief,toastFn);
+  };
+  const fix=(it,how)=>{if(how==='sync')doSync();else if(how==='backup')onConnect(it);else if(how==='auto')onAutoFeed(it)};
+  const TONE={ok:'#2f9e44',warn:'#d97706',bad:T.danger,wait:T.sub,mute:T.sub};
+
+  const pchip=(k,label,n)=>{const on=pk===k;return h('button',{key:k,onClick:()=>{setPlat(k);setSel(null)},'aria-pressed':on,className:'act95',
+    style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 12px',borderRadius:17,fontSize:13.5,fontWeight:on?700:600,whiteSpace:'nowrap',
+      background:on?T.fg:'transparent',color:on?T.bg:T.meta,border:'1px solid '+(on?T.fg:T.hair)}},
+    SRC_ICON[k]?h('span',{style:{display:'flex'}},SRC_ICON[k](14)):null,label,h('span',{style:{fontSize:11.5,opacity:.55,fontWeight:700}},String(n)))};
+  const tbtn=(label,icon,fn,primary)=>h('button',{onClick:fn,className:'act95',style:{flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:6,height:38,borderRadius:12,fontSize:13.5,fontWeight:650,
+    background:primary?T.fg:T.card,color:primary?T.bg:T.fg}},icon,label);
+
+  const rowEl=it=>{
+    const st=statusOf(it),on=!!(sel&&sel.includes(it.id)),nm=cleanName(it)||'Account';
+    return h('div',{key:it.id,role:'button',tabIndex:0,onClick:()=>sel?flip(it.id):setAct(it),onContextMenu:e=>{e.preventDefault();setSel(c=>(c||[]).includes(it.id)?c:(c||[]).concat([it.id]))},className:'act98',
+      style:{display:'flex',alignItems:'center',gap:12,padding:'10px 6px',borderRadius:12,background:on?hexA(T.accent,.08):'transparent',opacity:it.muted?.55:1,cursor:'pointer'}},
+      sel?h('span',{style:{width:22,height:22,borderRadius:11,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid '+(on?T.accent:T.hair),background:on?T.accent:'transparent',color:'#fff'}},on?Icons.check(13):null):null,
+      h('span',{style:{position:'relative',width:44,height:44,borderRadius:22,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',background:groupColor(it.id),color:'#fff',fontSize:17,fontWeight:800}},
+        nm.replace(/^@/,'').charAt(0).toUpperCase(),
+        h('span',{style:{position:'absolute',right:-3,bottom:-3,width:19,height:19,borderRadius:10,background:T.bg,display:'flex',alignItems:'center',justifyContent:'center',color:T.meta}},(SRC_ICON[srcOf(it)]||SRC_ICON.web)(12))),
+      h('span',{style:{flex:1,minWidth:0}},
+        h('span',{style:{display:'block',fontSize:15,fontWeight:650,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},nm),
+        h('span',{style:{display:'block',fontSize:12.5,color:T.sub,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',marginTop:1}},[hd(it),pk==='all'||pk==='muted'?gName(it.groupId):platName(srcOf(it))].filter(Boolean).join(' · ')),
+        h('span',{style:{display:'flex',alignItems:'center',gap:5,fontSize:12,color:TONE[st.tone],marginTop:2,fontWeight:600,overflow:'hidden',whiteSpace:'nowrap'}},
+          h('span',{style:{width:6,height:6,borderRadius:3,background:TONE[st.tone],flexShrink:0}}),h('span',{style:{overflow:'hidden',textOverflow:'ellipsis'}},st.text))),
+      !sel&&st.fix&&st.fix!=='sync'?h('button',{onClick:e=>{e.stopPropagation();fix(it,st.fix)},className:'act95',style:{flexShrink:0,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,background:hexA(T.accent,.12),color:T.accent}},st.fix==='backup'?'Add backup':'Turn on'):null,
+      !sel?h('span',{style:{display:'flex',color:T.hair,flexShrink:0}},Icons.chevR(15)):null);
+  };
+
+  const ids=sel||[];
+  const selPlats=[...new Set(ids.map(id=>{const it=all.find(x=>x.id===id);return it?platOfItem(it):null}))];
+  const moveGroups=ids2=>{const its=ids2.map(id=>all.find(x=>x.id===id)).filter(Boolean);const ps=[...new Set(its.map(platOfItem))];return ps.length===1?groups.filter(g=>(g.platform||null)===(ps[0]||null)):[]};
+
+  return h('div',{style:{padding:'0 12px'}},
+    /* the one thing that stops new accounts showing posts: the feed job doesn't know them yet */
+    unsynced.length||sync.state==='building'||sync.state==='sending'||(sync.state==='error'&&sync.err)?h('div',{style:{margin:'10px 2px 6px',padding:'12px 14px',borderRadius:14,background:sync.state==='error'?hexA(T.danger,.1):hexA('#d97706',.12)}},
+      h('div',{style:{fontSize:14,fontWeight:700,color:T.fg,marginBottom:3}},
+        sync.state==='building'||sync.state==='sending'?'Adding your accounts to the feed job…':sync.state==='error'?'Couldn’t send your accounts':unsynced.length+' new account'+(unsynced.length===1?'':'s')+' can’t show posts yet'),
+      h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5}},
+        sync.state==='building'||sync.state==='sending'?(typeof syncLabel==='function'?syncLabel(sync):'Building…')
+          :sync.state==='error'?sync.err
+          :unsynced.slice(0,4).map(it=>cleanName(it)||hd(it)).join(', ')+(unsynced.length>4?' and '+(unsynced.length-4)+' more':'')+' aren’t on your GitHub feed job, which fetches Instagram and X posts for free. Send them once and their posts arrive within minutes.'),
+      sync.state==='building'||sync.state==='sending'?null:h('button',{onClick:doSync,className:'act95',style:{marginTop:10,padding:'9px 14px',borderRadius:11,background:T.fg,color:T.bg,fontSize:13.5,fontWeight:700}},GH_TOKEN_NOW?'Send now':'Send on GitHub (1 tap)')):null,
+    h('div',{className:'sx',style:{display:'flex',gap:7,overflowX:'auto',padding:'10px 2px 8px'}},
+      pchip('all','All',all.length),
+      plats.map(([k,l])=>pchip(k,k==='x'?'X':l,all.filter(it=>srcOf(it)===k).length)),
+      all.some(it=>it.muted)?pchip('muted','Muted',all.filter(it=>it.muted).length):null),
+    h('div',{style:{display:'flex',gap:8,padding:'2px 2px 8px'}},
+      sel?h(Fragment,null,
+          tbtn(ids.length===shown.length&&ids.length?'None':'All',null,()=>setSel(ids.length===shown.length?[]:shown.map(x=>x.id))),
+          tbtn('Cancel',null,()=>setSel(null),true))
+        :h(Fragment,null,
+          tbtn('Add',Icons.plus(16),()=>onAdd(pk==='all'||pk==='muted'?'youtube':pk),true),
+          tbtn('Bulk import',Icons.download(15),()=>setBulk({plat:pk==='all'||pk==='muted'?'instagram':pk,text:'',groupId:''})),
+          tbtn('Select',Icons.checkCircle(15),()=>setSel([])))),
+    !shown.length?h('div',{style:{textAlign:'center',color:T.sub,fontSize:14,padding:'36px 20px',lineHeight:1.55}},q?'No accounts match “'+String(query).trim()+'”.':'No accounts here yet. Tap Add, or Bulk import to paste a list.'):null,
+    sections.map(s=>h('div',{key:s.k,style:{marginBottom:6}},
+      h('div',{style:{position:'sticky',top:0,zIndex:2,background:T.bg,display:'flex',alignItems:'center',gap:8,padding:'12px 6px 6px',borderBottom:'1px solid '+T.hair,marginBottom:2}},
+        h('span',{style:{flex:1,fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.meta}},s.title+'  ·  '+s.list.length)),
+      s.list.map(rowEl))),
+    h('div',{style:{height:padBottom||'calc(120px + env(safe-area-inset-bottom))'}}),
+
+    /* select bar */
+    sel?toBody(h('div',{className:'fdin',style:{position:'fixed',left:12,right:12,bottom:'calc('+((typeof NAV_LIFT==='number'?NAV_LIFT:74)+8)+'px + env(safe-area-inset-bottom))',zIndex:45,background:T.sheet,border:'1px solid '+T.hair,borderRadius:18,boxShadow:'0 10px 34px rgba(0,0,0,.18)',padding:'10px',display:'flex',alignItems:'center',gap:6}},
+      h('span',{style:{flex:1,minWidth:0,fontSize:14,fontWeight:650,color:T.fg,paddingLeft:4}},ids.length+' selected'),
+      h('button',{disabled:!ids.length,onClick:()=>setMuted(ids,!ids.every(id=>(all.find(x=>x.id===id)||{}).muted)),className:'act95',style:{padding:'8px 11px',borderRadius:12,background:T.card,color:T.fg,fontSize:13,fontWeight:650,opacity:ids.length?1:.4}},
+        ids.length&&ids.every(id=>(all.find(x=>x.id===id)||{}).muted)?'Unmute':'Mute'),
+      h('button',{disabled:!ids.length||selPlats.length!==1,onClick:()=>setMoveMany(ids),className:'act95',title:selPlats.length>1?'Pick accounts from one app to move them together':'',style:{padding:'8px 11px',borderRadius:12,background:T.card,color:T.fg,fontSize:13,fontWeight:650,opacity:ids.length&&selPlats.length===1?1:.4}},'Move'),
+      h('button',{disabled:!ids.length,onClick:()=>setDelMany(ids),'aria-label':'Delete selected',className:'act95',style:{display:'flex',padding:'8px 9px',borderRadius:12,background:hexA(T.danger,.12),color:T.danger,opacity:ids.length?1:.4}},Icons.trash(17)))):null,
+
+    /* one account's actions */
+    act?h(Sheet,{portal:true,T,onClose:()=>setAct(null),z:80},(()=>{const it=act,st=statusOf(it),p=srcOf(it);const close=fn=>()=>{setAct(null);fn()};
+      return h('div',{style:{paddingBottom:'calc(8px + env(safe-area-inset-bottom))'}},
+        h('div',{style:{padding:'4px 20px 12px',borderBottom:'1px solid '+T.hair}},
+          h('div',{style:{fontSize:16,fontWeight:700,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},cleanName(it)||hd(it)),
+          h('div',{style:{fontSize:12.5,color:TONE[st.tone],marginTop:3,fontWeight:600}},st.text)),
+        st.fix==='sync'?h(ARow,{T,icon:Icons.refresh(21),label:'Send to the feed job',sub:'So its posts start arriving',onClick:close(doSync)}):null,
+        BRIDGED_PLATS[p]?h(ARow,{T,icon:Icons.bolt?Icons.bolt(21):Icons.plus(21),label:it.feedUrl?'Change RSS.app backup':'Add RSS.app backup',sub:'Used only if the free feed is blocked',onClick:close(()=>onConnect(it))}):
+          (!hasFeed(it)&&p!=='youtube')||st.fix==='auto'?h(ARow,{T,icon:Icons.refresh(21),label:'Turn on its feed',onClick:close(()=>onAutoFeed(it))}):null,
+        h(ARow,{T,icon:Icons.external(21),label:p==='youtube'?'Open channel':'Open profile',onClick:close(()=>onOpen(it))}),
+        h(ARow,{T,icon:Icons.pencil(21),label:'Edit name, handle or link',onClick:close(()=>onEdit(it))}),
+        h(ARow,{T,icon:Icons.folder(21),label:'Move to group…',sub:gName(it.groupId)||'Not in a group',onClick:close(()=>onMove(it))}),
+        h(ARow,{T,icon:it.muted?Icons.bell(21,true):Icons.bell(21,false),label:it.muted?'Unmute':'Mute',sub:it.muted?'Show it in Feed and Reels again':'Hide it from Feed, Reels and Legacy; it stays here',onClick:close(()=>setMuted([it.id],!it.muted))}),
+        h(ARow,{T,icon:Icons.trash(21),label:'Delete',danger:true,onClick:close(()=>setDelMany([it.id]))}));
+    })()):null,
+
+    /* bulk import: paste handles or links, one per line (or comma-separated) */
+    bulk?h(Sheet,{portal:true,T,title:'Bulk import',onClose:()=>setBulk(null),z:80,maxH:'90%'},(()=>{
+      const tokens=String(bulk.text||'').split(/[\n,;]+|\s{2,}/).map(s=>s.trim()).filter(Boolean);
+      const have=new Set(all.map(keyOf));
+      const parsed=tokens.map(t=>{const p=PLAT_OF_URL(t)||bulk.plat;
+        const handle=p==='youtube'?t:p==='telegram'?(tgHandle(t)||t.replace(/^@/,'')):socialHandle(p,t);
+        const k=p+':'+String(handle).replace(/^@/,'').toLowerCase();return{t,p,handle,dup:have.has(k)}});
+      const fresh=[];const seenK=new Set();parsed.forEach(x=>{const k=x.p+':'+String(x.handle).toLowerCase();if(!x.dup&&x.handle&&!seenK.has(k)){seenK.add(k);fresh.push(x)}});
+      const gs=groups.filter(g=>(g.platform||null)===(bulk.plat==='youtube'?null:bulk.plat));
+      const go=()=>{fresh.forEach(x=>onAdd(null,{kind:x.p==='youtube'?'youtube':x.p==='telegram'?'telegram':'social',platform:x.p==='youtube'||x.p==='telegram'?undefined:x.p,url:x.t,name:'',groupId:bulk.groupId&&x.p===bulk.plat?bulk.groupId:null}));
+        toastFn('Added '+fresh.length+' account'+(fresh.length===1?'':'s'));setBulk(null)};
+      const pb=k=>h('button',{key:k,onClick:()=>setBulk({...bulk,plat:k,groupId:''}),className:'act95',style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,padding:'7px 12px',borderRadius:16,fontSize:13,fontWeight:650,background:bulk.plat===k?T.fg:T.card,color:bulk.plat===k?T.bg:T.fg}},SRC_ICON[k]?SRC_ICON[k](14):null,platName(k));
+      return h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
+        h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,marginBottom:10}},'Paste handles or profile links, one per line or separated by commas. Links are recognised by their app; plain handles use the app picked here.'),
+        h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginBottom:10}},['instagram','youtube','x','telegram','threads','bluesky','reddit','substack'].map(pb)),
+        h('textarea',{value:bulk.text,onChange:e=>setBulk({...bulk,text:e.target.value}),rows:6,autoFocus:true,autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+          placeholder:'@katyliftz\nhttps://www.instagram.com/drvikranta/\nyoutube.com/@finshots',
+          style:{width:'100%',boxSizing:'border-box',padding:'11px 13px',borderRadius:12,border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:15,lineHeight:1.5,resize:'vertical',fontFamily:'ui-monospace,Menlo,monospace'}}),
+        gs.length?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',margin:'10px 0 0'}},
+          h('span',{style:{fontSize:12.5,color:T.sub,alignSelf:'center',flexShrink:0,marginRight:2}},'Into group:'),
+          [{id:'',name:'None'}].concat(gs).map(g=>h('button',{key:g.id||'_n',onClick:()=>setBulk({...bulk,groupId:g.id}),className:'act95',style:{flexShrink:0,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:650,background:bulk.groupId===g.id?T.fg:T.card,color:bulk.groupId===g.id?T.bg:T.fg}},g.name))):null,
+        tokens.length?h('div',{style:{fontSize:12.5,color:T.sub,margin:'10px 2px 0',lineHeight:1.5}},
+          fresh.length+' new'+(parsed.length-fresh.length?' · '+(parsed.length-fresh.length)+' already followed or repeated':'')+(fresh.length?': '+fresh.slice(0,5).map(x=>platName(x.p)+' '+(x.p==='youtube'?x.t.replace(/^https?:\/\/(www\.)?/,''):'@'+String(x.handle).replace(/^@/,''))).join(', ')+(fresh.length>5?'…':''):'')):null,
+        h('button',{onClick:go,disabled:!fresh.length,className:'act96',style:{width:'100%',marginTop:14,padding:'13px',borderRadius:12,background:T.fg,color:T.bg,fontSize:15,fontWeight:700,opacity:fresh.length?1:.4}},fresh.length?'Add '+fresh.length+' account'+(fresh.length===1?'':'s'):'Add accounts'));
+    })()):null,
+
+    /* move several to a group */
+    moveMany?h(Sheet,{portal:true,T,title:'Move '+moveMany.length+' to group',onClose:()=>setMoveMany(null),z:82},
+      h(ARow,{T,icon:Icons.x(21),label:'No group',onClick:()=>{const s=new Set(moveMany);onBrief(b=>({...b,items:b.items.map(x=>s.has(x.id)?{...x,groupId:null}:x)}));setMoveMany(null);setSel(null);toastFn('Moved')}}),
+      moveGroups(moveMany).map(g=>h(ARow,{key:g.id,T,icon:Icons.folder(21),label:g.name,onClick:()=>{const s=new Set(moveMany);onBrief(b=>({...b,items:b.items.map(x=>s.has(x.id)?{...x,groupId:g.id}:x)}));setMoveMany(null);setSel(null);toastFn('Moved to '+g.name)}})),
+      moveGroups(moveMany).length?null:h('div',{style:{padding:'12px 20px 18px',color:T.sub,fontSize:13.5,lineHeight:1.5}},'No groups for this app yet. Make one in Legacy → List → Edit, then move accounts into it.')):null,
+
+    /* delete */
+    delMany?h(Sheet,{portal:true,T,title:'Delete '+(delMany.length===1?'this account':delMany.length+' accounts')+'?',onClose:()=>setDelMany(null),z:82},
+      h('div',{style:{padding:'2px 20px calc(18px + env(safe-area-inset-bottom))'}},
+        h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5,marginBottom:14}},delMany.map(id=>(all.find(x=>x.id===id)||{}).name).filter(Boolean).slice(0,6).join(', ')+(delMany.length>6?' and '+(delMany.length-6)+' more':'')+'. Their saved posts go too. To only hide them, use Mute.'),
+        h('button',{onClick:()=>{onDelete(delMany);toastFn('Deleted '+delMany.length);setDelMany(null);setSel(null)},className:'act96',style:{width:'100%',padding:'13px',borderRadius:12,background:T.danger,color:'#fff',fontSize:15,fontWeight:700}},'Delete'))):null);
+}
+
+window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,TABS};
+})();

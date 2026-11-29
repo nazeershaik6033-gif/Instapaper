@@ -3,7 +3,8 @@
   "instagram": [
     { "via": "RSS-Bridge", "url": "{RSSBRIDGE}/?action=display&bridge=Instagram&context=Username&u={handle}&media_type=all&format=Atom" },
     { "via": "RSS-Bridge · Picuki", "url": "{RSSBRIDGE}/?action=display&bridge=Picuki&context=Username&u={handle}&format=Atom" },
-    { "via": "RSSHub · Picnob", "url": "{RSSHUB}/picnob/user/{handle}" }
+    { "via": "RSSHub · Picnob", "url": "{RSSHUB}/picnob/user/{handle}" },
+    { "via": "RSSHub · Picuki", "url": "{RSSHUB}/picuki/profile/{handle}" }
   ],
   "x": [
     { "via": "Nitter (nitter.net)", "url": "https://nitter.net/{handle}/rss" },

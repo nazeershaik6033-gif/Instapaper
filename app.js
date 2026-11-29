@@ -5532,16 +5532,29 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [hdrMin,setHdrMinS]=useState(()=>{try{return localStorage.getItem('insta_rt_hdr')==='1'}catch(e){return false}});
   const setHdrMin=v=>{vibrate(6);setHdrMinS(v);try{localStorage.setItem('insta_rt_hdr',v?'1':'0')}catch(e){}};
   const todaySwipe=useRef({x:0,y:0,on:false,edge:false});
-  useEffect(()=>{onView&&onView(view)},[view]); // the app hides its floating bar on Today
+  /* the four tabs on top: Feed (cards) · Reels (full screen) · Legacy (the earlier Today / List screens, unchanged) · Accounts */
+  const RTX=window.InstaRoutineTabs;
+  const [rtab,setRtabS]=useState(()=>{try{const v=localStorage.getItem('insta_rt_tab');return['feed','reels','legacy','accounts'].includes(v)?v:'feed'}catch(e){return'feed'}});
+  const [fGrp,setFGrp]=useState('all'); // Feed / Reels: one group of the selected app, or all
+  const [ctlOpen,setCtlOpen]=useState(false); // the bottom sheet with every control
+  const [barHidden,setBarHidden]=useState(false); // Feed: the tab row slides away while you scroll down
+  const lastScroll=useRef(0);
+  /* Feed's scroller: hide the tab row and the pill while scrolling down, bring them back on the way up */
+  const feedScrollRef=el=>{if(!el||el.__rtScroll)return;el.__rtScroll=true;lastScroll.current=el.scrollTop;
+    el.addEventListener('scroll',()=>{const y=el.scrollTop,d=y-lastScroll.current;
+      if(y<48)setBarHidden(false);else if(d>7)setBarHidden(true);else if(d<-7)setBarHidden(false);
+      lastScroll.current=y},{passive:true})};
+  const fullScr=RTX?(rtab==='feed'||rtab==='reels'||(rtab==='legacy'&&view==='today')):view==='today';
+  useEffect(()=>{onView&&onView(fullScr?'today':'manage')},[fullScr]); // the app hides its floating bar on full-screen tabs
   const [mSel,setMSel]=useState(null); // Manage: ids ticked in Select mode (null = off)
   const [mDelAsk,setMDelAsk]=useState(false);
   const lpRef=useRef({t:0,fired:false});
-  const visAll=items.filter(i=>!snoozedNow(i.id)&&srcOf(i)!=='web');
+  const visAll=items.filter(i=>!snoozedNow(i.id)&&!i.muted&&srcOf(i)!=='web'); // muted accounts stay only in Accounts
   /* the apps you follow (Web is gone); the selected one drives Today, Manage and Past days */
   const appList=SRC_DEF.filter(([k])=>k!=='web'&&visAll.some(it=>srcOf(it)===k));
   const appK=appList.some(([k])=>k===rsrc)?rsrc:(appList[0]?appList[0][0]:'youtube');
   const mEff=appK;
-  const vis=view==='today'?visAll:visAll.filter(i=>srcOf(i)===appK);
+  const vis=fullScr?visAll:visAll.filter(i=>srcOf(i)===appK);
   // once: Web sources are removed (you asked for Web to go)
   useEffect(()=>{if(!brief.webRemovedV1)onBrief(b=>b.webRemovedV1?b:{...b,webRemovedV1:true,items:(b.items||[]).filter(it=>srcOf(it)!=='web')})},[brief.webRemovedV1]);
   const slots=(brief.slots&&brief.slots.length?brief.slots:BRIEF_SLOTS0).slice().sort((a,b)=>tmin(a.time)-tmin(b.time));
@@ -5591,6 +5604,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [query,setQuery]=useState('');
   const [searchOpen,setSearchOpen]=useState(false);
   const toggleSearch=()=>setSearchOpen(o=>{const n=!o;if(!n)setQuery('');return n});
+  const setRtab=v=>{if(v===rtab){if(v==='legacy'&&view!=='today')setView('today');return}vibrate(6);setRtabS(v);setSearchOpen(false);setQuery('');setCtlOpen(false);setBarHidden(false);setMSel(null);
+    try{localStorage.setItem('insta_rt_tab',v)}catch(e){}};
   const [tab,setTab]=useState(loadBriefTab);
   const [day,setDay]=useState(null); // catch-up day key being viewed; null = newest, '_kept' = pinned
   /* Rollover tracking follows the *live* window, never the slot you are merely
@@ -6343,18 +6358,36 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const playlistEl=playlist?h(RoutinePlaylist,{T,posts:playlist,hidden:!!overlayOpen,toastFn,
     isDone:p=>!!seenMap[p.e.url],onDone:p=>doneEarlier(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),
     onTool:vtool,txOf,onOpen:p=>openEntry(p.e),onClose:()=>setPlaylist(null),onPaper:onMakePaper?()=>onMakePaper(playlist):null}):null;
-  if(view==='today'){
+  /* connect an account's feed (also used by Accounts) */
+  const linkFeed=async(it,patch)=>{
+    onBrief(b=>({...b,items:b.items.map(x=>x.id===it.id?{...x,...patch}:x)}));
+    try{const es=await fetchFeed({...it,...patch});if(es)onBrief(b=>({...b,feeds:{...(b.feeds||{}),[it.id]:{fetchedAt:Date.now(),entries:es}}}));
+      toastFn(es&&es.length?'Connected — '+es.length+' posts from '+(it.name||'this account'):'Feed linked — no posts yet')}
+    catch(e){toastFn('Couldn’t read that feed — check the link')}};
+  const autoFeed=it=>{const p=srcOf(it);const hh=it.socialHandle||it.handle||socialHandle(p,it.url||'');
+    if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
+    const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
+    return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
+  if(fullScr){
     /* One row of source chips (only sources you follow, each with its New count) · ☰ group & day filter · ⋯ */
     const presentSrcs=appList;
     const srcK=appK;
-    const socLayout=layoutOf(srcK);
-    const grp='all'; // Today filters by account (circles), not by group
+    const legacy=!RTX||rtab==='legacy';
+    const socLayout=legacy?layoutOf(srcK):rtab==='reels'?'shorts':'feed';
+    const srcPlat=srcK==='youtube'||srcK==='web'?null:srcK;
+    const grpOk=fGrp==='_other'||groupsFor(srcPlat).some(g=>g.id===fGrp);
+    const grp=!legacy&&grpOk?fGrp:'all'; // Legacy filters by account (circles); Feed / Reels can also pick a group in the sheet
+    const tq=!legacy||searchOpen?query.trim().toLowerCase():'';
+    const matchPost=p=>!tq||((p.it.name||'')+' '+(p.it.socialHandle||p.it.handle||'')+' '+(p.e.title||'')+' '+(p.e.caption||'')+' '+(p.e.excerpt||'')).toLowerCase().indexOf(tq)>=0;
     const acct=todayAcct&&visAll.some(it=>it.id===todayAcct&&srcOf(it)===srcK)?todayAcct:null;
     const dayObj=pday?(catchDays.find(d=>d.key===pday)||null):null;
     const inGrp=it=>grp==='all'||(grp==='_other'?(!it.groupId||!groups.some(x=>x.id===it.groupId)):it.groupId===grp);
     const todayAll=todayPosts('all').filter(p=>!p.card);
-    const posts=(dayObj?earlierPosts(dayObj):todayAll).filter(p=>srcOf(p.it)===srcK&&inGrp(p.it)&&(!acct||p.it.id===acct))
+    const posts0=(dayObj?earlierPosts(dayObj):todayAll).filter(p=>srcOf(p.it)===srcK&&inGrp(p.it)&&(!acct||p.it.id===acct)&&matchPost(p))
       .map((p,i)=>[p,i]).sort((a,b)=>(isShortEntry(a[0].e)-isShortEntry(b[0].e))||(a[1]-b[1])).map(x=>x[0]);
+    /* Reels: only the videos (YouTube is all video); if an app has none today, its posts still swipe */
+    const reelVids=rtab==='reels'&&SOC&&SOC.isVideoPost?posts0.filter(p=>SOC.isVideoPost(p)):posts0;
+    const posts=rtab==='reels'&&!legacy&&reelVids.length?reelVids:posts0;
     const srcNew=k=>todayAll.filter(p=>p.isNew&&srcOf(p.it)===k).length;
     const isSocSrc=!['youtube','web'].includes(srcK);
     const accounts=(isSocSrc||socLayout==='feed')?visAll.filter(it=>srcOf(it)===srcK&&inGrp(it)).map(it=>{
@@ -6390,16 +6423,9 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     const totalNew=todayAll.filter(p=>p.isNew).length;
     const bad=(failN||proxyDown)&&!refreshing;
     const statusLow=statusText.charAt(0).toLowerCase()+statusText.slice(1);
-    const linkFeed=async(it,patch)=>{
-      onBrief(b=>({...b,items:b.items.map(x=>x.id===it.id?{...x,...patch}:x)}));
-      try{const es=await fetchFeed({...it,...patch});if(es)onBrief(b=>({...b,feeds:{...(b.feeds||{}),[it.id]:{fetchedAt:Date.now(),entries:es}}}));
-        toastFn(es&&es.length?'Connected — '+es.length+' posts from '+(it.name||'this account'):'Feed linked — no posts yet')}
-      catch(e){toastFn('Couldn’t read that feed — check the link')}};
-    const autoFeed=it=>{const p=srcOf(it);const hh=it.socialHandle||it.handle||socialHandle(p,it.url||'');
-      if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
-      const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
-      return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
-    const padTop=hdrMin?60:(circlesRow?176:92);
+    const TBH=RTX?44:0,SRH=RTX&&searchOpen?54:0; // the tab row, and the search field under it
+    const padTop=legacy?(hdrMin?60:(circlesRow?176:92))+TBH+SRH:TBH+SRH+(rtab==='reels'?0:8);
+    const goRt=d=>{const ks=RTX.TABS.map(x=>x[0]),i=ks.indexOf(rtab),n=i+d;if(i<0||n<0||n>=ks.length)return;setRtab(ks[n])};
     const SPRING='transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease';
     /* swipe left anywhere — or right from the left edge, like iPhone back — returns to the My Routine list */
     const swipeBack={
@@ -6407,25 +6433,36 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         todaySwipe.current={x:t.clientX,y:t.clientY,edge:t.clientX<28,on:t.clientX<28||!inRow}},
       onTouchEnd:e=>{const s=todaySwipe.current;if(!s.on)return;s.on=false;const t=e.changedTouches&&e.changedTouches[0];if(!t)return;
         const dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.6)return;
+        if(!legacy){goRt(dx<0?1:-1);return}
         if(dx<0||s.edge){vibrate(6);setView('manage')}}};
     const layer=h('div',Object.assign({'data-noswipe':'1',style:{position:'fixed',inset:0,zIndex:30,background:'#000',fontFamily:UIF,display:overlayOpen?'none':'block'}},swipeBack),
-      SOC&&socLayout==='feed'?h(SOC.SocialFeed,{key:'soc-'+srcK+grp+(dayObj?dayObj.key:''),T,S,posts,accounts,toastFn,hidden:!!overlayOpen,padTop,padBottom:'calc(12px + env(safe-area-inset-bottom))',
+      SOC&&socLayout==='feed'?h(SOC.SocialFeed,{key:'soc-'+srcK+grp+(dayObj?dayObj.key:'')+(legacy?'':'-cards'),T,S,posts,accounts,toastFn,hidden:!!overlayOpen,padTop,
+        padBottom:legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(84px + env(safe-area-inset-bottom))',look:legacy?'':'cards',noReelsBanner:!legacy,scrollRef:legacy?null:feedScrollRef,onFixFeeds:legacy?null:()=>setRtab('accounts'),
         platform:srcK,isDone:p=>!!seenMap[p.e.url],onDone:p=>p.earlier?doneEarlier(p):shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
         onProfile:it=>openExternalUrl(it.url),onSetFeed:(it,url)=>linkFeed(it,{kind:'rss',feedUrl:url}),onAutoFeed:autoFeed,
         notesOf:url=>(brief.notes||{})[url]||'',onNote:(url,t)=>onBrief(b=>{const n=Object.assign({},b.notes||{});if(t)n[url]=t;else delete n[url];return{...b,notes:n}}),
         emptyHint:dayObj?'Nothing from these accounts that day.':'No new posts today.'}):
       h(RoutineShorts,{key:'today-'+srcK+(acct||'')+(dayObj?dayObj.key:'')+(isSocSrc?'-shorts':''),T,title:dayObj?dayObj.label:'Today',color:T.accent,
-        posts,max:false,embedded:true,header:false,height:'100%',padTop:padTop,padBottom:'calc(12px + env(safe-area-inset-bottom))',toastFn,hidden:!!overlayOpen,
+        posts,max:false,embedded:true,header:false,height:'100%',padTop:padTop,padBottom:legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(70px + env(safe-area-inset-bottom))',toastFn,hidden:!!overlayOpen,
         isDone:p=>!!seenMap[p.e.url],onDone:p=>p.earlier?doneEarlier(p):shortsDone(p),
         isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),onTool:vtool,txOf}),
+      /* Feed / Reels: the tab row (it slides away while you scroll the feed), search under it, and the pill that opens every control */
+      RTX?h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:6,paddingTop:SAFE_T,color:'#fff',
+          background:rtab==='reels'&&!searchOpen?'linear-gradient(to bottom,rgba(0,0,0,.7),rgba(0,0,0,0))':'rgba(0,0,0,.86)',backdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',WebkitBackdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',
+          transform:rtab==='feed'&&barHidden&&!searchOpen?'translateY(-100%)':'none',transition:'transform 300ms cubic-bezier(.2,.9,.2,1)'}},
+        h(RTX.RoutineTabBar,{T,dark:true,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen}),
+        searchOpen?h(RTX.RoutineSearch,{T,dark:true,value:query,onChange:setQuery,placeholder:rtab==='reels'?'Search videos and accounts':rtab==='legacy'?'Search what’s on screen':'Search posts and accounts'}):null):null,
+      !legacy?h(RTX.ControlPill,{onClick:()=>setCtlOpen(true),hidden:rtab==='feed'&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
+        parts:[dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
+      !legacy?null:
       /* the › tab that brings the header back */
       h('button',{onClick:()=>setHdrMin(false),'aria-label':'Show the header','aria-hidden':!hdrMin,tabIndex:hdrMin?0:-1,className:'act90',
-        style:{position:'absolute',zIndex:5,top:'calc(10px + '+SAFE_T+')',left:10,width:42,height:42,borderRadius:21,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',
+        style:{position:'absolute',zIndex:5,top:'calc('+(10+TBH+SRH)+'px + '+SAFE_T+')',left:10,width:42,height:42,borderRadius:21,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',
           background:'rgba(20,20,24,.55)',border:'1px solid rgba(255,255,255,.28)',backdropFilter:'blur(14px)',WebkitBackdropFilter:'blur(14px)',boxShadow:'0 6px 18px rgba(0,0,0,.35)',
           transform:hdrMin?'translateX(0) scale(1)':'translateX(-72px) scale(.6)',opacity:hdrMin?1:0,pointerEvents:hdrMin?'auto':'none',transition:SPRING}},
         Icons.chevR(20),
         totalNew?h('span',{style:{position:'absolute',top:-4,right:-6,minWidth:18,height:18,padding:'0 5px',borderRadius:9,background:'#d62976',color:'#fff',fontSize:10.5,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center'}},totalNew>99?'99+':totalNew):null),
-      h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:4,padding:'calc(10px + '+SAFE_T+') 0 16px',background:'linear-gradient(to bottom,rgba(0,0,0,.8),rgba(0,0,0,.45) 70%,rgba(0,0,0,0))',pointerEvents:'none',
+      !legacy?null:h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:4,padding:'calc('+(10+TBH+SRH)+'px + '+SAFE_T+') 0 16px',background:'linear-gradient(to bottom,rgba(0,0,0,.8),rgba(0,0,0,.45) 70%,rgba(0,0,0,0))',pointerEvents:'none',
         transform:hdrMin?'translateX(-104%)':'none',opacity:hdrMin?0:1,transition:SPRING}},
         /* status line: routine window (tap to switch) · total new · last update (tap to refresh) · ⋯ */
         h('div',{style:{display:'flex',alignItems:'center',gap:0,height:26,padding:'0 6px 0 8px',marginBottom:6,color:'#fff',fontSize:14,pointerEvents:hdrMin?'none':'auto',whiteSpace:'nowrap'}},
@@ -6503,18 +6540,49 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       (failN||proxyDown)&&!snapAt?h(ARow,{T,icon:Icons.bolt(21),label:'Fix updates for good',sub:'Set up server refresh (2 taps)',onClick:()=>{setTodayMenu(false);setupServerRefresh(brief,toastFn)}}):null):null;
     /* sheets from this screen render on <body> so they open above the full-screen video layer */
     const autoEl=autoSheet?h(AutoPaperSheet,{T,brief,onBrief,toastFn,onClose:()=>setAutoSheet(false)}):null;
+    /* Feed / Reels: everything that used to sit on top, in one bottom sheet */
+    const ctlEl=ctlOpen&&!legacy?(()=>{
+      const gNew=f=>todayAll.filter(p=>p.isNew&&srcOf(p.it)===srcK&&f(p.it)).length;
+      const gs=groupsFor(srcPlat).map(g=>({id:g.id,name:g.name,color:groupColor(g.id),n:gNew(it=>it.groupId===g.id)}));
+      if(gs.length&&visAll.some(it=>srcOf(it)===srcK&&!inOwnGroup(it)))gs.push({id:'_other',name:'Not in a group',color:T.sub,n:gNew(it=>!inOwnGroup(it))});
+      const close=fn=>()=>{setCtlOpen(false);fn()};
+      return h(RTX.ControlSheet,{T,title:rtab==='reels'?'Show in Reels':'Show in Feed',onClose:()=>setCtlOpen(false),
+        apps:presentSrcs.map(([k,l])=>({k,l:k==='x'?'X':l,n:srcNew(k)})),appK:srcK,onApp:k=>{setRsrc(k);setFGrp('all');setTodayAcct(null)},
+        groups:gs,grpK:grp,onGroup:setFGrp,
+        slots,slotK:sel,activeSlotId:win.activeSlotId,onSlot:setSel,onEditSlots:close(()=>setSlotSheet(true)),
+        days:catchDays.map(d=>({key:d.key,label:d.label,n:dayNew(d)})),dayK:dayObj?dayObj.key:null,onDay:setPday,todayN:srcNew(srcK),
+        status:curSlot.name+' · '+statusText+(nextSlot&&!refreshing?' · Next: '+nextSlot.name+' '+fmtClock(nextSlot.time):''),statusBad:bad,
+        refreshing,onRefresh:()=>refreshFeeds(true),onFix:bad&&!snapAt?close(()=>setupServerRefresh(brief,toastFn)):null,
+        actions:[
+          srcK==='youtube'&&plN?{icon:Icons.play(19,true),label:'Play today’s videos',sub:plN+' unwatched, back to back',onClick:close(()=>setPlaylist(playlistPosts()))}:null,
+          srcK==='youtube'&&ytCands.length?{icon:Icons.playlist(19),label:'Make a YouTube playlist',sub:'Tick videos, get one link',onClick:close(()=>setYtPl({sel:ytCands.filter(p=>!seenMap[p.e.url]).slice(0,YT_PL_MAX).map(p=>p.e.url),link:''}))}:null,
+          srcK==='youtube'&&onMakePaper&&paperPosts().length?{icon:Icons.newspaper(19),label:'Make today’s paper',sub:'A newspaper from today’s videos',onClick:close(()=>onMakePaper(paperPosts()))}:null,
+          {icon:Icons.pencil(19),label:'Accounts',sub:'Add, import, mute, group or remove',onClick:close(()=>setRtab('accounts'))}]});
+    })():null;
     return h(Fragment,null,
       autoEl?ReactDOM.createPortal(autoEl,document.body):null,
       playlistEl,
       ReactDOM.createPortal(layer,document.body),
+      ctlEl,
       slotSheet?ReactDOM.createPortal(slotSheetEl(),document.body):null,
       filterEl?ReactDOM.createPortal(filterEl,document.body):null,
       menuEl?ReactDOM.createPortal(menuEl,document.body):null,
       ytPlEl?ReactDOM.createPortal(ytPlEl,document.body):null);
   }
+  const editOf=it=>it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId};
+  const accountsEl=RTX&&rtab==='accounts'?h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:searchOpen?query:'',onBrief,toastFn,
+    onAdd:(p,f)=>{if(f){saveItem(f);return}setEdit({groupId:null,kind:p==='youtube'?'youtube':p==='telegram'?'telegram':'social',platform:p==='youtube'||p==='telegram'?undefined:p,name:'',url:''})},
+    onEdit:it=>setEdit(editOf(it)),onMove:it=>setMoveIt(it),onOpen:it=>open(it),
+    onDelete:ids=>onBrief(b=>{const fd=Object.assign({},b.feeds);ids.forEach(id=>delete fd[id]);return{...b,items:b.items.filter(x=>!ids.includes(x.id)),feeds:fd}}),
+    onConnect:it=>{if(window.openFeedConnect)window.openFeedConnect([it.id],it.id);else toastFn('Open Settings → Social RSS feed to add a backup link')},
+    onAutoFeed:autoFeed}):null;
   return h('div',null,
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
+    RTX?h('div',{style:{background:T.bg,paddingTop:2}},
+      h(RTX.RoutineTabBar,{T,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen}),
+      rtab==='accounts'&&searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search accounts, handles and groups'}):null):null,
+    accountsEl||h(Fragment,null,
     /* collapsed: one › pill with the period and the new count; tap it and the header springs back */
     h('div',{style:{overflow:'hidden',maxHeight:hdrMin?64:0,transition:'max-height 460ms cubic-bezier(.22,1,.36,1)'}},
       h('button',{onClick:()=>setHdrMin(false),'aria-label':'Show the header',tabIndex:hdrMin?0:-1,className:'act95',
@@ -6533,7 +6601,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         win.sel===win.activeSlotId?h('span',{'aria-label':'now',title:'Current period',style:{width:7,height:7,borderRadius:4,background:T.accent,flexShrink:0}}):h('span',{style:{fontSize:10.5,fontWeight:600,color:T.sub}},fmtClock(curSlot.time))),
       h('span',{style:{width:2,flexShrink:0}}),viewSwitch(false),
       h('div',{style:{flex:1}}),
-      iconBtn(Icons.search(18),toggleSearch,'Search',{active:searchOpen,size:32}),
+      RTX?null:iconBtn(Icons.search(18),toggleSearch,'Search',{active:searchOpen,size:32}),
       iconBtn(aiBusy?h(Spinner,{T,size:16}):Icons.ai(18),runDigest,'Summarize what’s new',{badge:newCount>0?(newCount>99?'99+':String(newCount)):'',disabled:aiBusy,size:32}),
       iconBtn(Icons.dots(19),()=>setMoreOpen(true),'More',{size:32})),
     appRowM,
@@ -6554,7 +6622,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           h('div',{style:{height:'calc('+(mSel?170:96)+'px + '+SAFE_B+')'}}))) // clears the floating + button (and the Select bar)
       :h('div',{style:{padding:'2px 14px 0'}},
         h(EmptyState,{T,icon:Icons.sun(40),title:'My Routine',sub:'Group the social apps, websites and YouTube channels you go through each day, then check them off.'}),
-        h('div',{style:{height:'calc(24px + '+SAFE_B+')'}})),
+        h('div',{style:{height:'calc(24px + '+SAFE_B+')'}}))),
 
     moreOpen?h(Sheet,{portal:true,T,title:'My Routine',onClose:()=>setMoreOpen(false)},
       h('div',{style:{paddingBottom:'calc(10px + '+SAFE_B+')'}},
@@ -6621,6 +6689,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       h(ARow,{T,icon:Icons.checkCircle(21,doneIds.includes(act.id)),label:doneIds.includes(act.id)?'Mark not done':'Mark done',onClick:()=>{toggle(act.id);setAct(null)}}),
       h(ARow,{T,icon:Icons.pencil(21),label:'Edit',onClick:()=>{const it=act;setAct(null);setEdit(it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId})}}),
       h(ARow,{T,icon:Icons.folder(21),label:'Move to group…',onClick:()=>{const it=act;setAct(null);setMoveIt(it)}}),
+      h(ARow,{T,icon:Icons.bell(21,false),label:'Mute',sub:'Hide it everywhere except Accounts',onClick:()=>{const id=act.id;setAct(null);onBrief(b=>({...b,items:b.items.map(x=>x.id===id?{...x,muted:true}:x)}));toastFn('Muted · unmute it in Accounts')}}),
       h(ARow,{T,icon:Icons.calendar(21),label:'Snooze 1 hour',onClick:()=>{snooze(act.id,3600000);setAct(null)}}),
       h(ARow,{T,icon:Icons.moon(21),label:'Snooze until tomorrow',onClick:()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+1);snooze(act.id,Math.max(60000,d.getTime()-Date.now()));setAct(null)}}),
       h(ARow,{T,icon:Icons.trash(21),label:'Delete',danger:true,onClick:()=>{removeItem(act.id);setAct(null)}})):null,
@@ -6834,7 +6903,21 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
       setTab('');setDraft(t);save(t,'Pasted');toastFn('Transcript pasted & saved');
     }catch(e){toastFn('Tap in the box, then long-press → Paste')}
   };
-  const doClear=()=>{if(!confirm('Clear the saved transcript and its translations?'))return;setTab('');setDraft('');save('')};
+  /* Clear asks per language: the original and each second transcript / translation are ticked separately, nothing by default. */
+  const [clearPick,setClearPick]=useState(null); // null = closed, else {_o:bool, <lang>:bool}
+  const doClear=()=>{setShowLangs(false);setClearPick(v=>v?null:{})};
+  const runClear=()=>{
+    const pick=clearPick||{};const langs=Object.keys(pick).filter(k=>pick[k]&&k!=='_o');
+    if(!pick._o&&!langs.length)return;
+    clearTimeout(saveTimer.current);
+    patch(x=>{const tr={...(x.transcriptTr||{})};langs.forEach(l=>{delete tr[l]});
+      const o=pick._o?{transcript:'',transcriptSrc:'',transcriptAt:0}:{};
+      return Object.assign(o,{transcriptTr:tr})});
+    if(pick._o)setDraft('');
+    if(langs.includes(tab)||(pick._o&&!tab))setTab('');
+    setClearPick(null);
+    toastFn('Cleared '+[pick._o?'original':null].concat(langs).filter(Boolean).join(', '));
+  };
   /* one tap: captions fetched in the background; if that fails, the website opens and this sheet waits for Paste */
   const doFetch=async()=>{
     setError('');setFetching(true);setBusy('Getting the transcript…');
@@ -6923,8 +7006,20 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
       tool(Icons.download(20),'Paste',doPaste),
       tool(Icons.copy(20),'Copy',()=>{copyText(shown);toastFn('Copied')},!shown.trim()),
       tool(Icons.share(20),'Share',()=>shareText(a.title+(tab?' — '+tab:'')+' — transcript',shown,a.url),!shown.trim()),
-      tool(Icons.globe(20),'2nd language',()=>setShowLangs(v=>!v),!has),
-      tool(Icons.trash(20),'Clear',doClear,!has)),
+      tool(Icons.globe(20),'2nd language',()=>{setClearPick(null);setShowLangs(v=>!v)},!has),
+      tool(Icons.trash(20),'Clear',doClear,!has&&!trLangs.length)),
+    clearPick?(()=>{
+      const oLang=scriptLang(draft);
+      const opts=(has?[['_o','Original'+(oLang?' · '+oLang:'')]]:[]).concat(trLangs.map(l=>[l,l]));
+      const n=opts.filter(o=>clearPick[o[0]]).length;
+      return h('div',{style:{marginTop:12,padding:'12px',borderRadius:12,background:T.card}},
+        h('div',{style:{fontSize:12.5,color:T.sub,marginBottom:8,lineHeight:1.45}},'Choose what to clear. The rest stays saved.'),
+        opts.map(([k,l])=>h('label',{key:k,style:{display:'flex',alignItems:'center',gap:10,padding:'10px 2px',borderTop:'1px solid '+T.hair,fontSize:14.5,color:T.fg,cursor:'pointer'}},
+          h('input',{type:'checkbox',checked:!!clearPick[k],onChange:e=>{const on=e.target.checked;setClearPick(p=>Object.assign({},p,{[k]:on}))},style:{width:18,height:18,accentColor:T.danger}}),l)),
+        h('div',{style:{display:'flex',gap:8,marginTop:10}},
+          h('button',{onClick:()=>setClearPick(null),className:'act95',style:{flex:1,padding:'10px 0',borderRadius:11,fontSize:14,fontWeight:600,background:T.bg,color:T.fg}},'Cancel'),
+          h('button',{onClick:runClear,disabled:!n,className:'act95',style:{flex:1,padding:'10px 0',borderRadius:11,fontSize:14,fontWeight:650,background:T.danger,color:'#fff',opacity:n?1:.4}},n?'Clear '+n+' selected':'Clear selected')));
+    })():null,
     showLangs?(()=>{
       const from=scriptLang(draft);
       const eng=translateEngine(S);

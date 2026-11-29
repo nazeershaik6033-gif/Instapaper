@@ -208,7 +208,7 @@ function FeedSetup({T,platform,accounts,onAutoFeed,onSetFeed,onProfile,onClose,t
 }
 
 /* ---------- the feed ---------- */
-function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,onSave,onOpen,onProfile,onSetFeed,onAutoFeed,notesOf,onNote,toastFn,padTop,padBottom,hidden,emptyHint}){
+function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,onSave,onOpen,onProfile,onSetFeed,onAutoFeed,notesOf,onNote,toastFn,padTop,padBottom,hidden,emptyHint,look,scrollRef,noReelsBanner,onFixFeeds}){
   const [open,setOpen]=useState({});const [sheet,setSheet]=useState(null);const [reels,setReels]=useState(null);const [acct,setAcct]=useState(null);const [setup,setSetup]=useState(false);
   accounts=accounts||[];
   const posts=acct?allPosts.filter(p=>p.it.id===acct):allPosts;
@@ -223,6 +223,38 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
       !a.feed||!a.entries?h('span',{style:{fontSize:9.5,opacity:.55,marginTop:-3}},'profile'):null)};
   const act=(k,p)=>{if(k==='share')shareText(displayName(p.it)+' on '+((PLAT[platformOf(p.it)]||{}).label||''),'',p.e.url);else if(k==='open')onOpen(p);else setSheet({k,p})};
   const ib=(icon,label,fn,color)=>h('button',{onClick:fn,'aria-label':label,className:'act90',style:{display:'flex',padding:6,color:color||'#fff'}},icon);
+  /* the Feed tab's look: a rounded card per post, the account on a glass chip over the picture (like a story),
+     the app's tag in the corner, then actions and the caption inside the card */
+  const chipBg={background:'rgba(18,18,20,.58)',backdropFilter:'blur(10px)',WebkitBackdropFilter:'blur(10px)'};
+  const cardV=(p,i,{e,it,done,pl,vid,cap,note,exp})=>{
+    const yt=/youtu/.test(e.url||'');
+    const chip=h('span',{style:Object.assign({position:'absolute',left:10,top:10,zIndex:2,display:'flex',alignItems:'center',gap:8,maxWidth:'calc(100% - 92px)',padding:'4px 12px 4px 4px',borderRadius:22},chipBg)},
+      h(Avatar,{it,size:24,ring:p.isNew&&!done}),
+      h('span',{style:{minWidth:0,textAlign:'left',lineHeight:1.15}},
+        h('span',{style:{display:'block',fontSize:13,fontWeight:700,color:'#fff',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
+        h('span',{style:{display:'block',fontSize:10.5,color:'rgba(255,255,255,.75)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},(yt?'YouTube':pl.label)+(e.publishedMs?' · '+ago(e.publishedMs):'')+(p.isNew&&!done?' · New':''))));
+    const tag=vid?h('span',{style:{position:'absolute',right:10,top:12,zIndex:2,padding:'3px 8px',borderRadius:8,fontSize:10.5,fontWeight:800,letterSpacing:'.04em',color:'#fff',background:yt?'rgba(220,38,38,.92)':'rgba(214,41,118,.92)'}},yt?(isShortEntry(e)?'SHORT':'VIDEO'):'REEL'):null;
+    const more=h('button',{onClick:ev=>{ev.stopPropagation();act('about',p)},'aria-label':'About this post',className:'act90',style:Object.assign({position:'absolute',right:10,bottom:10,zIndex:2,width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'},chipBg)},SI.dots(18));
+    const media=e.thumb?h('div',{role:'button',tabIndex:0,onClick:()=>vid?setReels(Math.max(0,videos.indexOf(p))):onOpen(p),style:{position:'relative',display:'block',width:'100%',background:'#111',cursor:'pointer'}},
+        h('img',{src:e.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{display:'block',width:'100%',aspectRatio:yt&&!isShortEntry(e)?'16 / 9':vid?'4 / 5':'auto',maxHeight:'62vh',minHeight:170,objectFit:'cover'}}),
+        h('span',{style:{position:'absolute',left:0,right:0,top:0,height:70,background:'linear-gradient(to bottom,rgba(0,0,0,.35),transparent)'}}),
+        chip,tag,more,
+        vid?h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:58,height:58,borderRadius:29,background:'rgba(255,255,255,.22)',backdropFilter:'blur(6px)',WebkitBackdropFilter:'blur(6px)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}},Icons.play(24,true)):null)
+      :h('div',{role:'button',tabIndex:0,onClick:()=>onOpen(p),style:{position:'relative',display:'block',textAlign:'left',padding:'58px 18px 22px',background:'linear-gradient(135deg,#22222a,#121216)',color:'#fff',fontSize:17.5,lineHeight:1.45,fontWeight:500,whiteSpace:'pre-wrap',wordBreak:'break-word',cursor:'pointer'}},
+        chip,more,h('span',{style:{display:'-webkit-box',WebkitLineClamp:8,WebkitBoxOrient:'vertical',overflow:'hidden'}},cap||e.title||'Post'));
+    return h('article',{key:e.url+i,style:{margin:'0 12px 16px',borderRadius:22,overflow:'hidden',background:'#141416',opacity:done?.6:1,transition:'opacity 200ms'}},
+      media,
+      h('div',{style:{display:'flex',alignItems:'center',padding:'6px 8px 0'}},
+        ib(SI.comment(23),'Caption and notes',()=>act('caption',p)),
+        ib(SI.send(22),'Share',()=>act('share',p)),
+        vid?ib(SI.reel(22),'Watch full screen',()=>setReels(Math.max(0,videos.indexOf(p)))):null,
+        h('div',{style:{flex:1}}),
+        h('button',{onClick:()=>onDone(p),'aria-label':done?'Mark as not done':'Mark as done',className:'act90',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 8px',color:done?'#34c759':'#fff',fontSize:13,fontWeight:650}},SI.done(23,done),done?'Done':'')),
+      e.thumb&&cap?h('div',{style:{padding:'0 14px',fontSize:14,lineHeight:1.42,color:'#ececee'}},
+        h('span',{style:exp?{whiteSpace:'pre-wrap',wordBreak:'break-word'}:{display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},h('b',null,displayName(it)+' '),cap),
+        !exp&&cap.length>90?h('button',{onClick:()=>setOpen(o=>({...o,[e.url]:true})),style:{color:'rgba(255,255,255,.55)',fontSize:14}},'more'):null):null,
+      h('button',{onClick:()=>act('caption',p),style:{display:'block',textAlign:'left',margin:'6px 14px 14px',fontSize:13,color:note?'rgba(255,255,255,.7)':'rgba(255,255,255,.42)'}},note?'📝 '+note.slice(0,120)+(note.length>120?'…':''):'Add a note…'));
+  };
   const card=(p,i)=>{
     const e=p.e,it=p.it,done=isDone(p),pl=PLAT[platformOf(it)]||{label:''},vid=isVideoPost(p),cap=captionOf(e),note=notesOf(e.url),exp=!!open[e.url];
     if(p.card)return h('div',{key:'card'+it.id,style:{margin:'0 0 18px',padding:'14px',borderRadius:16,background:'#121214',display:'flex',alignItems:'center',gap:12}},
@@ -230,6 +262,7 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
       h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:14.5,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
         h('div',{style:{fontSize:12,color:'rgba(255,255,255,.55)',marginTop:2}},pl.label+' · no feed link yet — add one in Manage for new posts here')),
       h('button',{onClick:()=>onOpen(p),className:'act95',style:{padding:'8px 12px',borderRadius:10,background:'#fff',color:'#000',fontSize:13,fontWeight:700,flexShrink:0}},'View'));
+    if(look==='cards')return cardV(p,i,{e,it,done,pl,vid,cap,note,exp});
     return h('article',{key:e.url+i,style:{marginBottom:22,opacity:done?.62:1,transition:'opacity 200ms'}},
       h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'0 12px 8px'}},
         h(Avatar,{it,size:32,ring:true,seen:done||!p.isNew}),
@@ -257,12 +290,12 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
         h('button',{onClick:()=>act('caption',p),style:{display:'block',margin:'6px 14px 0',fontSize:13,color:'rgba(255,255,255,.45)'}},'Add a note…'));
   };
   return h('div',{style:{position:'absolute',inset:0,background:'#000',color:'#fff',display:hidden?'none':'block'}},
-    h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:'calc('+(padTop||96)+'px + env(safe-area-inset-top)) 0 '+(padBottom||'90px')}},
+    h('div',{ref:scrollRef,className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:'calc('+(padTop||96)+'px + env(safe-area-inset-top)) 0 '+(padBottom||'90px')}},
       h('div',{style:{maxWidth:520,margin:'0 auto'}},
         accounts.length?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',padding:'4px 10px 8px'}},accounts.map(tile)):null,
-        needFeed.length&&onSetFeed?h('button',{onClick:()=>setSetup(true),style:{display:'block',margin:'0 14px 14px',fontSize:12.5,color:'rgba(255,255,255,.6)',textAlign:'left'}},
+        needFeed.length&&onSetFeed?h('button',{onClick:()=>onFixFeeds?onFixFeeds():setSetup(true),style:{display:'block',margin:'0 14px 14px',fontSize:12.5,color:'rgba(255,255,255,.6)',textAlign:'left'}},
           needFeed.length+' of '+accounts.length+' account'+(accounts.length>1?'s':'')+' show'+(needFeed.length===1?'s':'')+' only a live profile · ',h('span',{style:{color:'#fff',fontWeight:650,textDecoration:'underline'}},'Get new posts')):null,
-        videos.length?h('button',{onClick:()=>setReels(0),className:'act98',style:{display:'flex',alignItems:'center',gap:10,margin:'2px 12px 16px',padding:'10px 14px',borderRadius:14,background:'#141417',color:'#fff',width:'calc(100% - 24px)',textAlign:'left'}},
+        videos.length&&!noReelsBanner?h('button',{onClick:()=>setReels(0),className:'act98',style:{display:'flex',alignItems:'center',gap:10,margin:'2px 12px 16px',padding:'10px 14px',borderRadius:14,background:'#141417',color:'#fff',width:'calc(100% - 24px)',textAlign:'left'}},
           h('span',{style:{display:'flex',width:34,height:34,borderRadius:10,background:IG_RING,alignItems:'center',justifyContent:'center'}},SI.reel(19)),
           h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:700}},platform==='youtube'?'Videos':'Reels'),h('span',{style:{display:'block',fontSize:12,color:'rgba(255,255,255,.55)'}},videos.length+' video'+(videos.length>1?'s':'')+' · swipe through full screen')),
           Icons.chevR?Icons.chevR(16):null):null,
