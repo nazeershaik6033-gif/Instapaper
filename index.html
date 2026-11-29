@@ -119,8 +119,9 @@ html.vgap .appframe{height:calc(var(--app-h,100dvh) + var(--vgap,0px))}
 @keyframes rtCard{from{opacity:0;transform:translate3d(0,16px,0) scale(.985)}to{opacity:1;transform:none}}
 .rt-tabR{animation:rtTabR 420ms var(--glide) backwards}.rt-tabL{animation:rtTabL 420ms var(--glide) backwards}
 .rt-card{animation:rtCard 520ms var(--glide) backwards;content-visibility:auto;contain-intrinsic-size:auto 560px}
+.rt-rise{animation:rtCard 520ms var(--glide) backwards}
 .rt-sheet-row{transition:transform 360ms var(--spring),background-color 180ms ease}
-html.motion-subtle .rt-tabR,html.motion-subtle .rt-tabL,html.motion-subtle .rt-card{animation-duration:200ms}
+html.motion-subtle .rt-tabR,html.motion-subtle .rt-tabL,html.motion-subtle .rt-card,html.motion-subtle .rt-rise{animation-duration:200ms}
 .spin{animation:spk 800ms linear infinite}
 @keyframes ppk{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}
 .ppin{transform-origin:bottom right;animation:ppk 190ms cubic-bezier(.2,.9,.2,1) both}
@@ -246,6 +247,7 @@ setTimeout(function(){
 <script src="ocr.js"></script>
 <script src="routine-social.js"></script>
 <script src="routine-tabs.js"></script>
+<script src="home-topics.js"></script>
 <script src="app.js"></script>
 <script>
 if('serviceWorker' in navigator){

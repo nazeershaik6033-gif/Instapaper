@@ -9,21 +9,22 @@
 (function(){
 'use strict';
 const {Fragment,useState,useEffect,useMemo,useRef}=React;
-const TABS=[['feed','Feed'],['reels','Reels'],['legacy','Legacy'],['accounts','Accounts']];
+const TABS=[['feed','Feed'],['reels','Reels'],['accounts','Accounts'],['legacy','Legacy']];
 const PINK='#d62976';
 const toBody=el=>window.ReactDOM&&ReactDOM.createPortal?ReactDOM.createPortal(el,document.body):el;
 
 /* ---------- tab row ---------- */
-function RoutineTabBar({T,tabs,active,onTab,onSearch,searchOn,dark,badges}){
-  const fg=dark?'#fff':T.fg,sub=dark?'rgba(255,255,255,.55)':T.sub,hair=dark?'rgba(255,255,255,.12)':T.hair,acc=dark?PINK:T.accent;
+function RoutineTabBar({T,tabs,active,onTab,onSearch,searchOn,dark,badges,even}){
+  /* even: the tabs share the width equally, active one in pink with a pink underline (the routine's own header) */
+  const fg=dark?'#fff':T.fg,sub=dark?'rgba(255,255,255,.55)':T.sub,hair=dark?'rgba(255,255,255,.12)':T.hair,acc=dark||even?PINK:T.accent;
   return h('div',{role:'tablist','aria-label':'My Routine',style:{display:'flex',alignItems:'flex-end',height:44,padding:'0 6px 0 8px',borderBottom:'1px solid '+hair}},
     h('div',{className:'sx',style:{display:'flex',alignItems:'flex-end',gap:0,minWidth:0,flex:1,overflowX:'auto',height:'100%'}},
       (tabs||TABS).map(([k,l])=>{const on=active===k,n=badges&&badges[k];
         return h('button',{key:k,role:'tab','aria-selected':on,onClick:()=>onTab(k),className:'act95',
-          style:{position:'relative',flexShrink:0,display:'flex',alignItems:'center',gap:4,padding:'0 10px 11px',fontSize:15.5,fontWeight:on?750:600,color:on?fg:sub,whiteSpace:'nowrap',transition:'color 160ms'}},
+          style:{position:'relative',flexShrink:0,flex:even?1:'none',justifyContent:'center',display:'flex',alignItems:'center',gap:4,padding:'0 10px 11px',fontSize:even?16:15.5,fontWeight:on?750:600,color:on?(even?PINK:fg):sub,whiteSpace:'nowrap',transition:'color 200ms ease'}},
           l,n?h('span',{style:{fontSize:10.5,fontWeight:800,color:acc,alignSelf:'flex-start',marginTop:-2}},n>99?'99+':String(n)):null,
-          h('span',{style:{position:'absolute',left:10,right:10,bottom:-1,height:2.5,borderRadius:2,background:acc,transform:on?'scaleX(1)':'scaleX(0)',transition:'transform 220ms cubic-bezier(.2,.9,.2,1)'}}))})),
-    h('button',{onClick:onSearch,'aria-label':searchOn?'Close search':'Search','aria-pressed':!!searchOn,className:'act90',
+          h('span',{style:{position:'absolute',left:even?'22%':10,right:even?'22%':10,bottom:-1,height:even?3:2.5,borderRadius:2,background:acc,transform:on?'scaleX(1)':'scaleX(0)',transition:'transform 220ms cubic-bezier(.2,.9,.2,1)'}}))})),
+    !onSearch?null:h('button',{onClick:onSearch,'aria-label':searchOn?'Close search':'Search','aria-pressed':!!searchOn,className:'act90',
       style:{flexShrink:0,alignSelf:'center',width:36,height:36,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',
         background:searchOn?(dark?'#fff':T.fg):(dark?'rgba(255,255,255,.12)':T.card),color:searchOn?(dark?'#000':T.bg):fg}},
       searchOn?Icons.x(17):Icons.search(17)));
@@ -177,7 +178,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
   const doSync=()=>{
     if(!hasSources(brief))return;
     if(GH_TOKEN_NOW){toastFn('Sending your accounts to GitHub…');syncSourcesNow(brief).then(()=>toastFn('Sent ✓ Their posts arrive in about 2 minutes'),e=>toastFn(String(e&&e.message||e)))}
-    else{setupServerRefresh(brief,toastFn);setSentAt(Date.now())}
+    else if(setupServerRefresh(brief,toastFn))setSentAt(Date.now());
   };
   const fix=(it,how)=>{if(how==='sync')doSync();else if(how==='backup')onConnect(it);else if(how==='auto')onAutoFeed(it)};
   const TONE={ok:'#2f9e44',warn:'#d97706',bad:T.danger,wait:T.sub,mute:T.sub};

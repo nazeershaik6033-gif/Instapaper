@@ -14,6 +14,25 @@ const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
 if (a < 0 || b <= a) fail('no JSON object in the issue body');
 let data;
 try { data = JSON.parse(raw.slice(a, b + 1)); } catch (e) { fail('not valid JSON'); }
+// the app's short form (v2): {"v":2,"yt":[channel ids],"u":[urls],"a":[[app, handle, name?, feed?]],"auto":[...]}
+const CODE = { i: 'instagram', x: 'x', t: 'telegram', th: 'threads', b: 'bluesky', m: 'mastodon', r: 'reddit', s: 'substack' };
+const PROFILE = {
+  instagram: h => 'https://www.instagram.com/' + h + '/', x: h => 'https://x.com/' + h, telegram: h => 'https://t.me/' + h,
+  threads: h => 'https://www.threads.net/@' + h, bluesky: h => 'https://bsky.app/profile/' + h, reddit: h => 'https://www.reddit.com/' + h + '/',
+  mastodon: h => { const m = /^@?([^@\s]+)@([^@\s]+)$/.exec(h); return m ? 'https://' + m[2] + '/@' + m[1] : ''; },
+  substack: h => /\./.test(h) ? 'https://' + h : 'https://' + h + '.substack.com',
+};
+if (data && data.v === 2) {
+  if ((data.yt && !Array.isArray(data.yt)) || (data.u && !Array.isArray(data.u)) || (data.a && !Array.isArray(data.a))) fail('short form: "yt", "u" and "a" must be lists');
+  const yt = (data.yt || []).map(id => { if (typeof id !== 'string' || !/^UC[\w-]{20,24}$/.test(id)) fail('short form: a YouTube channel id is not valid'); return 'https://www.youtube.com/feeds/videos.xml?channel_id=' + id; });
+  const accts = (data.a || []).map(r => {
+    if (!Array.isArray(r)) fail('short form: an account is not a list');
+    const platform = CODE[r[0]] || r[0], handle = typeof r[1] === 'string' ? r[1].replace(/^@/, '') : '';
+    const P = PROFILE[platform];
+    return { platform, handle, name: typeof r[2] === 'string' && r[2] ? r[2] : '', profile: P && handle ? P(handle) : '', feed: typeof r[3] === 'string' ? r[3] : '' };
+  });
+  data = { urls: yt.concat(data.u || []), accounts: accts, auto: data.auto };
+}
 if (!data || typeof data !== 'object' || !Array.isArray(data.urls)) fail('"urls" must be a list');
 
 const url = u => typeof u === 'string' && u.length <= 600 && /^https?:\/\/[^\s"'<>]+$/i.test(u);

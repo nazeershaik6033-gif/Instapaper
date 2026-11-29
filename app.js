@@ -50,7 +50,7 @@ function celebrate(){
   }catch(e){}
 }
 
-const DEFAULT_SETTINGS={theme:'light',font:'Lora',fontSize:19,lineHeight:1.62,sort:'newest',filter:'all',typeFilter:'article',readFilter:'unread',hideRead:false,ttsRate:1,ttsVoice:'',wpm:380,justify:false,aiKey:'',aiModel:'deepseek/deepseek-r1-0528:free',aiLang:'English',aiProvider:'claude',geminiKey:'',geminiModel:'gemini-2.5-flash',briefRegion:'IN',briefCategory:'',blogSel:'',lenFilter:'',srcFilter:'',briefStarred:[],briefMuted:[],backupEvery:7,lastBackupAt:0,backupSnoozeUntil:0,homePage:'home',routineRailMax:false,routineLayout:'stories',ghToken:'',whisperModel:'small',whisperRunner:'mac',
+const DEFAULT_SETTINGS={theme:'light',font:'Lora',fontSize:19,lineHeight:1.62,sort:'newest',filter:'all',typeFilter:'all',readFilter:'unread',hideRead:false,ttsRate:1,ttsVoice:'',wpm:380,justify:false,aiKey:'',aiModel:'deepseek/deepseek-r1-0528:free',aiLang:'English',aiProvider:'claude',geminiKey:'',geminiModel:'gemini-2.5-flash',briefRegion:'IN',briefCategory:'',blogSel:'',lenFilter:'',srcFilter:'',briefStarred:[],briefMuted:[],backupEvery:7,lastBackupAt:0,backupSnoozeUntil:0,homePage:'home',routineRailMax:false,routineLayout:'stories',ghToken:'',whisperModel:'small',whisperRunner:'mac',
   /* in-app browser agent (browser.js) */
   agentProvider:'',agentModels:{},agent:{},anthropicKey:'',openaiKey:'',browserUseKey:'',jinaKey:'',browserView:'smart'};
 
@@ -1044,9 +1044,24 @@ const GH_URL_MAX=3500;
 /* One tap: GitHub opens a ready-made issue holding your sources; press "Submit new issue" and the
    server job applies it (and closes the issue) within 15 minutes. No file to edit, no token. */
 const sourcesCompact=brief=>JSON.stringify(sourcesPayload(brief));
+/* What actually travels to GitHub (issue link or workflow input): a short form so a long list still fits in a link.
+   {"v":2,"yt":[channel ids],"u":[other feed urls],"a":[[app,handle,name?,feed?]],"auto":[...]}
+   scripts/apply-sources.mjs turns it back into the full routine-sources.json (profile links rebuilt from the handle). */
+/* which My Routine tab an app opens on: Settings → My Routine; social apps default to Reels, YouTube to Feed */
+const routineDefaultTab=(S,app)=>{const v=((S&&S.routineDefaultTab)||{})[app];return v==='feed'||v==='reels'?v:(app==='youtube'||app==='web'?'feed':'reels')};
+const WIRE_P={instagram:'i',x:'x',telegram:'t',threads:'th',bluesky:'b',mastodon:'m',reddit:'r',substack:'s'};
+function sourcesWire(brief){
+  const o=sourcesPayload(brief),yt=[],u=[];
+  (o.urls||[]).forEach(x=>{const m=/^https:\/\/www\.youtube\.com\/feeds\/videos\.xml\?channel_id=([\w-]+)$/.exec(x);m?yt.push(m[1]):u.push(x)});
+  const a=(o.accounts||[]).map(x=>{const nm=String(x.name||'').replace(/\s*·\s*\w+$/,'').trim();
+    const row=[WIRE_P[x.platform]||x.platform,x.handle||''];const keepName=nm&&nm.replace(/^@/,'').toLowerCase()!==String(x.handle||'').toLowerCase();
+    if(keepName||x.feed)row.push(keepName?nm:'');if(x.feed)row.push(x.feed);return row});
+  const w={v:2};if(yt.length)w.yt=yt;if(u.length)w.u=u;if(a.length)w.a=a;if(o.auto&&o.auto.length)w.auto=o.auto;
+  return JSON.stringify(w);
+}
 function sourcesIssueUrl(brief,withBody){
   const{owner,repo}=repoSlug(),u='https://github.com/'+owner+'/'+repo+'/issues/new?title='+encodeURIComponent('sources: update');
-  return withBody?u+'&body='+encodeURIComponent('```json\n'+sourcesCompact(brief)+'\n```'):u;
+  return withBody?u+'&body='+encodeURIComponent('```json\n'+sourcesWire(brief)+'\n```'):u;
 }
 /* ---------- sources sync ----------
    With a GitHub token (the same one transcripts use, "Actions: Read and write") the app sends your
@@ -1066,7 +1081,7 @@ let syncWatchT=null;
 async function syncSourcesNow(brief){
   if(!GH_TOKEN_NOW)throw new Error('Add a GitHub token first.');
   if(!hasSources(brief))throw new Error('Add a YouTube, Telegram, Instagram, X or Substack source first.');
-  const body=sourcesCompact(brief),sig=sourcesSig(brief);
+  const body=sourcesWire(brief),sig=sourcesSig(brief);
   if(body.length>60000)throw new Error('Too many sources to send in one go. Use “Copy my sources” instead.');
   syncStore.set({state:'sending',sig,err:'',runUrl:''});
   const S={ghToken:GH_TOKEN_NOW};
@@ -1282,12 +1297,17 @@ function setupServerRefresh(brief,toastFn){
   if(GH_TOKEN_NOW){
     toastFn&&toastFn('Sending your sources to GitHub…');
     syncSourcesNow(brief).then(()=>toastFn&&toastFn('Sent ✓ Your feed rebuilds in about 2 minutes'),e=>toastFn&&toastFn(String(e&&e.message||e)));
-    return;
+    return true;
   }
-  const full=sourcesIssueUrl(brief,true),inline=full.length<=7000; // longer lists don't fit in a link: copy them instead
-  if(!inline){copyText('```json\n'+sourcesCompact(brief)+'\n```');toastFn&&toastFn('Sources copied. Paste them into the box, then press “Submit new issue”')}
-  else toastFn&&toastFn('On GitHub press “Submit new issue”. It applies within 15 minutes.');
+  const full=sourcesIssueUrl(brief,true),inline=full.length<=7600; // a very long list doesn't fit in a link: it is copied instead
+  if(!inline){
+    /* never open an empty issue without saying so out loud: an empty one is rejected by the job (#152) */
+    copyText('```json\n'+sourcesWire(brief)+'\n```');
+    if(!confirm('Your list is too long for a link, so it is copied.\n\nOn GitHub: tap the big box, choose Paste, then press “Submit new issue”.\n\nTip: add a GitHub token in Settings → My Routine and this happens by itself.'))return;
+  }
+  else toastFn&&toastFn('On GitHub press “Submit new issue”. It applies within 10 minutes.');
   openExternalUrl(inline?full:sourcesIssueUrl(brief,false));
+  return true;
 }
 /* The snapshot only changes when the GitHub job runs (a few times a day), so a
    short in-memory memo keeps the every-minute background pass from pulling the
@@ -2259,6 +2279,8 @@ function loadStore(){
   if(DEAD_MODELS.includes(d.settings.aiModel))d.settings.aiModel=DEFAULT_SETTINGS.aiModel;
   // The app now opens on Home / Library. Move existing installs over once;
   // Settings → Home page can still pick My Routine again afterwards.
+  // Home by topic: "All" means everything (videos and posts too); the old articles-only default is lifted once
+  if(!d.settings.homeTopicsV1){if(d.settings.typeFilter==='article')d.settings.typeFilter='all';d.settings.homeTopicsV1=true}
   if(!d.settings.homeDefaultV2){if(d.settings.homePage==='brief')d.settings.homePage='home';d.settings.homeDefaultV2=true}
   d.articles=Array.isArray(d.articles)?d.articles:[];
   d.folders=Array.isArray(d.folders)?d.folders:[];
@@ -2767,6 +2789,7 @@ function Sidebar({T,scope,folders,counts,onScope,onClose,onFolderLongPress,onBro
   const c=counts||{};
   const ITEMS={
     home:{icon:Icons.home(20),label:'Home',active:is('home'),count:c.unread,onClick:()=>go('home')},
+    insights:{icon:Icons.chart(20),label:'Insights',active:is('insights'),onClick:()=>go('insights')},
     liked:{icon:Icons.heart(20),label:'Liked',active:is('liked'),onClick:()=>go('liked')},
     archive:{icon:Icons.archive(20),label:'Archive',active:is('archive'),onClick:()=>go('archive')},
     brief:{icon:Icons.play(18),label:'My Routine',active:is('brief'),count:c.routine,onClick:()=>go('brief')},
@@ -2780,7 +2803,7 @@ function Sidebar({T,scope,folders,counts,onScope,onClose,onFolderLongPress,onBro
     threads:{icon:Icons.thread(20),label:'Threads',active:is('threads'),onClick:()=>go('threads')},
     tags:{icon:Icons.tag(20),label:'Tags',active:is('tags'),onClick:()=>go('tags')}
   };
-  const SECTIONS=[['read','Read',['home','liked','archive']],['follow','Follow',['brief','headlines','blogs','social']],['library','Library',['books','scans','photos','notes','threads','tags']]];
+  const SECTIONS=[['read','Read',['home','insights','liked','archive']],['follow','Follow',['brief','headlines','blogs','social']],['library','Library',['books','scans','photos','notes','threads','tags']]];
   const ordered=(sec,keys)=>{const o=(lay.order[sec]||[]).filter(k=>keys.includes(k));return o.concat(keys.filter(k=>!o.includes(k)))};
   const fOrder=ordered('folders',folders.map(f=>f.id));
   const move=(sec,keys,k,d)=>setLay(p=>{const arr=ordered(sec,keys);const i=arr.indexOf(k),j=i+d;if(j<0||j>=arr.length)return p;[arr[i],arr[j]]=[arr[j],arr[i]];return{...p,order:{...p.order,[sec]:arr}}});
@@ -5625,7 +5648,7 @@ function AutoPaperSheet({T,brief,onBrief,toastFn,onClose}){
       !GH_TOKEN_NOW?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',style:{width:'100%',padding:12,borderRadius:12,background:pending?T.accent:T.card,color:pending?'#fff':T.fg,fontSize:15,fontWeight:650}},pending?'Send to GitHub':'Send again'):null,
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:12}},'Needs Whisper on your Mac set up once (Settings → AI → Whisper on my Mac). Each transcript also stays on the video, so Read in the ⌄ list opens it straight away.')));
 }
-function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,overlayOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome}){
+function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,overlayOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
   const groups=brief.groups||[],items=brief.items||[],feeds=brief.feeds||{};
   useEffect(()=>{if(!brief.platGroupsV1)onBrief(b=>b.platGroupsV1?b:migratePlatGroups(b))},[brief.platGroupsV1]);
   useAvatars(); // channel logos / profile pictures (re-renders once they arrive)
@@ -5671,6 +5694,9 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const appList=SRC_DEF.filter(([k])=>k!=='web'&&visAll.some(it=>srcOf(it)===k));
   const appK=appList.some(([k])=>k===rsrc)?rsrc:(appList[0]?appList[0][0]:'youtube');
   const mEff=appK;
+  /* opening My Routine lands on the app's own default tab (Settings → My Routine): Reels for Instagram / X / Telegram, Feed for YouTube */
+  useEffect(()=>{if(RTX&&(rtab==='feed'||rtab==='reels'))setRtabS(routineDefaultTab(S,appK))},[]);
+  const pickApp=k=>{setRsrc(k);if(RTX&&(rtab==='feed'||rtab==='reels')){const d=routineDefaultTab(S,k);if(d!==rtab){setTabDir(d==='reels'?'R':'L');setRtabS(d)}}};
   const vis=fullScr?visAll:visAll.filter(i=>srcOf(i)===appK);
   // once: Web sources are removed (you asked for Web to go)
   useEffect(()=>{if(!brief.webRemovedV1)onBrief(b=>b.webRemovedV1?b:{...b,webRemovedV1:true,items:(b.items||[]).filter(it=>srcOf(it)!=='web')})},[brief.webRemovedV1]);
@@ -5722,7 +5748,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [searchOpen,setSearchOpen]=useState(false);
   const toggleSearch=()=>setSearchOpen(o=>{const n=!o;if(!n)setQuery('');return n});
   const setRtab=v=>{if(v===rtab){if(v==='legacy'&&view!=='today')setView('today');return}vibrate(6);
-    {const ks=['feed','reels','legacy','accounts'];setTabDir(ks.indexOf(v)>ks.indexOf(rtab)?'R':'L')}setRtabS(v);setSearchOpen(false);setQuery('');setCtlOpen(false);setBarHidden(false);setMSel(null);
+    {const ks=['feed','reels','accounts','legacy'];setTabDir(ks.indexOf(v)>ks.indexOf(rtab)?'R':'L')}setRtabS(v);setSearchOpen(false);setQuery('');setCtlOpen(false);setBarHidden(false);setMSel(null);
     try{localStorage.setItem('insta_rt_tab',v)}catch(e){}};
   const [tab,setTab]=useState(loadBriefTab);
   const [day,setDay]=useState(null); // catch-up day key being viewed; null = newest, '_kept' = pinned
@@ -6543,7 +6569,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     const totalNew=todayAll.filter(p=>p.isNew).length;
     const bad=(failN||proxyDown)&&!refreshing;
     const statusLow=statusText.charAt(0).toLowerCase()+statusText.slice(1);
-    const TBH=RTX?44:0,SRH=RTX&&searchOpen?54:0; // the tab row, and the search field under it
+    const TBH=RTX?(legacy?44:96):0,SRH=RTX&&searchOpen?54:0; // title + tab row (Feed / Reels), just the tab row (Legacy), and the search field under it
     const padTop=legacy?(hdrMin?60:(circlesRow?176:92))+TBH+SRH:TBH+SRH+(rtab==='reels'?0:8);
     const goRt=d=>{const ks=rtTabs.map(x=>x[0]),i=ks.indexOf(rtab),n=i+d;if(i<0||n<0||n>=ks.length)return;setRtab(ks[n])};
     const SPRING='transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease';
@@ -6571,7 +6597,12 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       RTX?h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:6,paddingTop:SAFE_T,color:T.fg,
           background:rtab==='reels'&&!searchOpen?'linear-gradient(to bottom,'+lsh(.8)+','+lsh(0)+')':lsh(.9),backdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',WebkitBackdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',
           transform:rtab==='feed'&&barHidden&&!searchOpen?'translateY(-100%)':'none',transition:'transform 300ms cubic-bezier(.2,.9,.2,1)'}},
-        h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen}),
+        /* Feed / Reels: the title with search and settings, then the tabs spread evenly; the account circles follow in the feed */
+        !legacy?h('div',{style:{display:'flex',alignItems:'center',gap:10,height:52,padding:'0 14px 0 18px'}},
+          h('div',{style:{flex:1,minWidth:0,fontSize:26,fontWeight:800,letterSpacing:'-.02em'}},'My Routine'),
+          h('button',{onClick:toggleSearch,'aria-label':searchOpen?'Close search':'Search',className:'act90',style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',background:searchOpen?T.fg:lfa(.07),color:searchOpen?T.bg:T.fg}},searchOpen?Icons.x(17):Icons.search(17)),
+          onRoutineSettings?h('button',{onClick:onRoutineSettings,'aria-label':'My Routine settings',className:'act90',style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',background:lfa(.07),color:T.fg}},Icons.gear(18)):null):null,
+        h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:legacy?toggleSearch:null,searchOn:searchOpen,even:!legacy}),
         searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:rtab==='reels'?'Search videos and accounts':rtab==='legacy'?'Search what’s on screen':'Search posts and accounts'}):null):null,
       !legacy?h(RTX.ControlPill,{T,onHome:onHome||null,onClick:()=>setCtlOpen(true),hidden:rtab==='feed'&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
         parts:[dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
@@ -6668,7 +6699,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       if(gs.length&&visAll.some(it=>srcOf(it)===srcK&&!inOwnGroup(it)))gs.push({id:'_other',name:'Not in a group',color:T.sub,n:gNew(it=>!inOwnGroup(it))});
       const close=fn=>()=>{setCtlOpen(false);fn()};
       return h(RTX.ControlSheet,{T,title:rtab==='reels'?'Show in Reels':'Show in Feed',onClose:()=>setCtlOpen(false),
-        apps:presentSrcs.map(([k,l])=>({k,l:k==='x'?'X':l,n:srcNew(k)})),appK:srcK,onApp:k=>{setRsrc(k);setFGrp('all');setTodayAcct(null)},
+        apps:presentSrcs.map(([k,l])=>({k,l:k==='x'?'X':l,n:srcNew(k)})),appK:srcK,onApp:k=>{pickApp(k);setFGrp('all');setTodayAcct(null)},
         groups:gs,grpK:grp,onGroup:setFGrp,
         slots,slotK:sel,activeSlotId:win.activeSlotId,onSlot:setSel,onEditSlots:close(()=>setSlotSheet(true)),
         days:catchDays.map(d=>({key:d.key,label:d.label,n:dayNew(d)})),dayK:dayObj?dayObj.key:null,onDay:setPday,todayN:srcNew(srcK),
@@ -6701,7 +6732,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
     RTX?h('div',{style:{background:T.bg,paddingTop:2}},
-      h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen}),
+      h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen,even:true}),
       rtab==='accounts'&&searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search accounts, handles and groups'}):null):null,
     accountsEl?h('div',{key:'rt-accounts',className:tabDir?'rt-tab'+tabDir:''},accountsEl):h(Fragment,null,
     /* collapsed: one › pill with the period and the new count; tap it and the header springs back */
@@ -9026,7 +9057,7 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
       o.value?h('span',{style:{fontSize:14,color:T.sub,flexShrink:0,maxWidth:120,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},o.value):null,
       o.noChev?null:h('span',{style:{display:'flex',color:T.sub,opacity:.7,flexShrink:0}},Icons.chevR(15))))};
   const group=(...rows)=>h('div',{style:{margin:'0 16px',borderRadius:16,overflow:'hidden',background:T.card,boxShadow:dk?'none':'0 1px 0 rgba(0,0,0,.03)'}},...rows);
-  const PAGE_TITLES={homepage:'Home page',display:'Display & Motion',appearance:'Appearance',behavior:'Behavior',socialrss:'Social RSS feed',miniflux:'Miniflux',voices:'Voices',ai:'AI Assistant',sites:'Browser & Sites',data:'Syncing & Backup'};
+  const PAGE_TITLES={routine:'My Routine',homepage:'Home page',display:'Display & Motion',appearance:'Appearance',behavior:'Behavior',socialrss:'Social RSS feed',miniflux:'Miniflux',voices:'Voices',ai:'AI Assistant',sites:'Browser & Sites',data:'Syncing & Backup'};
 
   let content;
   if(page==='root'){
@@ -9058,7 +9089,9 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
       group(
         navRow('Display & Motion','display',Icons.sun(18),false,{color:'#0a84ff',sub:'Text size, font, motion'}),
         navRow('Appearance','appearance',Icons.contrast(18),false,{color:'#8e5bf0',sub:'Theme, reading fonts',value:(THEMES[S.theme]||THEMES.light).label}),
-        navRow('Behavior','behavior',Icons.bolt(18),true,{color:'#ff9f0a',sub:'Swipes, archiving, server refresh'})),
+        navRow('Behavior','behavior',Icons.bolt(18),true,{color:'#ff9f0a',sub:'Swipes, speed reading'})),
+      head('My Routine'),
+      group(navRow('My Routine','routine',Icons.sun(18),true,{color:'linear-gradient(135deg,#f9a825,#d62976)',sub:'Tabs, opening tab per app, sync, groups',value:(S.ghToken?'Auto sync':'')})),
       head('Feeds'),
       group(
         navRow('Social RSS feed','socialrss',Icons.rss(18),false,{color:'linear-gradient(135deg,#f9a825,#e1306c 55%,#833ab4)',sub:'Instagram, X, Telegram, Substack',value:nSocial?nSocial+' accounts':''}),
@@ -9143,6 +9176,30 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
       h('div',{style:{padding:'18px 20px 8px',fontSize:12,color:T.sub,lineHeight:1.5}},'Pick your theme above. Line spacing and per-article tweaks live in the Aa menu inside the reader.'));
   }else if(page==='behavior'){
     content=h(Fragment,null,
+      head('Speed reading'),
+      h('div',{style:{display:'flex',alignItems:'center',gap:14,padding:'0 20px'}},
+        h('input',{type:'range',min:150,max:700,step:10,value:S.wpm,onChange:e=>set({wpm:+e.target.value}),style:{flex:1,accentColor:T.accent}}),
+        h('span',{style:{fontSize:13,color:T.meta,width:70,textAlign:'right'}},S.wpm+' wpm')),
+      head('Gestures'),
+      h('div',{style:{padding:'0 20px 8px',fontSize:13.5,color:T.meta,lineHeight:1.7}},
+        'Swipe right on an article \u2014 Like',h('br'),
+        'Swipe left \u2014 Archive (or unarchive)',h('br'),
+        'Long-press \u2014 all actions',h('br'),
+        'Select text in the reader \u2014 highlight or add a note'));
+  }else if(page==='routine'){
+    const dt=S.routineDefaultTab||{};
+    const apps=SRC_DEF.filter(([k])=>k!=='web'&&((data.brief&&data.brief.items)||[]).some(it=>srcOf(it)===k));
+    content=h(Fragment,null,
+      head('Opens on'),
+      h('div',{style:{padding:'0 20px 4px',fontSize:12.5,color:T.sub,lineHeight:1.5}},'The tab each app opens on when you go to My Routine or switch apps.'),
+      (apps.length?apps:[['youtube','YouTube'],['instagram','Instagram']]).map(([k,l])=>{const cur=routineDefaultTab(S,k);
+        return h('div',{key:k,style:{display:'flex',alignItems:'center',gap:12,padding:'10px 20px'}},
+          h('span',{style:{display:'flex',color:T.meta}},(SRC_ICON[k]||SRC_ICON.web)(18)),
+          h('div',{style:{flex:1,fontSize:15.5}},k==='x'?'X':l),
+          h('div',{style:{display:'flex',gap:6,flexShrink:0}},[['feed','Feed'],['reels','Reels']].map(([v,vl])=>h('button',{key:v,onClick:()=>set({routineDefaultTab:Object.assign({},dt,{[k]:v})}),className:'act95 trc','aria-pressed':cur===v,
+            style:{padding:'8px 14px',borderRadius:16,fontSize:13,fontWeight:600,background:cur===v?T.fg:T.card,color:cur===v?T.bg:T.meta}},vl))))}),
+      head('Automatic sync to GitHub'),
+      h(SourcesSyncBox,{T,S,brief:data.brief||{},set,toastFn}),
       head('My Routine tabs'),
       h('div',{style:{display:'flex',alignItems:'center',gap:14,padding:'0 20px 14px'}},
         h('div',{style:{flex:1}},
@@ -9184,16 +9241,7 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
               copyText(sourcesJson(data.brief));setSrcCopied(urls.length);setTimeout(()=>setSrcCopied(0),2500)},
             className:'act95',style:{padding:'10px 16px',borderRadius:10,background:T.card,color:T.fg,fontSize:14,fontWeight:600,border:'1px solid '+T.hair}},
             srcCopied>0?'Copied '+srcCopied+' sources ✓':'Copy my sources'))),
-      head('Speed reading'),
-      h('div',{style:{display:'flex',alignItems:'center',gap:14,padding:'0 20px'}},
-        h('input',{type:'range',min:150,max:700,step:10,value:S.wpm,onChange:e=>set({wpm:+e.target.value}),style:{flex:1,accentColor:T.accent}}),
-        h('span',{style:{fontSize:13,color:T.meta,width:70,textAlign:'right'}},S.wpm+' wpm')),
-      head('Gestures'),
-      h('div',{style:{padding:'0 20px 8px',fontSize:13.5,color:T.meta,lineHeight:1.7}},
-        'Swipe right on an article \u2014 Like',h('br'),
-        'Swipe left \u2014 Archive (or unarchive)',h('br'),
-        'Long-press \u2014 all actions',h('br'),
-        'Select text in the reader \u2014 highlight or add a note'));
+    );
   }else if(page==='voices'){
     const teluguVoiceInstalled=voices.some(v=>v.lang&&v.lang.toLowerCase().startsWith('te'));
     content=h(Fragment,null,
@@ -9669,6 +9717,7 @@ function scopeTitle(scope,folders){
     case 'videos':return 'Videos';
     case 'photos':return 'Photos';
     case 'brief':return 'My Routine';
+    case 'insights':return 'Insights';
     case 'headlines':return 'India Headlines';
     case 'blogs':return 'Blogs';
     case 'notes':return 'Notes';
@@ -10533,7 +10582,7 @@ function App(){
   },[reading&&reading.id,data.articles,data.blogFeeds,data.feeds]);
   const speedA=speedId?data.articles.find(a=>a.id===speedId):null;
   const allTags=useMemo(()=>{const s=new Set();libData.articles.forEach(a=>a.tags.forEach(t=>s.add(t)));return[...s].sort()},[data.articles]);
-  const isArticleScope=!['notes','tags','photos','brief','headlines','blogs','threads','turn'].includes(scope.type);
+  const isArticleScope=!['notes','tags','photos','brief','headlines','blogs','threads','turn','insights'].includes(scope.type);
   /* Settings → storage line: what this app uses on the device, and how much more it may use */
   const [storeEst,setStoreEst]=useState(null);
   useEffect(()=>{if(!settingsOpen)return;let alive=true;
@@ -10559,6 +10608,17 @@ function App(){
   /* ---------- header ---------- */
   const headerBtn=(icon,onClick)=>h('button',{onClick,className:'act90 trt',style:Object.assign({},iconBtnS,{color:T.fg})},icon);
   // Tapping the wordmark returns Home and scrolls the list back to the top.
+  /* a video saved while the app is open gets one question: which tag (topic)? It becomes a tab on Home. */
+  const appStartRef=useRef(Date.now());
+  const [tagAsk,setTagAsk]=useState(null);
+  useEffect(()=>{
+    if(tagAsk)return;
+    const v=data.articles.find(a=>a.isVideo&&!a.routineOnly&&!a.isEdition&&!a.tagAsked&&!(a.tags||[]).length&&(a.addedAt||0)>=appStartRef.current);
+    if(v)setTagAsk(v.id);
+  },[data.articles,tagAsk]);
+  const closeTagAsk=tag=>{const id=tagAsk;setTagAsk(null);if(!id)return;
+    update(d=>({...d,articles:d.articles.map(a=>a.id===id?{...a,tagAsked:true,tags:tag?[...new Set((a.tags||[]).concat([tag]))]:(a.tags||[])}:a)}));
+    if(tag)toastFn('Tagged '+tag+' · it’s under that tab on Home')};
   const [homeFilters,setHomeFiltersS]=useState(()=>{try{return localStorage.getItem('insta_home_filters')==='1'}catch(e){return false}});
   const setHomeFilters=v=>{vibrate(6);setHomeFiltersS(v);try{localStorage.setItem('insta_home_filters',v?'1':'0')}catch(e){}};
   const goHome=()=>{
@@ -10578,7 +10638,7 @@ function App(){
   }else{
     /* one slim bar (☰ · title · ✦ · settings) that slides away while you scroll down */
     const folderName=scope.type==='folder'?((data.folders||[]).find(f=>f.id===scope.id)||{}).name:'';
-    const pageTitle=scope.type==='tag'?'#'+scope.id:folderName||({home:'Home',brief:'My Routine',blogs:'Blogs',headlines:'Headlines',photos:'Photos',liked:'Liked',archive:'Archive',notes:'Notes',threads:'Threads',tags:'Tags',videos:'Videos',search:'Search'}[scope.type]||'Evolve');
+    const pageTitle=scope.type==='tag'?'#'+scope.id:folderName||({home:'Home',insights:'Insights',brief:'My Routine',blogs:'Blogs',headlines:'Headlines',photos:'Photos',liked:'Liked',archive:'Archive',notes:'Notes',threads:'Threads',tags:'Tags',videos:'Videos',search:'Search'}[scope.type]||'Evolve');
     const searching=isArticleScope&&(searchOpenH||!!query);
     const closeSearch=()=>{setSearchOpenH(false);setQuery('');setSearchScope('all');try{document.activeElement&&document.activeElement.blur()}catch(e){}if(scope.type==='search')setScope({type:'home'})};
     header=h('div',{style:{flexShrink:0,overflow:'hidden',height:44,background:T.bg,position:'relative',zIndex:3}},
@@ -10603,7 +10663,7 @@ function App(){
   let body;
   if(scope.type==='notes')body=h(NotesList,{T,articles:data.articles,onOpenArticle:openArticle,onOpenHighlight:(aid,hid)=>setSheet({type:'highlight',aid,hid})});
   else if(scope.type==='photos')body=h(PhotosView,{T,S,media:media.filter(m=>!m.threadId),albums,onPick:pickFiles,onPickToAlbum:(albumId,accept,capture)=>{pendingAlbumRef.current=albumId;pickFiles(accept,capture)},onUpdate:updateMedia,onDelete:deleteMedia,onAddAlbum:addAlbum,onRenameAlbum:renameAlbum,onDeleteAlbum:deleteAlbum,toastFn});
-  else if(scope.type==='brief')body=h(BriefView,{T,S,brief:data.brief,onView:setRtView,onHome:goHome,
+  else if(scope.type==='brief')body=h(BriefView,{T,S,brief:data.brief,onView:setRtView,onHome:goHome,onRoutineSettings:()=>{setSettingsPage0('routine');setSettingsOpen(true)},
     onBrief:b=>update(d=>({...d,brief:typeof b==='function'?b(d.brief):b})),toastFn,
     onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
     onAskClaude:()=>setAiOpen({routine:true}),
@@ -10674,8 +10734,22 @@ function App(){
     style:{position:'relative',flexShrink:0,width:36,height:36,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',background:homeFilters?T.fg:T.card,color:homeFilters?T.bg:T.fg,transition:'background 220ms ease,color 220ms ease,transform 380ms var(--spring)',transform:homeFilters?'rotate(90deg)':'none'}},
     homeFilters?Icons.x(16):Icons.filter(16),
     !homeFilters&&nFilters?h('span',{style:{position:'absolute',top:-3,right:-3,minWidth:16,height:16,padding:'0 4px',borderRadius:8,background:T.accent,color:'#fff',fontSize:10,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid '+T.bg}},nFilters):null);
-  if(homeDash)body=h('div',null,h(window.InstaStats.HomeDashboard,{T,data:libData,filterBtn:homeFilterBtn,onOpen:openArticle,onGo:t=>{setScope({type:t});setQuery('')}}),
-    window.InstaEdition?h(window.InstaEdition.EditionsShelf,{T,articles:data.articles,onOpen:id=>setEdition({id}),papers:allPapers,onOpenPaper:id=>setPaperOpen(id),onCombine:()=>setCombineO(true),M:EM}):null,body);
+  if(scope.type==='insights')body=window.InstaStats?h(window.InstaStats.HomeDashboard,{T,data:libData,alwaysOpen:true,onOpen:openArticle,onGo:t=>{setScope({type:t});setQuery('')}}):h(EmptyState,{T,title:'Insights',sub:'Loading…'});
+  else if(homeDash&&window.InstaHome){
+    /* Home by topic: All · a tab per tag · Editorial (insights live in the sidebar now) */
+    const mkRow=a=>h(ArticleRow,{key:a.id,a,T,scopeType:'home',
+      onOpen:()=>openArticle(a.id),onLongPress:()=>setSheet({type:'article',id:a.id}),
+      onSwipeLeft:()=>{patchArticle(a.id,{archived:true});toastFn('Archived')},
+      onSwipeRight:()=>{patchArticle(a.id,x=>({liked:!x.liked}));toastFn(a.liked?'Unliked':'Liked')},
+      selecting:false,selected:false,onToggleSelect:()=>toggleSelect(a.id),snippet:snippetFor(a)});
+    const grouped=(!S.sort||S.sort==='newest'||S.sort==='oldest')&&window.InstaStats;
+    const renderRows=(items,flat)=>!items.length?h(EmptyState,{T,icon:Icons.archive(40),title:EMPTY_STATES.home[0],sub:EMPTY_STATES.home[1]})
+      :h('div',{style:{padding:'0 0 8px'}},!flat&&grouped?h(window.InstaStats.TimeGroups,{T,list:items,row:mkRow,closed:hgClosed,setClosed:setHgClosed}):items.map(mkRow));
+    const homeItems=data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}));
+    const eds=window.InstaEdition?h(window.InstaEdition.EditionsShelf,{T,articles:data.articles,onOpen:id=>setEdition({id}),papers:allPapers,onOpenPaper:id=>setPaperOpen(id),onCombine:()=>setCombineO(true),M:EM}):null;
+    body=h(window.InstaHome.HomeTopics,{T,list,homeItems,renderRows,editorial:eds,editorialCount:(allPapers||[]).length+data.articles.filter(a=>a.editions&&Object.keys(a.editions).length).length,filterBtn:homeFilterBtn,onOpen:openArticle,
+      onTopicSearch:()=>{setSearchScope('tags');setSearchOpenH(true)}});
+  }
 
   return h('div',{className:'appframe'},
     h('div',{style:{height:'100%',display:'flex',flexDirection:'column',background:T.bg,color:T.fg,fontFamily:UIF,overflow:'hidden',paddingTop:SAFE_T}},
@@ -10877,6 +10951,8 @@ function App(){
         else eraseAll();
       }}):null,
 
+    tagAsk&&window.InstaHome&&data.articles.some(a=>a.id===tagAsk)?h(window.InstaHome.TagAsk,{T,a:data.articles.find(a=>a.id===tagAsk),
+      tags:window.InstaHome.tagCounts(data.articles.filter(a=>!a.routineOnly)),onPick:t=>closeTagAsk(t),onSkip:()=>closeTagAsk(null)}):null,
     settingsOpen?h(SettingsSheet,{T,S,data,voices,update,toastFn,usageKB,storeQuota:storeEst?storeEst.quota:0,initialPage:settingsPage0,onClose:()=>{setSettingsOpen(false);setSettingsPage0('root')},
       onForceReload:forceReload,
       onExport:exportBackup,onImport:importBackup,
