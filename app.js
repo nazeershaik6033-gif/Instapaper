@@ -481,22 +481,6 @@ function aiModelLabel(S){
   const m=AI_MODELS.find(x=>x[0]===S.aiModel);return m?m[1]:S.aiModel;
 }
 
-/* ---------- Claude app hand-off (no API key needed) ----------
-   Composes the request and opens it in the Claude app / claude.ai,
-   which prefills the chat via the ?q= parameter. */
-function claudeCtxBlock(ctx){
-  if(!ctx)return'';
-  let s='\n\n';
-  if(ctx.title)s+='Article: '+ctx.title+'\n';
-  if(ctx.url)s+='Link: '+ctx.url+'\n';
-  const txt=String(ctx.text||'').trim();
-  if(txt)s+='\nArticle text:\n"""\n'+txt.slice(0,2500)+(txt.length>2500?'\n… (text truncated — full article at the link above)':'')+'\n"""';
-  return s;
-}
-function openInClaude(prompt){
-  openExternalUrl('https://claude.ai/new?q='+encodeURIComponent(prompt));
-}
-
 /* ============================== password vault (AES-256-GCM, PBKDF2) ============================== */
 const VAULT_ITER=310000;
 function bufToB64(buf){const a=new Uint8Array(buf);let s='';for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000));return btoa(s)}
@@ -2664,7 +2648,6 @@ function ArticleRow({a,T,scopeType,onOpen,onLongPress,onSwipeLeft,onSwipeRight,s
   };
   const prog=a.progress||0;
   const done=prog>=0.97;
-  const isCard=!!a.preview; // social links render as a WhatsApp-style rich preview card
   let footer;
   if(a.isPost)footer='Open post';
   else if(a.isVideo)footer=done?'Watched':'Video';
@@ -2944,19 +2927,6 @@ function GroupedArchive({T,articles,onOpen,onLongPress,onSwipeLeft,onSwipeRight,
 const SORTS=[['newest','Newest first'],['oldest','Oldest first'],['longest','Longest'],['shortest','Shortest'],['popular','Most popular'],['title','Title A–Z']];
 const FILTERS=[['all','All'],['unread','Unread'],['liked','Liked'],['articles','Articles'],['videos','Videos'],['completed','Completed']];
 
-/* WhatsApp-style filter chips under the search bar, with a live unread badge */
-function FilterChips({T,filter,unread,onPick}){
-  const defs=[['all','All'],['unread','Unread'],['liked','Liked'],['videos','Videos'],['completed','Completed']];
-  return h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',padding:'0 16px 10px',flexShrink:0}},
-    defs.map(([v,l])=>{
-      const active=filter===v||(v==='all'&&!filter);
-      return h('button',{key:v,onClick:()=>onPick(v),className:'act95 trc',
-        style:{display:'flex',alignItems:'center',gap:6,flexShrink:0,padding:'7px 13px',borderRadius:17,fontSize:13,fontWeight:active?600:500,background:active?T.fg:T.card,color:active?T.bg:T.fg}},
-        l,
-        v==='unread'&&unread>0?h('span',{style:{minWidth:18,height:18,padding:'0 5px',borderRadius:9,background:active?T.bg:T.accent,color:active?T.fg:'#fff',fontSize:11,fontWeight:700,display:'flex',alignItems:'center',justifyContent:'center'}},unread>99?'99+':String(unread)):null);
-    }));
-}
-
 function MenuPopover({T,settings,onPick,onSelectMode,onPlaylistMode,onSettings,showListOps,onClose}){
   const [open,setOpen]=useState(null);
   const row=(label,iconRight,onClick,opts)=>h('button',{onClick,className:'act98',style:{display:'flex',alignItems:'center',width:'100%',padding:'13px 16px',color:T.menuFg,textAlign:'left',borderBottom:'1px solid '+T.menuHair,gap:10}},
@@ -3203,9 +3173,6 @@ function AaPopover({T,S,update,onClose}){
   return h('div',{style:{position:'fixed',inset:0,zIndex:65}},
     h('div',{onClick:onClose,style:{position:'absolute',inset:0}}),
     h('div',{className:'shn',style:{position:'absolute',left:10,right:10,bottom:'calc(64px + '+SAFE_B+')',background:T.menuBg,color:T.menuFg,borderRadius:16,boxShadow:'0 12px 48px rgba(0,0,0,.4)',padding:'16px 16px 14px',maxWidth:430,margin:'0 auto'}},
-      h('div',{style:{display:'flex',gap:8,marginBottom:14}},
-        [['scroll',Icons.scroll(17),'Scroll'],['paged',Icons.book(17),'Page']].map(([id,icon,label])=>
-          h('button',{key:id,onClick:()=>set({readingMode:id}),className:'act95 trc',style:{flex:1,padding:'9px 0',borderRadius:10,background:S.readingMode===id?T.card:'transparent',border:'1px solid '+(S.readingMode===id?T.sub:T.menuHair),color:T.menuFg,display:'flex',alignItems:'center',justifyContent:'center',gap:7,fontSize:13.5,fontWeight:500}},icon,label))),
       h('div',{style:{display:'flex',alignItems:'center',gap:10,marginBottom:14}},
         h('button',{onClick:()=>set({fontSize:clamp(S.fontSize-1,15,26)}),className:'act95',style:{flex:1,padding:'11px 0',borderRadius:10,background:T.card,color:T.menuFg,fontSize:14,fontFamily:'Georgia,serif'}},'A'),
         h('div',{style:{fontSize:13,color:T.sub,minWidth:42,textAlign:'center'}},S.fontSize+'px'),
@@ -3287,45 +3254,16 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
     if(pendingProgress.current!=null){patch({progress:pendingProgress.current});pendingProgress.current=null}
   },[a.id]);
 
-  useEffect(()=>{ // restore reading position once per article (and again when the reading mode flips)
-    const key=a.id+':'+(paged?'p':'s');
-    if(restored.current===key)return;
-    restored.current=key;
+  useEffect(()=>{ // restore reading position once per article
+    if(restored.current===a.id)return;
+    restored.current=a.id;
     lastSaved.current=a.progress||0;
-    if(paged){fracRef.current=(a.progress>0.01&&a.progress<0.97)?a.progress:0;return}
     requestAnimationFrame(()=>{
       const el=scrollRef.current;if(!el)return;
       const max=el.scrollHeight-el.clientHeight;
       if(max>0&&a.progress>0.01&&a.progress<0.97)el.scrollTop=a.progress*max;
     });
-  },[a.id,paged]);
-
-  useLayoutEffect(()=>{ // measure the page width the columns must match
-    if(!paged)return;
-    const measure=()=>{const vp=viewRef.current;if(vp)setPw(Math.min(vp.clientWidth-44,660))};
-    measure();
-    window.addEventListener('resize',measure);
-    window.addEventListener('orientationchange',measure);
-    return()=>{window.removeEventListener('resize',measure);window.removeEventListener('orientationchange',measure)};
-  },[paged]);
-
-  const relayout=useCallback(()=>{
-    const el=pagerRef.current;if(!el)return;
-    const w=el.clientWidth;if(!w)return;
-    const count=Math.max(1,Math.round((el.scrollWidth+PAGE_GAP)/(w+PAGE_GAP)));
-    setPg({page:clamp(Math.round(fracRef.current*(count-1)),0,count-1),count});
-  },[]);
-
-  useLayoutEffect(()=>{if(paged&&pw>0)relayout()},[paged,pw,a.id,a.html,S.fontSize,S.lineHeight,S.font,relayout]);
-
-  useEffect(()=>{ // images that finish loading after first paint change the page count
-    if(!paged)return;
-    const el=pagerRef.current;if(!el)return;
-    const imgs=Array.from(el.querySelectorAll('img')).filter(im=>!im.complete);
-    if(!imgs.length)return;
-    imgs.forEach(im=>{im.addEventListener('load',relayout,{once:true});im.addEventListener('error',relayout,{once:true})});
-    return()=>imgs.forEach(im=>{im.removeEventListener('load',relayout);im.removeEventListener('error',relayout)});
-  },[paged,a.id,a.html,relayout]);
+  },[a.id]);
 
   useEffect(()=>{ // tame oversized scraped media, then re-anchor highlights
     const el=contentRef.current;
@@ -7608,7 +7546,6 @@ function AISheet({T,S,article,articles,brief,initialView,update,onClose,onSaveCo
   useEffect(()=>()=>{sess.current++;if(speakingRef.current){try{speechSynthesis.cancel()}catch(e){}}},[]);
 
   const ready=aiReady(S);
-  const usingClaude=(S.aiProvider||'openrouter')==='claude';
   const outLang=S.aiLang||'English';
   const setLang=l=>update(d=>({...d,settings:{...d.settings,aiLang:l}}));
   const ctxText=ctx?((ctx.title||'')+'\n\n'+(ctx.text||'')).slice(0,15000):'';
@@ -7639,9 +7576,6 @@ function AISheet({T,S,article,articles,brief,initialView,update,onClose,onSaveCo
   const toggleRoutineEntry=url=>setRoutineSel(prev=>{const s=new Set(prev||[]);s.has(url)?s.delete(url):s.add(url);return s});
   const toggleRoutineMode=k=>setRoutineModes(m=>({...m,[k]:!m[k]}));
   const selectAllNewRoutine=()=>{const s=new Set();routineGroups.forEach(g=>g.entries.forEach(e=>{if(e.isNew)s.add(e.url)}));setRoutineSel(s)};
-
-  /* Claude-app mode: compose the request and hand it to the Claude app — no key, no waiting here */
-  const handOff=prompt=>{openInClaude(prompt);toastFn('Opened in Claude');onClose()};
 
   const run=async(label,fn)=>{
     setError('');setBusy(label);
@@ -10228,22 +10162,8 @@ function App(){
   const saveStub=(url,folderId)=>{
     if(!url)return;
     const vid=ytIdOf(url);
-    const id=uid();
-    update(d=>({...d,articles:[{id,url,title:domainOf(url)||url,source:domainOf(url),author:'',image:vid?('https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg'):'',html:'',text:'',excerpt:'',words:0,readMin:0,isVideo:!!vid,videoId:vid,publishedAt:0,addedAt:Date.now(),liked:false,archived:false,folderId:folderId||null,tags:[],progress:0,opens:0,highlights:[]},...d.articles]}));
+    update(d=>({...d,articles:[{id:uid(),url,title:domainOf(url)||url,source:domainOf(url),author:'',image:vid?('https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg'):'',html:'',text:'',excerpt:'',words:0,readMin:0,isVideo:!!vid,videoId:vid,publishedAt:0,addedAt:Date.now(),liked:false,archived:false,folderId:folderId||null,tags:[],progress:0,opens:0,highlights:[]},...d.articles]}));
     setAddS(null);toastFn('Link saved — download it later from the article');
-    // best-effort: upgrade the bare stub to a rich preview card in the background
-    if(!vid)fetchLinkPreview(url).then(p=>{
-      if(!p)return;
-      patchArticle(id,{
-        title:(p.title||domainOf(url)||url).trim(),
-        source:p.siteName||domainOf(url),
-        author:(p.author||'').trim(),
-        image:safeUrl(p.image||''),
-        excerpt:String(p.description||'').trim().slice(0,300),
-        publishedAt:p.publishedAt||0,
-        preview:true
-      });
-    }).catch(()=>{});
   };
   /* Save a My Routine / Catch-up entry straight to Home. YouTube entries are
      built from the feed data (title, thumbnail, channel) — instant, no page
@@ -10407,7 +10327,7 @@ function App(){
   const retryFetch=async id=>{
     const a=byId(id);if(!a||!a.url)return;
     const rec=await fetchArticleData(a.url);
-    patchArticle(id,{title:rec.title,source:rec.source,author:rec.author,image:rec.image,html:rec.html,text:rec.text,excerpt:rec.excerpt,words:rec.words,readMin:rec.readMin,isVideo:rec.isVideo,videoId:rec.videoId,publishedAt:rec.publishedAt,preview:!!rec.preview});
+    patchArticle(id,{title:rec.title,source:rec.source,author:rec.author,image:rec.image,html:rec.html,text:rec.text,excerpt:rec.excerpt,words:rec.words,readMin:rec.readMin,isVideo:rec.isVideo,videoId:rec.videoId,publishedAt:rec.publishedAt});
     toastFn('Article downloaded');
   };
   /* save a Daily Brief headline for offline reading, then open it */
@@ -10663,8 +10583,6 @@ function App(){
     const s=Math.max(0,i-60),e=Math.min(a.text.length,i+q.length+90);
     return [(s>0?'…':'')+a.text.slice(s,i),h('span',{key:'m',style:{fontWeight:700,color:T.fg}},a.text.slice(i,i+q.length)),a.text.slice(i+q.length,e)+(e<a.text.length?'…':'')];
   };
-
-  const unreadCount=useMemo(()=>data.articles.filter(a=>inScope(a,scope)&&(a.progress||0)<0.97).length,[data.articles,scope]);
 
   const reading=readingId?data.articles.find(a=>a.id===readingId):null;
   /* "Read More" under an article: more posts from the same blog, then the same source, then what's waiting in Home */
