@@ -23,8 +23,50 @@
  "accounts": [
   {
    "platform": "x",
+   "handle": "mufaddal_vohra",
+   "name": "Mufaddal Vohra",
+   "profile": "https://x.com/mufaddal_vohra"
+  },
+  {
+   "platform": "x",
+   "handle": "criccrazyjohns",
+   "name": "",
+   "profile": "https://x.com/criccrazyjohns"
+  },
+  {
+   "platform": "instagram",
+   "handle": "theindianidiot",
+   "name": "Indian idiot",
+   "profile": "https://www.instagram.com/theindianidiot/"
+  },
+  {
+   "platform": "instagram",
+   "handle": "onevisionmedia.in",
+   "name": "Onevision media",
+   "profile": "https://www.instagram.com/onevisionmedia.in/"
+  },
+  {
+   "platform": "x",
+   "handle": "dealsdhamaka",
+   "name": "Vineeth X",
+   "profile": "https://x.com/dealsdhamaka"
+  },
+  {
+   "platform": "instagram",
+   "handle": "drsaharyousef",
+   "name": "SaharYousef",
+   "profile": "https://www.instagram.com/drsaharyousef/"
+  },
+  {
+   "platform": "instagram",
+   "handle": "thekitiki",
+   "name": "The Kitiki",
+   "profile": "https://www.instagram.com/thekitiki/"
+  },
+  {
+   "platform": "x",
    "handle": "learningeleven",
-   "name": "@learningeleven · X",
+   "name": "",
    "profile": "https://x.com/learningeleven"
   },
   {
