@@ -2493,6 +2493,7 @@ const Icons={
   image:s=>Svg({size:s},h('rect',{x:3.5,y:4.5,width:17,height:15,rx:2.4,stroke:'currentColor',strokeWidth:1.7}),h('circle',{cx:8.5,cy:9.5,r:1.6,stroke:'currentColor',strokeWidth:1.5}),P('M4 16.5 9 12l3.5 3 3-2.5 4.5 4')),
   camera:s=>Svg({size:s},P('M3.5 8.5c0-1 .8-1.8 1.8-1.8h2L9 4.5h6L16.7 6.7h2c1 0 1.8.8 1.8 1.8v9c0 1-.8 1.8-1.8 1.8H5.3c-1 0-1.8-.8-1.8-1.8v-9Z'),h('circle',{cx:12,cy:12.5,r:3.4,stroke:'currentColor',strokeWidth:1.7})),
   file:s=>Svg({size:s},P('M6.5 4c0-.8.7-1.5 1.5-1.5h5l4 4V20c0 .8-.7 1.5-1.5 1.5H8c-.8 0-1.5-.7-1.5-1.5V4Z'),P('M13 2.5V6.5h4')),
+  bookmark:(s,fill)=>Svg({size:s},h('path',{d:'M7 4.2h10v15.6l-5-3.6-5 3.6V4.2Z',fill:fill?'currentColor':'none',stroke:'currentColor',strokeWidth:1.7,strokeLinejoin:'round'})),
   pin:(s,fill)=>Svg({size:s},h('path',{d:'M9 3.5h6l-.8 5 2.8 3.2H7l2.8-3.2-.8-5Z',fill:fill?'currentColor':'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round'}),P('M12 11.7V20')),
   crop:s=>Svg({size:s},P('M6.5 2.5v15h15'),P('M2.5 6.5h15v15')),
   rotate:s=>Svg({size:s},P('M20 11a8 8 0 1 0-2.3 5.6'),P('M20 5v6h-6')),
@@ -5395,6 +5396,11 @@ function RoutineShorts({T,title,color,posts,max,onToggleMax,onClose,isDone,onDon
   const railBtn=(icon,label,onClick,on,onColor)=>h('button',{onClick,className:'act90','aria-label':label,style:{display:'flex',flexDirection:'column',alignItems:'center',gap:3,color:T.fg}},
     h('span',{style:{width:small?38:44,height:small?38:44,borderRadius:22,display:'flex',alignItems:'center',justifyContent:'center',background:on?(onColor||T.fg):fa(.12),color:on&&!onColor?T.bg:T.fg,backdropFilter:'blur(8px)',WebkitBackdropFilter:'blur(8px)'}},icon),
     h('span',{style:{fontSize:11,fontWeight:500,opacity:.9,textShadow:dk?'0 1px 3px rgba(0,0,0,.6)':'none'}},label));
+  /* the side rail: Done and Save sit above More (one tap each), the rest stays in More */
+  const sideRail=p=>{const done=isDone(p),saved=isSaved(p.e);return h(Fragment,null,
+    railBtn(Icons.check(20),done?'Done':'Done?',()=>{onDone(p);vibrate&&vibrate(8)},done,okC),
+    railBtn(Icons.bookmark(19,saved),saved?'Saved':'Save',()=>{if(!saved)onSave(p);else toastFn&&toastFn('Already in your library')},saved),
+    railBtn(Icons.dots(19),'More',()=>setMore(p)))};
   /* an account with no posts here yet: a clean full-screen profile card (platform profile embeds are rate-limited
      or refused, e.g. X's "Rate limit exceeded"), with one button to open the profile */
   const cardSlide=(p,i)=>{
@@ -5419,12 +5425,14 @@ function RoutineShorts({T,title,color,posts,max,onToggleMax,onClose,isDone,onDon
   const IG_HEAD=56; // px of Instagram's embed header that is cropped off the top
   const embedSlide=(p,i,emb)=>{
     const e=p.e,it=p.it,near=Math.abs(i-idx)<=1,active=playing===e.url&&i===idx,done=isDone(p);
-    const ttl=cleanEntryTitle(e.title,it.name)||'';const isVid=!!e.video||!!e.videoSrc||/^\s*▶/.test(e.title||'');
+    const ttl=cleanEntryTitle(e.title,it.name)||'';const isVid=!!e.video||!!e.videoSrc||/^\s*▶/.test(e.title||'')||/instagram\.com\/(?:[\w.]+\/)?(reel|reels|tv)\//i.test(e.url||'');
     const ig=/instagram\.com/.test(emb);const nm=String(it.name||'').replace(/\s*·\s*\w+$/,'');
     const plat=ig?'Instagram':/twitter\.com/.test(emb)?'X':'Telegram';
     const macVs=ig&&isVid?macReelSrc(e.url):'';
     const vs=vidFail[e.url]?'':(e.videoSrc||macVs);
-    const top=padTop?padTop:(header===false?0:46),bottom='calc('+(small?150:112)+'px + '+padB+')';
+    /* below the routine's header (and the phone's status bar) — the header is drawn over the slides */
+    const top=padTop?'calc('+padTop+'px + env(safe-area-inset-top))':(header===false?0:46),bottom='calc('+(small?150:112)+'px + '+padB+')';
+    const cover=e.thumb||'';
     /* tap: a video with its own address plays right here; a reel without one only plays in Instagram, so say so
        (and let you choose) instead of the embed silently opening the Instagram app; a photo goes to the embed */
     const tap=()=>{if(isVid&&!vs&&ig){setOnlyApp(e.url);return}setPlaying(e.url)};
@@ -5434,7 +5442,17 @@ function RoutineShorts({T,title,color,posts,max,onToggleMax,onClose,isDone,onDon
         active&&vs?h('video',{src:vs,autoPlay:true,controls:true,playsInline:true,preload:'auto',onEnded:()=>next(i),
             onError:()=>{setVidFail(f=>Object.assign({},f,{[e.url]:1}));setPlaying('');setOnlyApp(e.url)},
             style:{width:'100%',height:'100%',objectFit:'contain',background:'#000',display:'block'}})
-        :h('div',{style:{position:'relative',width:'100%',height:ig?'min(100%, 125vw)':'100%',overflow:'hidden',background:ig?'#fff':T.bg}},
+        :!active&&cover?h('div',{style:{position:'relative',width:'calc(100% - 24px)',height:'100%',borderRadius:22,overflow:'hidden',background:T.card,boxShadow:dk?'none':'0 10px 30px rgba(0,0,0,.12)'}},
+          /* the post's own cover picture, in the app's colours; Instagram's player only loads once you tap */
+          near?h('img',{src:cover,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',filter:'blur(24px) saturate(1.2)',transform:'scale(1.15)',opacity:.55}}):null,
+          near?h('img',{src:cover,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'contain'}}):null,
+          h('button',{onClick:tap,'aria-label':isVid?'Play':'Open post',style:{position:'absolute',inset:0,background:'transparent',display:'flex',alignItems:'center',justifyContent:'center'}},
+            h('span',{style:{width:66,height:66,borderRadius:33,background:'rgba(0,0,0,.42)',boxShadow:'0 0 0 1.5px rgba(255,255,255,.4) inset',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',paddingLeft:isVid?4:0}},isVid?Icons.play(28,true):Icons.external(24))),
+          onlyApp===e.url?h('div',{style:{position:'absolute',left:10,right:10,bottom:10,display:'flex',alignItems:'center',gap:10,padding:'9px 10px 9px 14px',borderRadius:16,background:'rgba(0,0,0,.72)',color:'#fff'}},
+            h('div',{style:{flex:1,minWidth:0,fontSize:13,lineHeight:1.35}},h('b',null,'Plays only in '+plat),h('br'),h('span',{style:{opacity:.7}},vidFail[e.url]&&macVs?'Your Mac couldn’t get this one.':ig?'Turn on your Mac to watch reels here.':'')),
+            btn('▶ Watch',()=>{setOnlyApp('');onOpen&&onOpen(p)},true),
+            h('button',{onClick:()=>setOnlyApp(''),'aria-label':'Close',style:{color:'#fff',opacity:.7,display:'flex',padding:4}},Icons.x(16))):null)
+        :h('div',{style:{position:'relative',width:'100%',height:ig?'min(100%, 125vw)':'100%',overflow:'hidden',background:active&&ig?'#fff':T.bg}},
           near?h('iframe',{src:emb,title:ttl||nm,sandbox:'allow-scripts allow-same-origin allow-presentation',allow:'autoplay; encrypted-media; picture-in-picture',allowFullScreen:true,referrerPolicy:'strict-origin-when-cross-origin',scrolling:'no',
             style:ig?{position:'absolute',left:0,top:-IG_HEAD,width:'100%',height:'calc(100% + '+(IG_HEAD+420)+'px)',border:0,display:'block'}:{width:'100%',height:'100%',border:0,display:'block'}}):null,
           near&&!active?h('button',{onClick:tap,'aria-label':isVid?'Play':'Open post',style:{position:'absolute',inset:0,background:'transparent',display:'flex',alignItems:'center',justifyContent:'center'}},
@@ -5454,7 +5472,7 @@ function RoutineShorts({T,title,color,posts,max,onToggleMax,onClose,isDone,onDon
             h('span',{style:{fontSize:14.5,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',minWidth:0}},nm),
             h('span',{style:{fontSize:12.5,color:fa(.6),flexShrink:0,whiteSpace:'nowrap'}},(e.publishedMs?'· '+fmtAgo(e.publishedMs):'')+(done?' · Done':''))),
           ttl?h('div',{style:{fontSize:13.5,lineHeight:1.4,marginTop:7,opacity:.88,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},ttl.replace(/^\s*▶\s*/,'')):null),
-        railBtn(Icons.dots(19),'More',()=>setMore(p))));
+        h('div',{style:{display:'flex',flexDirection:'column',gap:14}},sideRail(p))));
   };
   const slide=(p,i)=>{
     if(p.card)return cardSlide(p,i);
@@ -5476,10 +5494,11 @@ function RoutineShorts({T,title,color,posts,max,onToggleMax,onClose,isDone,onDon
       vidId?h('span',{style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center'}},
         h('span',{style:{width:64,height:64,borderRadius:32,background:'rgba(0,0,0,.55)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',paddingLeft:4}},Icons.play(30,true))):null);
     else media=!thumb?h('div',{style:{padding:'0 28px',fontSize:25,fontWeight:750,lineHeight:1.25,letterSpacing:'-.02em',color:T.fg,textAlign:'left'}},ttl):null;
-    return h('div',{key:(e.url||'')+i,style:{position:'relative',height:'100%',scrollSnapAlign:'start',scrollSnapStop:'always',overflow:'hidden',background:T.bg,display:'flex',alignItems:'center',justifyContent:'center'}},
+    return h('div',{key:(e.url||'')+i,style:{position:'relative',height:'100%',scrollSnapAlign:'start',scrollSnapStop:'always',overflow:'hidden',background:T.bg,display:'flex',alignItems:'center',justifyContent:'center',
+        boxSizing:'border-box',paddingTop:padTop?'calc('+padTop+'px + env(safe-area-inset-top))':0,paddingBottom:padTop?'calc(120px + '+padB+')':0}},
       thumb&&near&&!play?h('div',{style:{position:'absolute',inset:-30,backgroundImage:'url("'+thumb+'")',backgroundSize:'cover',backgroundPosition:'center',filter:dk?'blur(28px) brightness(.45)':'blur(30px) saturate(1.3)',opacity:dk?1:.35}}):
         !thumb?h('div',{style:{position:'absolute',inset:0,background:'linear-gradient(160deg,'+(color||'#334')+(dk?'':'55')+' 0%,'+T.bg+' 85%)'}}):null,
-      h('div',{style:{position:'relative',width:'100%',maxHeight:'100%',display:'flex',alignItems:'center',justifyContent:'center',marginTop:-40}},media),
+      h('div',{style:{position:'relative',width:'100%',maxHeight:'100%',height:padTop?'100%':'auto',display:'flex',alignItems:'center',justifyContent:'center',marginTop:padTop?0:-40}},media),
       h('div',{style:{position:'absolute',left:0,right:70,bottom:0,padding:'60px 16px calc(18px + '+padB+')',background:'linear-gradient(to top,'+shade(.9)+','+shade(0)+')',color:T.fg,pointerEvents:'none'}},
         h('div',{style:{display:'flex',alignItems:'baseline',gap:0,marginBottom:5,minWidth:0,whiteSpace:'nowrap',overflow:'hidden'}},
           h('span',{style:{fontSize:15,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',flexShrink:1,minWidth:0}},it.name),
@@ -5488,8 +5507,8 @@ function RoutineShorts({T,title,color,posts,max,onToggleMax,onClose,isDone,onDon
         thumb||vidId?h('div',{style:{fontSize:15.5,fontWeight:700,lineHeight:1.35,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},ttl):null,
         e.excerpt?h('div',{style:{fontSize:12.5,opacity:.8,lineHeight:1.4,marginTop:4,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},e.excerpt):null),
       h('div',{style:{position:'absolute',right:10,bottom:'calc('+(small?78:22)+'px + '+padB+')',display:'flex',flexDirection:'column',gap:small?10:14}},
-        /* everything lives in More: Done, Save, transcript, AI, share… */
-        railBtn(Icons.dots(19),'More',()=>setMore(p))));
+        /* Done and Save on the rail; transcript, AI, share… in More */
+        sideRail(p)));
   };
   const moreRow=(icon,label,sub,fn)=>h('button',{onClick:()=>{setMore(null);fn()},className:'act98',style:{display:'flex',alignItems:'center',gap:14,width:'100%',textAlign:'left',padding:'13px 18px',color:T.fg,borderBottom:'1px solid '+T.hair}},
     h('span',{style:{display:'flex',opacity:.85}},icon),h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:15.5,fontWeight:600}},label),sub?h('span',{style:{display:'block',fontSize:12,opacity:.6,marginTop:2}},sub):null));
@@ -10616,6 +10635,13 @@ function App(){
     const v=data.articles.find(a=>a.isVideo&&!a.routineOnly&&!a.isEdition&&!a.tagAsked&&!(a.tags||[]).length&&(a.addedAt||0)>=appStartRef.current);
     if(v)setTagAsk(v.id);
   },[data.articles,tagAsk]);
+  /* labels (tags): rename moves every item over; delete takes the label off items (the items stay) */
+  const saveLabel=(old,name,meta)=>update(d=>{
+    const L=d.labels||{},m={...(L.meta||{})};if(old&&old!==name)delete m[old];m[name]={...(m[name]||{}),...meta};
+    const order=(L.order||[]).map(x=>x===old?name:x);if(!order.includes(name))order.push(name);
+    return{...d,labels:{...L,meta:m,order:[...new Set(order)]},articles:old&&old!==name?d.articles.map(a=>(a.tags||[]).includes(old)?{...a,tags:[...new Set(a.tags.map(t=>t===old?name:t))]}:a):d.articles}});
+  const deleteLabel=name=>{update(d=>{const L=d.labels||{},m={...(L.meta||{})};delete m[name];
+    return{...d,labels:{...L,meta:m,order:(L.order||[]).filter(x=>x!==name)},articles:d.articles.map(a=>(a.tags||[]).includes(name)?{...a,tags:a.tags.filter(t=>t!==name)}:a)}});toastFn('Label deleted')};
   const closeTagAsk=tag=>{const id=tagAsk;setTagAsk(null);if(!id)return;
     update(d=>({...d,articles:d.articles.map(a=>a.id===id?{...a,tagAsked:true,tags:tag?[...new Set((a.tags||[]).concat([tag]))]:(a.tags||[])}:a)}));
     if(tag)toastFn('Tagged '+tag+' · it’s under that tab on Home')};
@@ -10722,7 +10748,7 @@ function App(){
         onToggleSelect:()=>toggleSelect(a.id),
         snippet:snippetFor(a)});
         /* Home: split into This week · Last week · Earlier this month · Last month · each month */
-        return scope.type==='home'&&!q&&(!S.sort||S.sort==='newest'||S.sort==='oldest')&&window.InstaStats
+        return false&&scope.type==='home'&&!q&&(!S.sort||S.sort==='newest'||S.sort==='oldest')&&window.InstaStats
           ?h(window.InstaStats.TimeGroups,{T,list,row,closed:hgClosed,setClosed:setHgClosed}):list.map(row);})());
   }
   /* premium Home: insights above the library (week / month comparisons) */
@@ -10742,12 +10768,13 @@ function App(){
       onSwipeLeft:()=>{patchArticle(a.id,{archived:true});toastFn('Archived')},
       onSwipeRight:()=>{patchArticle(a.id,x=>({liked:!x.liked}));toastFn(a.liked?'Unliked':'Liked')},
       selecting:false,selected:false,onToggleSelect:()=>toggleSelect(a.id),snippet:snippetFor(a)});
-    const grouped=(!S.sort||S.sort==='newest'||S.sort==='oldest')&&window.InstaStats;
+    const grouped=false; // Home is one list, newest first (no This week / Last week / Earlier this month)
     const renderRows=(items,flat)=>!items.length?h(EmptyState,{T,icon:Icons.archive(40),title:EMPTY_STATES.home[0],sub:EMPTY_STATES.home[1]})
       :h('div',{style:{padding:'0 0 8px'}},!flat&&grouped?h(window.InstaStats.TimeGroups,{T,list:items,row:mkRow,closed:hgClosed,setClosed:setHgClosed}):items.map(mkRow));
     const homeItems=data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}));
     const eds=window.InstaEdition?h(window.InstaEdition.EditionsShelf,{T,articles:data.articles,onOpen:id=>setEdition({id}),papers:allPapers,onOpenPaper:id=>setPaperOpen(id),onCombine:()=>setCombineO(true),M:EM}):null;
-    body=h(window.InstaHome.HomeTopics,{T,list,homeItems,renderRows,editorial:eds,editorialCount:(allPapers||[]).length+data.articles.filter(a=>a.editions&&Object.keys(a.editions).length).length,filterBtn:homeFilterBtn,onOpen:openArticle,
+    body=h(window.InstaHome.HomeTopics,{T,list,homeItems,renderRows,labels:data.labels||null,
+      onSaveLabel:saveLabel,onDeleteLabel:deleteLabel,onReorderLabels:order=>update(d=>({...d,labels:{...(d.labels||{}),order}})),editorial:eds,editorialCount:(allPapers||[]).length+data.articles.filter(a=>a.editions&&Object.keys(a.editions).length).length,filterBtn:homeFilterBtn,onOpen:openArticle,
       onTopicSearch:()=>{setSearchScope('tags');setSearchOpenH(true)}});
   }
 
@@ -10776,7 +10803,7 @@ function App(){
           const SORT_SHORT={newest:'Newest',oldest:'Oldest',longest:'Longest',shortest:'Shortest',popular:'Popular',title:'Title A–Z'};
           const curSort=SORT_SHORT[S.sort]||(SORTS.find(s=>s[0]===S.sort)||SORTS[0])[1];
           /* fold / unfold every Home date group at once — shown only when the list is grouped */
-          const showGroupFold=scope.type==='home'&&(!S.sort||S.sort==='newest'||S.sort==='oldest')&&!!(window.InstaStats&&window.InstaStats.groupKeys)&&list.length>0;
+          const showGroupFold=false&&scope.type==='home'&&(!S.sort||S.sort==='newest'||S.sort==='oldest')&&!!(window.InstaStats&&window.InstaStats.groupKeys)&&list.length>0;
           const groupKeys=showGroupFold?window.InstaStats.groupKeys(list):[];
           const allFolded=showGroupFold&&groupKeys.every(k=>hgClosed.has(k));
           return h('div',{style:{display:'flex',alignItems:'center',gap:6,marginTop:q?8:2,flexWrap:'nowrap'}},
@@ -10952,7 +10979,7 @@ function App(){
       }}):null,
 
     tagAsk&&window.InstaHome&&data.articles.some(a=>a.id===tagAsk)?h(window.InstaHome.TagAsk,{T,a:data.articles.find(a=>a.id===tagAsk),
-      tags:window.InstaHome.tagCounts(data.articles.filter(a=>!a.routineOnly)),onPick:t=>closeTagAsk(t),onSkip:()=>closeTagAsk(null)}):null,
+      tags:window.InstaHome.labelList(data.articles.filter(a=>!a.routineOnly),data.labels),labels:data.labels||null,onPick:t=>closeTagAsk(t),onSkip:()=>closeTagAsk(null)}):null,
     settingsOpen?h(SettingsSheet,{T,S,data,voices,update,toastFn,usageKB,storeQuota:storeEst?storeEst.quota:0,initialPage:settingsPage0,onClose:()=>{setSettingsOpen(false);setSettingsPage0('root')},
       onForceReload:forceReload,
       onExport:exportBackup,onImport:importBackup,
