@@ -20,43 +20,33 @@ const nextData = b => { const m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/
 const jsonInfo = b => { try { const j = JSON.parse(b); return 'json keys=' + Object.keys(j).slice(0, 8).join(',') + ' ' + JSON.stringify(j).slice(0, 200); } catch { return ''; } };
 const nitterHtml = b => { const n = (b.match(/class="timeline-item/g) || []).length; return n ? 'html-tweets=' + n : ''; };
 
-console.log('===== X =====');
-for (const h of X) {
-  await probe('x syndication', `https://syndication.twitter.com/srv/timeline-profile/screen-name/${h}`, { check: nextData });
-  await probe('x syndication cdn', `https://cdn.syndication.twimg.com/timeline-profile?screen_name=${h}`, { check: jsonInfo });
-  await probe('x fx statuses', `https://api.fxtwitter.com/2/profile/${h}/statuses`, { check: jsonInfo });
-  await probe('x fx profile', `https://api.fxtwitter.com/${h}`, { check: jsonInfo });
-  await probe('x rb', `${RB}/?action=display&bridge=Twitter&context=By+username&u=${h}&format=Atom`);
-  await probe('x hub-local', `${HUB}/twitter/user/${h}`);
+
+const XS = ['mufaddal_vohra', 'criccrazyjohns', 'dealsdhamaka', 'learningeleven', 'bhogleharsha'];
+const fxInfo = b => { try { const j = JSON.parse(b); const r = j.results || []; const d = r.map(x => (x.created_timestamp || 0) * 1000).filter(Boolean).sort((a, b) => b - a);
+  const keys = r[0] ? Object.keys(r[0]).join(',') : ''; const media = r.filter(x => x.media).length;
+  return `code=${j.code} n=${r.length} newest=${d[0] ? new Date(d[0]).toISOString().slice(0, 16) : '-'} media=${media} keys=${keys.slice(0, 300)}`; } catch { return 'not json'; } };
+console.log('===== FX =====');
+for (const h of XS) { await probe('fx', `https://api.fxtwitter.com/2/profile/${h}/statuses`, { check: fxInfo }); }
+for (const h of XS) { await probe('fx again', `https://api.fxtwitter.com/2/profile/${h}/statuses`, { check: fxInfo }); }
+await probe('fx sample', `https://api.fxtwitter.com/2/profile/bhogleharsha/statuses`, { check: b => b.slice(0, 2500) });
+console.log('===== public RSSHub =====');
+const good = ['rsshub.ktachibana.party', 'rsshub.woodland.cafe', 'rsshub.cups.moe', 'rsshub.rssforever.com'];
+for (const n of good) for (const h of XS) await probe('hub x ' + n, `https://${n}/twitter/user/${h}`);
+await probe('hub x sample', `https://rsshub.cups.moe/twitter/user/bhogleharsha`, { check: b => b.slice(0, 2500) });
+for (const n of good) { await probe('hub ig', `https://${n}/instagram/user/finshots.in`); await probe('hub picuki', `https://${n}/picuki/profile/finshots.in`); await probe('hub threads', `https://${n}/threads/zuck`); }
+console.log('===== RSS-Bridge Twitter body =====');
+await probe('rb x', `${RB}/?action=display&bridge=Twitter&context=By+username&u=bhogleharsha&format=Atom`, { check: b => b.replace(/\s+/g, ' ').slice(0, 1200) });
+await probe('rb ig vishwa', `${RB}/?action=display&bridge=Instagram&context=Username&u=vishwa.trufit&media_type=all&format=Atom`, { check: b => b.replace(/\s+/g, ' ').slice(0, 900) });
+await probe('ig vishwa page', `https://www.instagram.com/vishwa.trufit/`, { check: b => 'title=' + ((/<title>([^<]*)/.exec(b) || [])[1] || '').trim() + ' og=' + ((/og:description" content="([^"]*)/.exec(b) || [])[1] || '') });
+console.log('===== Reddit =====');
+for (const u of ['https://www.reddit.com/r/india.rss', 'https://www.reddit.com/r/india/.rss', 'https://www.reddit.com/r/india/new/.rss', 'https://www.reddit.com/r/india/hot.rss', 'https://reddit.com/r/india.rss', 'https://www.reddit.com/user/spez.rss', 'https://www.reddit.com/user/spez/.rss', 'https://www.reddit.com/user/spez/submitted.rss', 'https://old.reddit.com/r/india.rss', 'https://rss.reddit.com/r/india']) {
+  await probe('reddit', u); await probe('reddit feedUA', u, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; RoutineFeedRefresh/1.0)' } });
 }
-const h0 = X[0];
-for (const n of nitters) { await probe('nitter rss', `https://${n}/${h0}/rss`); await probe('nitter html', `https://${n}/${h0}`, { check: nitterHtml }); }
-for (const n of hubs) await probe('hub x', `https://${n}/twitter/user/${h0}`);
-console.log('===== Instagram =====');
-const IG = ['finshots.in', 'vishwa.trufit'];
-for (const h of IG) {
-  await probe('ig web_profile_info', `https://www.instagram.com/api/v1/users/web_profile_info/?username=${h}`, { headers: { 'x-ig-app-id': '936619743392459' }, check: jsonInfo });
-  await probe('ig i.web_profile_info', `https://i.instagram.com/api/v1/users/web_profile_info/?username=${h}`, { headers: { 'x-ig-app-id': '936619743392459', 'User-Agent': 'Instagram 219.0.0.12.117 Android' }, check: jsonInfo });
-  await probe('ig profile embed', `https://www.instagram.com/${h}/embed/`, { check: b => 'shortcodes=' + new Set([...b.matchAll(/\/(?:p|reel)\/([\w-]{8,})/g)].map(m => m[1])).size + ' video_url=' + (b.match(/video_url/g) || []).length });
-  await probe('ig rb', `${RB}/?action=display&bridge=Instagram&context=Username&u=${h}&media_type=all&format=Atom`);
-  await probe('ig hub-local picnob', `${HUB}/picnob/user/${h}`);
-  await probe('ig hub-local ig2', `${HUB}/instagram/2/user/${h}`);
-  for (const n of hubs.slice(0, 6)) await probe('hub ig picnob', `https://${n}/picnob/user/${h}`);
-}
-await probe('ig media redirect', 'https://www.instagram.com/p/Dgeq01yKokd/media?size=l', { redirect: 'manual' });
-await probe('ig reel embed', 'https://www.instagram.com/p/Dgeq01yKokd/embed/captioned/', { check: b => 'video_url=' + (b.match(/video_url/g) || []).length + ' video_versions=' + (b.match(/video_versions/g) || []).length + ' mp4=' + (b.match(/\.mp4/g) || []).length });
-await probe('ig reel page', 'https://www.instagram.com/reel/Dgeq01yKokd/', { check: b => 'video_url=' + (b.match(/video_url/g) || []).length + ' og:video=' + (b.match(/og:video/g) || []).length + ' mp4=' + (b.match(/\.mp4/g) || []).length });
-await probe('ig graphql', 'https://www.instagram.com/graphql/query/?doc_id=8845758582119845&variables=' + encodeURIComponent(JSON.stringify({ shortcode: 'Dgeq01yKokd' })), { headers: { 'x-ig-app-id': '936619743392459' }, check: b => 'video_url=' + (b.match(/video_url/g) || []).length + ' ' + b.slice(0, 120) });
-console.log('===== others =====');
-await probe('threads rb', `${RB}/?action=display&bridge=Threads&context=By+username&u=zuck&format=Atom`);
-await probe('threads hub', `${HUB}/threads/zuck`);
-await probe('threads page', 'https://www.threads.net/@zuck', { check: b => 'posts=' + (b.match(/"code":"/g) || []).length });
-await probe('bluesky', 'https://bsky.app/profile/jay.bsky.team/rss');
-await probe('mastodon', 'https://mastodon.social/@Gargron.rss');
-await probe('reddit www', 'https://www.reddit.com/r/india/.rss');
-await probe('reddit old', 'https://old.reddit.com/r/india/.rss');
-await probe('reddit json', 'https://www.reddit.com/r/india/new.json?limit=5', { check: jsonInfo });
-await probe('reddit hub', `${HUB}/reddit/subreddit/india`);
-await probe('telegram', 'https://t.me/s/durov', { check: b => 'msgs=' + (b.match(/tgme_widget_message_wrap/g) || []).length });
-await probe('substack', 'https://noahpinion.substack.com/feed');
-await probe('rb list', `${RB}/?action=list`, { check: b => (b.match(/"name"/g) || []).length + ' bridges' });
+for (const n of good) await probe('hub reddit', `https://${n}/reddit/subreddit/india`);
+console.log('===== Substack =====');
+const uas = { chrome: UA, feedly: 'Feedly/1.0 (+http://www.feedly.com/fetcher.html; like FeedFetcher-Google)', plain: 'Mozilla/5.0 (compatible; RoutineFeedRefresh/1.0)', curl: 'curl/8.5.0', none: '' };
+for (const [k, ua] of Object.entries(uas)) await probe('substack ' + k, 'https://noahpinion.substack.com/feed', { headers: { 'User-Agent': ua, Accept: 'application/rss+xml, application/xml' } });
+await probe('substack custom domain', 'https://www.slowboring.com/feed');
+await probe('substack api', 'https://noahpinion.substack.com/api/v1/archive?sort=new&limit=5', { check: b => b.slice(0, 200) });
+await probe('substack api2', 'https://substack.com/api/v1/profile/posts?profile_id=0&limit=5', { check: b => b.slice(0, 200) });
+for (const n of good) await probe('hub substack', `https://${n}/substack/noahpinion`);
