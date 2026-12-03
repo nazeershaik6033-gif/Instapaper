@@ -8,7 +8,7 @@
    - phones: one column at a time with the column icons as a bottom tab bar (swipe sideways to change)
    It shows the same posts My Routine already fetched (no extra requests) and opens and marks them the same way.
    Default mode is untouched: this only renders when settings.feedDeckMode is on.
-   Loaded before app.js; app.js globals (h, Icons, Svg, P, Sheet, ARow, SRC_DEF, SRC_ICON, srcOf, AvatarPic, fmtAgo,
+   Loaded before app.js; app.js globals (h, Icons, Svg, P, Sheet, ARow, shareText, SRC_DEF, SRC_ICON, srcOf, AvatarPic, fmtAgo,
    cleanEntryTitle, entryThumb, isShortEntry, hexA, isDarkTheme, vibrate, UIF) are used at call time. */
 (function(){
 'use strict';
@@ -18,7 +18,8 @@ const BRAND={youtube:'#ff0033',instagram:'#d6249f',x:'#16181c',telegram:'#229ED9
   bluesky:'#1185fe',mastodon:'#6364ff',substack:'#ff6719',web:'#6a7ef0'};
 const KIND={youtube:'YouTube',instagram:'Instagram',x:'X',telegram:'Telegram',threads:'Threads',reddit:'Reddit',bluesky:'Bluesky',
   mastodon:'Mastodon',substack:'Substack',web:'RSS'};
-const PAGE=40;          // cards per column before "Show more"
+const PAGE=40;
+const EMBED={youtube:1,instagram:1,x:1,telegram:1}; // apps whose posts play in the in-app viewer          // cards per column before "Show more"
 const WIDE=760;         // px: from here on, columns sit side by side
 const COL_W=360;
 
@@ -157,7 +158,7 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
             h('span',{style:{fontSize:10.5,maxWidth:64,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:on?700:500}},srcName(it)))})),
       /* posts */
       list.length?list.slice(0,shown).map(p=>h(DeckCard,{key:p.it.id+'|'+p.e.url,T,it:p.it,e:p.e,unread:!seen[p.e.url],
-          onOpen:()=>onOpen(p.it,p.e),onToggleRead:()=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url])}))
+          onOpen:()=>onOpen(p.it,p.e,list),onToggleRead:()=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url])}))
         :h('div',{style:{padding:'36px 22px',textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
           all.length?'Nothing matches.':(refreshing?'Loading posts…':'No posts yet. They appear here once these sources are fetched.')),
       list.length>shown?h('button',{onClick:()=>setShown(n=>n+PAGE),className:'act95',
@@ -166,7 +167,7 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
 }
 
 /* ---------- the deck ---------- */
-function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit}){
+function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit,isSaved,onSave}){
   const wide=useWide();
   const cfg=(S&&S.feedDeck)||{};
   const allCols=useMemo(()=>buildColumns(items,groups),[items,groups]);
@@ -190,7 +191,21 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
     ids.splice(j,0,ids.splice(i,1)[0]);setCfg({order:ids})};
   const unreadOf=c=>{let n=0;for(const it of c.items)for(const e of(((feeds[it.id]||{}).entries)||[]))if(e&&e.url&&!seen[e.url])n++;return n};
   const markAll=c=>{const u=[];for(const it of c.items)for(const e of(((feeds[it.id]||{}).entries)||[]))if(e&&e.url&&!seen[e.url])u.push(e.url);onSeen(u)};
-  const open=(it,e)=>{onSeen([e.url]);onOpen(it,e)};
+  /* Opening a post stays inside this app: YouTube, Instagram, X and Telegram posts play in the same in-app viewer
+     the default Feed uses (their own embed players, sandboxed so they can't jump to the app), swiping through the
+     column; any other link opens in the app's own browser. "Open in app" is still there, in ⋯, when you want it. */
+  const [viewer,setViewer]=useState(null);   // {posts,start}
+  const [about,setAbout]=useState(null);     // {p,k:'about'|'caption'}
+  const inApp=(it,e)=>{if(window.instaOpenInApp)window.instaOpenInApp(e.url);else onOpen(it,e)};
+  const open=(it,e,list)=>{onSeen([e.url]);
+    const R=window.InstaRoutine;
+    if(EMBED[srcOf(it)]&&R&&R.Reels){
+      const ps=(list||[{it,e}]).filter(p=>EMBED[srcOf(p.it)]);
+      let i=ps.findIndex(p=>p.e.url===e.url&&p.it.id===it.id);if(i<0){ps.unshift({it,e});i=0}
+      const from=Math.max(0,i-30),win=ps.slice(from,from+120).map(p=>({it:p.it,e:Object.assign({},p.e,{thumb:entryThumb(p.e)}),isNew:!seen[p.e.url]}));
+      setViewer({posts:win,start:i-from});return}
+    inApp(it,e)};
+  const viewerAct=(k,p)=>{if(k==='share')shareText(srcName(p.it),'',p.e.url);else if(k==='open')inApp(p.it,p.e);else setAbout({k,p})};
 
   /* phones: swipe sideways on a column to go to the next / previous one */
   const sw=useRef(null);
@@ -258,7 +273,18 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
           padding:'6px 4px calc(6px + env(safe-area-inset-bottom))',flexShrink:0}},
         railBtn('_home','Home',round(Icons.home(16)),onHome),
         cols.map(colBtn),tools)),
-    menuEl,hiddenEl);
+    menuEl,hiddenEl,
+    viewer&&window.InstaRoutine&&window.InstaRoutine.Reels?ReactDOM.createPortal(h(window.InstaRoutine.Reels,{T,posts:viewer.posts,start:viewer.start,
+      isDone:p=>!!seen[p.e.url],onDone:p=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url]),onAction:viewerAct,onClose:()=>setViewer(null)}),document.body):null,
+    about?(()=>{const p=about.p,read=!!seen[p.e.url],saved=!!(isSaved&&isSaved(p.e.url));
+      const cap=String(p.e.caption||p.e.excerpt||p.e.title||'').trim();
+      return h(Sheet,{portal:true,T,title:srcName(p.it),onClose:()=>setAbout(null),z:95,maxH:'85%'},
+        about.k==='caption'&&cap?h('div',{style:{padding:'0 20px 12px',fontSize:15,lineHeight:1.55,whiteSpace:'pre-wrap',wordBreak:'break-word',color:T.fg}},cap):null,
+        h(ARow,{T,icon:Icons.globe(21),label:'View here',sub:'In this app’s browser',onClick:()=>{setAbout(null);inApp(p.it,p.e)}}),
+        onSave?h(ARow,{T,icon:Icons.bookmark(21),label:saved?'Saved':'Save to library',onClick:()=>{setAbout(null);if(!saved)onSave(p.e,p.it)}}):null,
+        h(ARow,{T,icon:Icons.checkCircle(21),label:read?'Mark as unread':'Mark as read',onClick:()=>{setAbout(null);read?onUnseen([p.e.url]):onSeen([p.e.url])}}),
+        h(ARow,{T,icon:Icons.send(21),label:'Share',onClick:()=>{setAbout(null);shareText(srcName(p.it),'',p.e.url)}}),
+        h(ARow,{T,icon:Icons.external(21),label:'Open in '+(KIND[srcOf(p.it)]||'browser'),sub:'Leaves this app',onClick:()=>{setAbout(null);onOpen(p.it,p.e)}}))})():null);
 }
 
 window.InstaFeedDeck={FeedDeckView,buildColumns};
