@@ -5667,7 +5667,7 @@ function AutoPaperSheet({T,brief,onBrief,toastFn,onClose}){
       !GH_TOKEN_NOW?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',style:{width:'100%',padding:12,borderRadius:12,background:pending?T.accent:T.card,color:pending?'#fff':T.fg,fontSize:15,fontWeight:650}},pending?'Send to GitHub':'Send again'):null,
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:12}},'Needs Whisper on your Mac set up once (Settings → AI → Whisper on my Mac). Each transcript also stays on the video, so Read in the ⌄ list opens it straight away.')));
 }
-function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,overlayOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
+function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
   const groups=brief.groups||[],items=brief.items||[],feeds=brief.feeds||{};
   useEffect(()=>{if(!brief.platGroupsV1)onBrief(b=>b.platGroupsV1?b:migratePlatGroups(b))},[brief.platGroupsV1]);
   useAvatars(); // channel logos / profile pictures (re-renders once they arrive)
@@ -6540,8 +6540,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     style:{position:'fixed',right:16,bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:45,display:'flex',alignItems:'center',gap:8,height:44,padding:'0 18px',borderRadius:22,
       background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
   if(deckOn){
-    const deck=h('div',{style:{display:overlayOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
-      onRefresh:()=>refreshFeeds(true),onOpen:(it,e)=>openEntry(e),onSeen:markSeen,
+    const deck=h('div',{style:{display:overlayOpen||browserOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
+      onRefresh:()=>refreshFeeds(true),onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
       onManage:()=>{setDeckPeek(true);setRtab('accounts')}}));
@@ -8208,7 +8208,7 @@ function edgeSwipe(onBack){
   };
 }
 window.instaEdgeSwipe=edgeSwipe;
-function Browser({T,sites,onSites,folders,onFolders,history,onHistory,vault,onChangeVault,session,initialUrl,onClose,onMenu,agentProps}){
+function Browser({T,sites,onSites,folders,onFolders,history,onHistory,vault,onChangeVault,session,initialUrl,initialInApp,onClose,onMenu,agentProps}){
   const [input,setInput]=useState('');
   const [inApp,setInApp]=useState(null); // {url} — in-app browser + Browser Agent (browser.js)
   const [vaultOpen,setVaultOpen]=useState(false);
@@ -8247,7 +8247,9 @@ function Browser({T,sites,onSites,folders,onFolders,history,onHistory,vault,onCh
     markBrowserReturn();
     openExternalUrl(u);
   };
-  useEffect(()=>{if(initialUrl)go(initialUrl,undefined,true)},[]);
+  /* initialInApp (FeedDeck → View here): the link opens in the in-app browser (browser.js) instead of Safari / the app */
+  useEffect(()=>{if(initialUrl&&initialInApp&&window.InstaBrowser){const u=browserTarget(initialUrl);if(u)setInApp({url:SXa?SXa.navUrl(u):u});return}
+    if(initialUrl)go(initialUrl,undefined,true)},[]);
   const setSiteFolder=(id,folderId)=>onSites(list=>list.map(s=>s.id===id?{...s,folderId}:s));
   const tbtn=(icon,onClick,label)=>h('button',{onClick,'aria-label':label,className:'act90',style:Object.assign({},iconBtnS,{color:T.fg,width:38})},icon);
   const lblS={fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'4px 2px 12px'};
@@ -8519,7 +8521,7 @@ function Browser({T,sites,onSites,folders,onFolders,history,onHistory,vault,onCh
     epaper?h(EpaperSheet,{T,startUrl:epaper.url,onClose:()=>setEpaper(null)}):null,
     shSheet==='shields'&&SXa?h(SXa.ShieldSettingsSheet,{T,S:aS,set:setA,data:(agentProps&&agentProps.data)||{},update:aUpdate,safari:true,toastFn:(agentProps&&agentProps.toastFn)||(()=>{}),onClose:()=>setShSheet(null),onClearData:()=>setShSheet('clear')}):null,
     shSheet==='clear'&&SXa?h(SXa.ClearDataSheet,{T,update:aUpdate,toastFn:(agentProps&&agentProps.toastFn)||(()=>{}),onClose:()=>setShSheet(null),onClearTabs:()=>{}}):null,
-    inApp&&window.InstaBrowser?h(window.InstaBrowser,Object.assign({},agentProps,{T,sites,onSites,vault,onChangeVault,session,initialUrl:inApp.url,onClose:()=>setInApp(null)})):null,
+    inApp&&window.InstaBrowser?h(window.InstaBrowser,Object.assign({},agentProps,{T,sites,onSites,vault,onChangeVault,session,initialUrl:inApp.url,onClose:()=>{if(initialInApp)onClose();else setInApp(null)}})):null,
     histOpen?h(Sheet,{T,onClose:()=>{setHistOpen(false);setHistQ('')},title:'History',maxH:'86%'},
       h('div',{style:{padding:'0 20px 8px'}},
         h('div',{style:{display:'flex',alignItems:'center',gap:8,background:T.search,borderRadius:11,padding:'9px 12px'}},
@@ -9902,6 +9904,8 @@ function App(){
   /* Returning from a site we handed to the system browser should land back in
      the Browser, not on the home page — see shouldRestoreBrowser(). */
   const [browserO,setBrowserO]=useState(()=>shouldRestoreBrowser()?{url:''}:null); // {url} — in-app browser
+  /* FeedDeck mode opens links here (in the app) instead of handing them to Instagram / X / YouTube */
+  useEffect(()=>{window.instaOpenInApp=u=>setBrowserO({url:u||'',inApp:true});return()=>{window.instaOpenInApp=null}},[]);
   const [filterMenu,setFilterMenu]=useState(false); // reader list type-filter dropdown
   const [sortMenu,setSortMenu]=useState(false); // reader list sort dropdown
   const [media,setMedia]=useState([]); // {id,kind,mime,name,caption,albumId,favorite,pinned,addedAt,blob}
@@ -10724,7 +10728,7 @@ function App(){
     onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
     onAskClaude:()=>setAiOpen({routine:true}),
     isSaved:isEntrySaved,onSaveEntry:saveRoutineEntry,
-    onVideoTool,txOf:txOfEntry,paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),onMakePaper:posts=>setPaperBuild(posts)});
+    onVideoTool,txOf:txOfEntry,paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
   else if(scope.type==='headlines')body=h(DailyBrief,{T,regionId:'IN',showRegion:false,
     headlinesCategories:S.headlinesCategories||null,headlinesSources:S.headlinesSources||null,
     starred:S.briefStarred||[],muted:S.briefMuted||[],
@@ -11028,6 +11032,7 @@ function App(){
       onChangeVault:blob=>update(d=>({...d,vault:blob})),
       session:vaultSess,
       initialUrl:browserO.url,
+      initialInApp:!!browserO.inApp,
       agentProps:{S,data,update,toastFn,onSaveUrl:saveFromBrowser,onSaveNote:md=>saveQuickNote(md)},
       onMenu:()=>setSidebar(true),
       onClose:()=>{clearBrowserReturn();setBrowserO(null)}})):null,

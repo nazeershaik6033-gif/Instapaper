@@ -319,5 +319,5 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
 }
 
 /* its own name: window.InstaSocial belongs to social.js (the browser's YouTube / Instagram / X viewer) */
-window.InstaRoutine={SocialFeed,isSocial,platformOf,isVideoPost};
+window.InstaRoutine={SocialFeed,isSocial,platformOf,isVideoPost,Reels};
 })();
