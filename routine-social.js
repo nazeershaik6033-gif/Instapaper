@@ -202,7 +202,7 @@ function FeedSetup({T,platform,accounts,onAutoFeed,onSetFeed,onProfile,onClose,t
   return h(Sheet,{T,onClose,title:'New posts from '+pl.label,z:74,maxH:'88%'},
     h('div',{style:{padding:'0 18px 18px'}},
       h('div',{style:{fontSize:13,color:T.sub,lineHeight:1.5,marginBottom:10}},free?pl.label+' has free public feeds — turn one on per account to get New counts and posts here.':
-        pl.label+' has no public feed, so your GitHub feed job makes one for each account for free (RSS-Bridge, RSSHub, Nitter), every 15 minutes, once your sources are synced. If '+pl.label+' blocks it for an account, add an RSS.app link as a backup. Without posts, the account still opens as a live profile.'),
+        pl.label+' has no public feed, so your GitHub feed job makes one for each account for free (FxTwitter for X, RSS-Bridge, RSSHub), every 15 minutes, once your sources are synced. If '+pl.label+' blocks it for an account, add an RSS.app link as a backup. Without posts, the account still opens as a live profile.'),
       !free&&waiting.length>1?h('button',{onClick:()=>connect(null),className:'act95',style:{width:'100%',padding:'12px',borderRadius:12,background:T.fg,color:T.bg,fontSize:14.5,fontWeight:650,marginBottom:6}},'Add RSS.app backup for '+waiting.length+' accounts'):null,
       accounts.map(a=>h('div',{key:a.it.id,style:{padding:'12px 0',borderTop:'1px solid '+T.hair}},
         h('div',{style:{display:'flex',alignItems:'center',gap:10}},h(Avatar,{it:a.it,size:30}),

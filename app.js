@@ -5001,8 +5001,8 @@ function MediaViewer({T,m,onClose,onActions}){
 
 /* ============================== daily brief ============================== */
 /* Social accounts in My Routine. Bluesky, Mastodon, Reddit and Substack publish real feeds; Instagram,
-   X and Threads don't, so the GitHub feed job makes one for each with a free bridge (RSS-Bridge, RSSHub,
-   Nitter; scripts/bridge-social.mjs) and My Routine reads it from the social-feed branch. An RSS.app link
+   X and Threads don't, so the GitHub feed job makes one for each with a free bridge (FxTwitter for X,
+   RSS-Bridge, RSSHub; scripts/bridge-social.mjs) and My Routine reads it from the social-feed branch. An RSS.app link
    pasted into the account is the backup. With no posts at all they show as a live profile card built from
    the platform's own embed. Stored as an 'rss' source (with a feed link) or 'link' source (without), plus
    platform + handle. */
@@ -5010,8 +5010,8 @@ function MediaViewer({T,m,onClose,onActions}){
 const substackSite=h=>{const v=String(h||'').trim();return v?(v.indexOf('.')>=0?'https://'+v:'https://'+v+'.substack.com'):''};
 const SOCIAL={
   instagram:{label:'Instagram',c:'#d6249f',profile:h=>'https://www.instagram.com/'+h+'/',embed:h=>'https://www.instagram.com/'+encodeURIComponent(h)+'/embed/',bridge:h=>'https://rsshub.app/instagram/user/'+h},
-  x:{label:'X',c:'#111111',profile:h=>'https://x.com/'+h,embed:h=>'https://syndication.twitter.com/srv/timeline-profile/screen-name/'+encodeURIComponent(h)+'?dnt=true',bridge:h=>'https://rsshub.app/twitter/user/'+h},
-  threads:{label:'Threads',c:'#101010',profile:h=>'https://www.threads.net/@'+h,embed:null,bridge:h=>'https://rsshub.app/threads/'+h},
+  x:{label:'X',c:'#111111',profile:h=>'https://x.com/'+h,embed:h=>'https://syndication.twitter.com/srv/timeline-profile/screen-name/'+encodeURIComponent(h)+'?dnt=true',bridge:h=>'https://rsshub.ktachibana.party/twitter/user/'+h},
+  threads:{label:'Threads',c:'#101010',profile:h=>'https://www.threads.net/@'+h,embed:null,bridge:h=>'https://rsshub.ktachibana.party/threads/'+h},
   bluesky:{label:'Bluesky',c:'#1185fe',profile:h=>'https://bsky.app/profile/'+h,feed:h=>'https://bsky.app/profile/'+h+'/rss'},
   mastodon:{label:'Mastodon',c:'#6364ff',profile:h=>{const m=/^@?([^@\s]+)@([^@\s]+)$/.exec(h);return m?'https://'+m[2]+'/@'+m[1]:''},feed:h=>{const m=/^@?([^@\s]+)@([^@\s]+)$/.exec(h);return m?'https://'+m[2]+'/@'+m[1]+'.rss':''}},
   reddit:{label:'Reddit',c:'#ff4500',profile:h=>'https://www.reddit.com/'+h+'/',feed:h=>'https://www.reddit.com/'+h.replace(/^u\//,'user/')+'/.rss'},
@@ -8922,7 +8922,7 @@ function SocialFeedBox({T,brief,blogs,update}){
   const okN=ix?ix.accounts.filter(a=>a.status==='ok').length:0;
   const small={fontSize:12.5,color:T.sub,lineHeight:1.5};
   return h('div',{style:{padding:'0 20px'}},
-    h('div',{style:{...small,marginBottom:10}},'One RSS link with every Telegram, Instagram, X and Substack account in My Routine (plus one per platform), refreshed every 15 minutes, free. Instagram, X and Threads feeds come from free bridges (RSS-Bridge, RSSHub, Nitter) on your GitHub; an RSS.app link is only needed as a backup for an account they can’t reach.'),
+    h('div',{style:{...small,marginBottom:10}},'One RSS link with every Telegram, Instagram, X and Substack account in My Routine (plus one per platform), refreshed every 15 minutes, free. Instagram, X and Threads feeds come from free bridges (FxTwitter, RSS-Bridge, RSSHub) on your GitHub; an RSS.app link is only needed as a backup for an account they can’t reach.'),
     needBackup.length?h('button',{onClick:()=>fcStore.open(needBackup.map(a=>a.id)),className:'act95',
       style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'12px 14px',borderRadius:12,background:T.card,border:'1px solid #c2410c',color:T.fg,marginBottom:12}},
       h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:700}},needBackup.length+(needBackup.length===1?' account isn’t':' accounts aren’t')+' reachable for free right now'),

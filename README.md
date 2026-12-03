@@ -106,7 +106,7 @@ A premium read-it-later app, rebuilt as an installable web app (PWA). **Every pr
 
 **Social accounts in My Routine** (Manage → + → Social)
 - **Bluesky, Mastodon, Reddit and Substack** use their real public feeds — new posts arrive like videos (New counts, Done, Earlier). A Substack you add also appears in **Blogs**
-- **Instagram, X and Threads** have no public feed, so your GitHub feed job makes one for each account **for free** (RSS-Bridge, RSSHub and Nitter, run inside the job; no RSS.app subscription). An RSS.app link on an account is only a **backup**, used when the free bridges can't reach it. Until posts arrive, each account appears at the end of Today as a **live profile card** (the platform's own embed) with *Open in…*
+- **Instagram, X and Threads** have no public feed, so your GitHub feed job makes one for each account **for free** (FxTwitter's public API for X; RSS-Bridge and RSSHub, run inside the job; no RSS.app subscription). An RSS.app link on an account is only a **backup**, used when the free bridges can't reach it. Until posts arrive, each account appears at the end of Today as a **live profile card** (the platform's own embed) with *Open in…*
 - 📥 **Add many at once** (Settings → Social RSS feed → *Add accounts*): **Paste a list** of profile links and handles in any mix (`instagram.com/natgeo`, `x.com/nasa`, `t.me/durov`, `noahpinion.substack.com`, `name@mastodon.social`, `r/india`, or prefixes like `ig: natgeo`, `substack: noahpinion`), pick a **Platform + handles**, or import an **OPML file** from another reader. Each line's platform is detected and you review the list before adding; duplicates and unreadable lines are flagged. Websites go to Blogs
 
 **Newspaper editions of transcripts**
@@ -256,7 +256,9 @@ Telegram channels are read from their public `t.me/s/` page and Substacks from t
 
 **Instagram / X / Threads without RSS.app.** The job starts [RSS-Bridge](https://github.com/RSS-Bridge/rss-bridge) and
 [RSSHub](https://github.com/DIYgod/RSSHub) as containers next to itself, and `scripts/bridge-social.mjs` tries the free
-sources in `scripts/bridges.json` for each account in order (RSS-Bridge, Picuki, Picnob; Nitter mirrors for X). The first
+sources in `scripts/bridges.json` for each account in order (RSS-Bridge, Picuki, Picnob for Instagram; for X,
+[FxTwitter](https://github.com/FxEmbed/FxEmbed)'s public API first, then a few public RSSHub servers; the public Nitter
+mirrors are all gone, so they're no longer used). A source that only returns posts months old is used last. The first
 that returns real posts wins and is tried first next time. If an account has an RSS.app link, that's tried **last, as the
 backup**. **Settings → Social RSS feed** shows each account's source ("free via RSS-Bridge", "via RSS.app backup", or
 "free bridges blocked right now") and offers a guided RSS.app backup for the blocked ones. Instagram and X block scrapers

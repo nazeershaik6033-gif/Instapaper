@@ -1,7 +1,7 @@
 // Free feeds for accounts with no public feed (Instagram, X, Threads), so RSS.app is only a backup.
 // For each such account in routine-sources.json it tries the free sources in scripts/bridges.json in
-// order (the self-hosted RSS-Bridge / RSSHub the feed job starts, public Nitter mirrors), then the
-// account's own RSS.app link if it has one. The first that returns real posts wins, and its feed is
+// order (FxTwitter's public API for X, the self-hosted RSS-Bridge / RSSHub the feed job starts, a few
+// public RSSHub servers), then the account's own RSS.app link if it has one. The first that returns real posts wins, and its feed is
 // stored in feeds.json under "social:<platform>:<handle>" (the app reads it from there) together with
 // which source worked. A source that worked last time is tried first.
 // Usage: node scripts/bridge-social.mjs routine-sources.json feeds.json
@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BRIDGED, snapKey, realPosts } from './feed-utils.mjs';
+import { BRIDGED, snapKey, realPosts, esc, cdata, titleOf } from './feed-utils.mjs';
 
 const [,, srcPath = 'routine-sources.json', feedsPath = 'feeds.json'] = process.argv;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -57,7 +57,7 @@ function candidatesFor(a) {
     let url = c.url, skip = false;
     url = url.replace(/\{(RSSBRIDGE|RSSHUB)\}/g, (_, k) => { if (!bases[k]) skip = true; return bases[k] || ''; });
     if (skip) continue;
-    list.push({ via: c.via, url: url.replace(/\{handle\}/g, encodeURIComponent(a.handle.replace(/^@/, ''))) });
+    list.push({ via: c.via, format: c.format || '', tries: c.tries || 1, url: url.replace(/\{handle\}/g, encodeURIComponent(a.handle.replace(/^@/, ''))) });
   }
   const last = (oldBridges[snapKey(a.platform, a.handle || a.feed)] || {}).via;
   const i = list.findIndex(c => c.via === last);
@@ -115,27 +115,107 @@ async function fillVideos(body) {
   return parts.join('');
 }
 
+/* X through FxTwitter (api.fxtwitter.com, the open-source service behind fxtwitter.com link previews): its
+   /2/profile/<handle>/statuses answers with the account's latest posts as JSON, no login. Nitter's public mirrors
+   are all gone or behind bot walls now, so this is the main free source for X. Turned into an RSS feed here, in
+   the same shape the app and build-social-feed.mjs already read (picture in media:content, video as <video>). */
+const fxMedia = m => {
+  const list = (m && (m.all || [].concat(m.photos || [], m.videos || []))) || [];
+  return list.map(x => ({ type: x.type || (x.thumbnail_url ? 'video' : 'photo'), url: x.url || '', thumb: x.thumbnail_url || (x.type === 'photo' ? x.url : '') }))
+    .filter(x => x.url);
+};
+const paras = t => esc(t).replace(/\n/g, '<br>');
+function fxToRss(body, handle) {
+  let j; try { j = JSON.parse(body); } catch { return ''; }
+  const list = Array.isArray(j && j.results) ? j.results : [];
+  const me = String(handle).toLowerCase();
+  const items = [];
+  for (const t of list) {
+    if (!t || !t.url || !t.created_timestamp) continue;
+    const author = t.author || {};
+    const by = String(author.screen_name || '').toLowerCase();
+    // replies to other people are noise in a feed (Nitter's feeds left them out too); a thread of your own stays
+    if (t.replying_to && String(t.replying_to.screen_name || t.replying_to || '').toLowerCase() !== me && !t.reposted_by) continue;
+    const repost = !!t.reposted_by || (by && by !== me);
+    const text = String((t.raw_text && t.raw_text.text) || t.text || '').trim();
+    const media = fxMedia(t.media);
+    const pic = (media.find(x => x.thumb) || {}).thumb || '';
+    const video = media.find(x => x.type === 'video' || x.type === 'gif');
+    let html = (repost ? '<p>🔁 @' + esc(author.screen_name || '') + '</p>' : '') + (text ? '<p>' + paras(text) + '</p>' : '');
+    for (const m of media) {
+      if (m.type === 'photo') html += '<p><img src="' + esc(m.url) + '"/></p>';
+      else html += '<video controls playsinline' + (m.thumb ? ' poster="' + esc(m.thumb) + '"' : '') + '><source src="' + esc(m.url) + '" type="video/mp4"></video>';
+    }
+    if (t.quote && t.quote.url) {
+      const q = t.quote, qa = (q.author && q.author.screen_name) || '';
+      html += '<blockquote><p>@' + esc(qa) + ': ' + paras(String((q.raw_text && q.raw_text.text) || q.text || '')) + '</p><p><a href="' + esc(q.url) + '">' + esc(q.url) + '</a></p></blockquote>';
+    }
+    const title = (repost ? 'RT @' + (author.screen_name || '') + ': ' : '') + (titleOf(text) || (video ? '🎬 Video' : pic ? '📷 Photo' : 'Post'));
+    items.push(['<item>',
+      `<title>${esc(title)}</title>`,
+      `<link>${esc(t.url)}</link>`,
+      `<guid isPermaLink="true">${esc(t.url)}</guid>`,
+      `<pubDate>${new Date(t.created_timestamp * 1000).toUTCString()}</pubDate>`,
+      `<dc:creator>@${esc(author.screen_name || handle)}</dc:creator>`,
+      pic ? `<media:content url="${esc(pic)}" medium="image"/>` : '',
+      video ? `<enclosure url="${esc(video.url)}" type="video/mp4" length="0"/>` : '',
+      `<description>${cdata(html || esc(title))}</description>`,
+      '</item>'].filter(Boolean).join('\n'));
+  }
+  if (!items.length) return '';
+  const who = (list[0] && list[0].author && list[0].author.screen_name && String(list[0].author.screen_name).toLowerCase() === me && list[0].author.name) || handle;
+  return ['<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">',
+    '<channel>', `<title>${esc(who)} (@${esc(handle)}) · X</title>`, `<link>https://x.com/${esc(handle)}</link>`,
+    `<description>Posts by @${esc(handle)}, via FxTwitter</description>`, ...items, '</channel>', '</rss>', ''].join('\n');
+}
+const FORMATS = { fxtwitter: fxToRss };
+
+/* A source that answers with nothing newer than this is treated as stale (RSS-Bridge's Twitter bridge, for one,
+   has served a cached timeline from a year earlier). It's kept only as a last resort, if no other source has newer
+   posts, so an account that really is quiet still shows its last posts. */
+const STALE_MS = 120 * 24 * 3600e3;
+const newest = posts => posts.reduce((m, p) => Math.max(m, p.date || 0), 0);
+
 const bridges = {};
 let ok = 0, kept = 0, failed = 0;
 async function one(a) {
   const key = snapKey(a.platform, a.handle || a.feed);
+  const handle = String(a.handle || '').replace(/^@/, '');
   const tried = [];
+  let stale = null;
   for (const c of candidatesFor(a)) {
-    const r = await get(c.url, c.url.startsWith('http://localhost') ? 45000 : 20000);
-    const posts = r.ok ? realPosts(r.body) : [];
-    if (posts.length) {
-      const body = a.platform === 'instagram' ? await fillVideos(r.body) : r.body;
-      snap.feeds[key] = { at: Date.now(), body, via: c.via };
-      bridges[key] = { via: c.via, backup: !!c.backup, ok: true, at: Date.now(), posts: posts.length, tried };
-      ok++; return;
+    let r = null, xml = '', posts = [];
+    for (let attempt = 0; attempt < (c.tries || 1) && !posts.length; attempt++) {
+      if (attempt) await new Promise(res => setTimeout(res, 1500 * attempt));
+      r = await get(c.url, c.url.startsWith('http://localhost') ? 45000 : 20000);
+      xml = r.ok && FORMATS[c.format] ? FORMATS[c.format](r.body, handle) : r.body;
+      posts = r.ok ? realPosts(xml) : [];
     }
+    if (posts.length && Date.now() - newest(posts) > STALE_MS) {
+      tried.push(c.via + ': only old posts (newest ' + new Date(newest(posts)).toISOString().slice(0, 10) + ')');
+      if (!stale) stale = { c, xml, posts };
+      continue;
+    }
+    if (posts.length) { await keep(a, key, c, xml, posts, tried); return; }
     tried.push(c.via + ': ' + (r.ok ? 'no posts' : r.status ? 'http ' + r.status : (r.why || 'no answer').slice(0, 60)));
   }
-  if (old[key] && Date.now() - (old[key].at || 0) < KEEP_OLD_MS) {
-    snap.feeds[key] = old[key]; kept++;
-    bridges[key] = { via: old[key].via || '', ok: false, stale: true, at: old[key].at, tried };
+  const prev = old[key] && Date.now() - (old[key].at || 0) < KEEP_OLD_MS ? old[key] : null;
+  const prevPosts = prev ? realPosts(prev.body) : [];
+  // the last good copy beats a stale answer, unless it's just as stale
+  if (prev && prevPosts.length && (!stale || newest(prevPosts) > newest(stale.posts))) {
+    snap.feeds[key] = prev; kept++;
+    bridges[key] = { via: prev.via || '', ok: false, stale: true, at: prev.at, tried };
+  } else if (stale) {
+    await keep(a, key, stale.c, stale.xml, stale.posts, tried); return;
   } else { failed++; bridges[key] = { ok: false, at: Date.now(), tried }; }
   console.log(`${a.platform} @${a.handle || a.feed}: no source worked (${tried.join('; ') || 'nothing to try'})`);
+}
+async function keep(a, key, c, xml, posts, tried) {
+  const body = a.platform === 'instagram' ? await fillVideos(xml) : xml;
+  snap.feeds[key] = { at: Date.now(), body, via: c.via };
+  bridges[key] = { via: c.via, backup: !!c.backup, ok: true, at: Date.now(), posts: posts.length, tried };
+  ok++;
 }
 
 let next = 0;
