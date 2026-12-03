@@ -5,7 +5,7 @@ name: Refresh feeds (every 15 min)
 # feeds.json every 15 minutes, then starts the next run of itself (a workflow_dispatch made with
 # the job's own token is allowed to start a run). Free on a public repo.
 # Each pass first applies any "sources" issue the app opened for you (one tap in the app), then
-# refreshes, gets Instagram / X / Threads posts from free bridges (scripts/bridge-social.mjs, with
+# refreshes, gets Instagram / X / Threads posts from free sources (FxTwitter for X, RSS-Bridge, RSSHub; scripts/bridge-social.mjs, with
 # RSS.app links only as a backup), and builds your social RSS feed (scripts/build-social-feed.mjs)
 # on the `social-feed` branch.
 # Free bridges: RSS-Bridge and RSSHub run as containers inside this job (nothing to host). Optional
