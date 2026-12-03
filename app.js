@@ -5704,7 +5704,12 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const rtTabs=RTX?RTX.TABS.filter(t=>!(hideLegacy&&t[0]==='legacy')):[];
   useEffect(()=>{if(hideLegacy&&rtab==='legacy')setRtabS('feed')},[hideLegacy,rtab]);
   const fullScr=RTX?(rtab==='feed'||rtab==='reels'||(rtab==='legacy'&&view==='today')):view==='today';
-  useEffect(()=>{onView&&onView(fullScr?'today':'manage')},[fullScr]); // the app hides its floating bar on full-screen tabs
+  /* FeedDeck mode (Settings → My Routine → Layout): columns instead of the tabs; "Accounts" in the deck opens the
+     normal Accounts tab for a moment (deckPeek), with a button back to the deck */
+  const [deckPeek,setDeckPeek]=useState(false);
+  const deckOn=!!(S&&S.feedDeckMode)&&!!window.InstaFeedDeck&&!deckPeek;
+  useEffect(()=>{if(!(S&&S.feedDeckMode))setDeckPeek(false)},[S&&S.feedDeckMode]);
+  useEffect(()=>{onView&&onView(fullScr||deckOn?'today':'manage')},[fullScr,deckOn]); // the app hides its floating bar on full-screen tabs
   const [mSel,setMSel]=useState(null); // Manage: ids ticked in Select mode (null = off)
   const [mDelAsk,setMDelAsk]=useState(false);
   const lpRef=useRef({t:0,fired:false});
@@ -6531,6 +6536,17 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
     const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
     return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
+  const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
+    style:{position:'fixed',right:16,bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:45,display:'flex',alignItems:'center',gap:8,height:44,padding:'0 18px',borderRadius:22,
+      background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
+  if(deckOn){
+    const deck=h('div',{style:{display:overlayOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
+      onRefresh:()=>refreshFeeds(true),onOpen:(it,e)=>openEntry(e),onSeen:markSeen,
+      onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
+      onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
+      onManage:()=>{setDeckPeek(true);setRtab('accounts')}}));
+    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl);
+  }
   if(fullScr){
     /* the full-screen tabs follow the app theme */
     const ldk=isDarkTheme(T.id),lfa=x=>hexA(T.fg,x),lsh=x=>ldk?'rgba(0,0,0,'+x+')':hexA(T.bg,x);
@@ -6731,6 +6747,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           {icon:Icons.pencil(19),label:'Accounts',sub:'Add, import, mute, group or remove',onClick:close(()=>setRtab('accounts'))}]});
     })():null;
     return h(Fragment,null,
+      deckBack,
       autoEl?ReactDOM.createPortal(autoEl,document.body):null,
       playlistEl,
       ReactDOM.createPortal(layer,document.body),
@@ -6748,6 +6765,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     onConnect:it=>{if(window.openFeedConnect)window.openFeedConnect([it.id],it.id);else toastFn('Open Settings → Social RSS feed to add a backup link')},
     onAutoFeed:autoFeed}):null;
   return h('div',null,
+    deckBack,
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
     RTX?h('div',{style:{background:T.bg,paddingTop:2}},
@@ -9211,6 +9229,14 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
     const dt=S.routineDefaultTab||{};
     const apps=SRC_DEF.filter(([k])=>k!=='web'&&((data.brief&&data.brief.items)||[]).some(it=>srcOf(it)===k));
     content=h(Fragment,null,
+      head('Layout'),
+      h('div',{style:{display:'flex',alignItems:'center',gap:14,padding:'0 20px 14px'}},
+        h('div',{style:{flex:1}},
+          h('div',{style:{fontSize:15.5}},'FeedDeck mode'),
+          h('div',{style:{fontSize:12.5,color:T.sub,marginTop:3,lineHeight:1.45}},'Every group as a column of posts, side by side on a wide screen and one at a time with a tab bar on a phone. Default keeps Feed, Reels and Accounts.')),
+        h('div',{style:{display:'flex',gap:6,flexShrink:0}},
+          [[false,'Default'],[true,'FeedDeck']].map(o=>h('button',{key:o[1],onClick:()=>set({feedDeckMode:o[0]}),className:'act95 trc','aria-pressed':!!S.feedDeckMode===o[0],
+            style:{padding:'8px 12px',borderRadius:16,fontSize:13,fontWeight:600,background:!!S.feedDeckMode===o[0]?T.fg:T.card,color:!!S.feedDeckMode===o[0]?T.bg:T.meta}},o[1])))),
       head('Opens on'),
       h('div',{style:{padding:'0 20px 4px',fontSize:12.5,color:T.sub,lineHeight:1.5}},'The tab each app opens on when you go to My Routine or switch apps.'),
       (apps.length?apps:[['youtube','YouTube'],['instagram','Instagram']]).map(([k,l])=>{const cur=routineDefaultTab(S,k);

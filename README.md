@@ -104,6 +104,12 @@ A premium read-it-later app, rebuilt as an installable web app (PWA). **Every pr
 - **Make the paper** writes a short news story for each ticked video with AI — headline, one-line standfirst, a 200–260-word story, key points and one quote copied word for word — using only that video's transcript, then binds them into **The Daily Transcript**: the date and the time it was made, a **contents** list grouped by channel (tap to jump), each story with its channel and published time, a link to watch, and **Read full transcript** under every story
 - Same fonts, sizes, paper colours and one/two columns as editions; **Download** as PDF (the stories), an HTML file (stories + folded full transcripts) or save to your library; papers sit first on the **Editions** shelf; delete any paper without touching the videos
 
+**FeedDeck mode** (Settings → My Routine → Layout → FeedDeck)
+- My Routine as a deck of columns, in the style of [FeedDeck](https://github.com/feeddeck/feeddeck): each group you made is a column, plus one per app for accounts not in a group
+- Every column has its name and "N Sources / M Items", refresh, an 👁 unread-only switch, search with a filter (all · pictures · videos), a row of its sources (tap one to see only it) and the newest posts as cards: source picture, name, app, time, unread dot, title, picture and text
+- Wide screens (iPad, Mac): columns side by side with a rail of column icons on the left. Phones: one column at a time with the columns as a bottom tab bar (or swipe sideways)
+- ⚙ on a column: mark all as read, move left / right, hide or show columns, manage accounts, or go back to the default layout. **Default** keeps Feed · Reels · Accounts exactly as before
+
 **Social accounts in My Routine** (Manage → + → Social)
 - **Bluesky, Mastodon, Reddit and Substack** use their real public feeds — new posts arrive like videos (New counts, Done, Earlier). A Substack you add also appears in **Blogs**
 - **Instagram, X and Threads** have no public feed, so your GitHub feed job makes one for each account **for free** (FxTwitter's public API for X; RSS-Bridge and RSSHub, run inside the job; no RSS.app subscription). An RSS.app link on an account is only a **backup**, used when the free bridges can't reach it. Until posts arrive, each account appears at the end of Today as a **live profile card** (the platform's own embed) with *Open in…*
@@ -342,6 +348,7 @@ copy on `main`).
 | `insights.js` | Home insights dashboard and the on-device activity log |
 | `social.js` | In-app viewer for YouTube, Instagram and X |
 | `shields.js` | Shields — ad & tracker blocking, filter lists, per-site settings, tracking protection |
+| `feeddeck.js` | My Routine's FeedDeck mode (columns) |
 | `sw.js` | Service worker — offline caching |
 | `manifest.json` | PWA manifest (icons, share target) |
 | `icon-*.png` | App icons |
