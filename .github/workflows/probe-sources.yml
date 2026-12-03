@@ -1,0 +1,19 @@
+name: Probe feed sources (temporary)
+on:
+  push:
+    branches: [claude/practical-ptolemy-tfitjj]
+    paths: [scripts/probe-sources.mjs, .github/workflows/probe-sources.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: |
+          docker run -d --name rssbridge -p 3000:80 -e RSSBRIDGE_system_enabled_bridges='*' rssbridge/rss-bridge:latest
+          docker run -d --name rsshub -p 1200:1200 diygod/rsshub:latest
+          for i in $(seq 1 45); do curl -s -o /dev/null http://localhost:3000/ && curl -s -o /dev/null http://localhost:1200/ && break; sleep 2; done
+      - run: node scripts/probe-sources.mjs
