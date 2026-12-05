@@ -306,5 +306,66 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
         h('button',{onClick:()=>{onDelete(delMany);toastFn('Deleted '+delMany.length);setDelMany(null);setSel(null)},className:'act96',style:{width:'100%',padding:'13px',borderRadius:12,background:T.danger,color:'#fff',fontSize:15,fontWeight:700}},'Delete'))):null);
 }
 
-window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,TABS};
+/* ---------- one search for all of My Routine ----------
+   Every app, every tab, every day the app still holds: accounts (name / handle), videos and posts (title, caption,
+   text). Tap an account to see just its posts here; a video opens the video viewer with the other video results;
+   a post opens as it does in the feed. */
+function RoutineSearchResults({T,items,feeds,query,seen,padTop,padBottom,onOpenPost,onPlay,inline}){
+  const [acct,setAcct]=useState(null);const [all,setAll]=useState({});
+  useEffect(()=>{setAcct(null);setAll({})},[query]);
+  const terms=String(query||'').toLowerCase().split(/\s+/).filter(Boolean);
+  const hit=txt=>{const t=txt.toLowerCase();return terms.every(w=>t.indexOf(w)>=0)};
+  const isVid=p=>window.InstaRoutine&&window.InstaRoutine.isVideoPost?window.InstaRoutine.isVideoPost(p):/youtu/.test(p.e.url||'');
+  const res=useMemo(()=>{
+    const accts=[],posts=[];const seenU=new Set();
+    items.forEach(it=>{
+      const p=srcOf(it);if(p==='web')return;
+      const who=cleanName(it)+' '+String(it.socialHandle||it.handle||'')+' '+platName(p);
+      const es=((feeds[it.id]||{}).entries)||[];
+      if(terms.length&&hit(who))accts.push({it,n:es.length});
+      es.forEach(e=>{if(!e||!e.url||seenU.has(e.url))return;
+        if(acct?it.id!==acct:!(terms.length&&hit(who+' '+(e.title||'')+' '+(e.caption||'')+' '+(e.excerpt||''))))return;
+        seenU.add(e.url);posts.push({e,it,isNew:false})});
+    });
+    posts.sort((a,b)=>(b.e.publishedMs||0)-(a.e.publishedMs||0));
+    return{accts,videos:posts.filter(isVid),others:posts.filter(p=>!isVid(p))};
+  },[query,acct,items,feeds]);
+  const acctIt=acct?items.find(x=>x.id===acct):null;
+  const head=(t,n)=>h('div',{style:{display:'flex',alignItems:'baseline',gap:8,margin:'18px 16px 8px'}},
+    h('span',{style:{fontSize:12,fontWeight:750,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub}},t),h('span',{style:{fontSize:12,color:T.sub}},String(n)));
+  const ago=ms=>ms?fmtAgo(ms):'';
+  const row=(p,i,list,video)=>{const e=p.e,it=p.it,done=!!(seen||{})[e.url];
+    return h('button',{key:e.url,onClick:()=>video?onPlay(list,i):onOpenPost(p),className:'act98',style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'9px 16px',color:T.fg,opacity:done?.6:1}},
+      h('span',{style:{position:'relative',width:video?96:56,height:56,borderRadius:10,overflow:'hidden',flexShrink:0,background:T.card,display:'flex',alignItems:'center',justifyContent:'center',color:T.sub}},
+        e.thumb?h('img',{src:e.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover'}}):(SRC_ICON[srcOf(it)]||SRC_ICON.web)(20),
+        video?h('span',{style:{position:'absolute',right:4,bottom:4,width:20,height:20,borderRadius:10,background:'rgba(0,0,0,.6)',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.play(10,true)):null),
+      h('span',{style:{flex:1,minWidth:0}},
+        h('span',{style:{display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden',fontSize:14.5,fontWeight:600,lineHeight:1.3}},cleanEntryTitle(e.title,it.name)||e.caption||'Post'),
+        h('span',{style:{display:'flex',alignItems:'center',gap:5,fontSize:12,color:T.sub,marginTop:3,whiteSpace:'nowrap',overflow:'hidden'}},
+          h('span',{style:{display:'flex',flexShrink:0}},(SRC_ICON[srcOf(it)]||SRC_ICON.web)(12)),
+          h('span',{style:{overflow:'hidden',textOverflow:'ellipsis'}},[cleanName(it),ago(e.publishedMs),done?'Done':''].filter(Boolean).join(' · ')))))};
+  const section=(k,title,list,video)=>{if(!list.length)return null;const lim=all[k]?list.length:(video?6:8);
+    return h(Fragment,{key:k},head(title,list.length),list.slice(0,lim).map((p,i)=>row(p,i,list,video)),
+      list.length>lim?h('button',{onClick:()=>setAll(a=>Object.assign({},a,{[k]:true})),className:'act95',style:{margin:'2px 16px 4px',fontSize:13.5,fontWeight:650,color:T.accent}},'Show all '+list.length):null)};
+  const none=!res.accts.length&&!res.videos.length&&!res.others.length;
+  return h('div',{className:'sy',style:{position:inline?'relative':'absolute',inset:inline?'auto':0,overflowY:inline?'visible':'auto',WebkitOverflowScrolling:'touch',background:T.bg,color:T.fg,fontFamily:UIF,
+      padding:'calc('+(padTop||0)+'px + env(safe-area-inset-top)) 0 '+(padBottom||'calc(90px + env(safe-area-inset-bottom))')}},
+    h('div',{style:{maxWidth:620,margin:'0 auto'}},
+      acctIt?h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'12px 16px 0'}},
+        h('button',{onClick:()=>setAcct(null),className:'act95',style:{display:'flex',alignItems:'center',gap:7,height:32,padding:'0 12px',borderRadius:16,background:T.fg,color:T.bg,fontSize:13,fontWeight:700}},
+          (SRC_ICON[srcOf(acctIt)]||SRC_ICON.web)(13),cleanName(acctIt),Icons.x(13))):null,
+      !acct&&res.accts.length?h(Fragment,null,head('Accounts',res.accts.length),
+        h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',padding:'0 12px 4px'}},
+          res.accts.slice(0,30).map(({it,n})=>h('button',{key:it.id,onClick:()=>setAcct(it.id),className:'act95',style:{flexShrink:0,width:74,display:'flex',flexDirection:'column',alignItems:'center',gap:5,color:T.fg}},
+            h('span',{style:{position:'relative',width:56,height:56,borderRadius:28,overflow:'hidden',background:groupColor(it.id),color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:20}},
+              h(AvatarPic,{it,fallback:(cleanName(it)||'?').charAt(0).toUpperCase()}),
+              h('span',{style:{position:'absolute',right:0,bottom:0,width:20,height:20,borderRadius:10,background:T.bg,color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},(SRC_ICON[srcOf(it)]||SRC_ICON.web)(11))),
+            h('span',{style:{fontSize:11.5,fontWeight:600,maxWidth:74,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},cleanName(it)),
+            h('span',{style:{fontSize:10.5,color:T.sub,marginTop:-3}},n+' post'+(n===1?'':'s')))))):null,
+      section('v','Videos',res.videos,true),
+      section('p','Posts',res.others,false),
+      none?h('div',{style:{textAlign:'center',padding:'60px 30px',color:T.sub,fontSize:14,lineHeight:1.5}},terms.length?'Nothing in My Routine matches “'+query.trim()+'”.':'Type to search every app, account, video and post in My Routine.'):null));
+}
+
+window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,RoutineSearchResults,TABS};
 })();
