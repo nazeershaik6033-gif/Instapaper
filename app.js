@@ -50,7 +50,7 @@ function celebrate(){
   }catch(e){}
 }
 
-const DEFAULT_SETTINGS={theme:'light',font:'Lora',fontSize:19,lineHeight:1.62,sort:'newest',filter:'all',typeFilter:'all',readFilter:'unread',hideRead:false,ttsRate:1,ttsVoice:'',wpm:380,justify:false,aiKey:'',aiModel:'deepseek/deepseek-r1-0528:free',aiLang:'English',aiProvider:'claude',geminiKey:'',geminiModel:'gemini-2.5-flash',briefRegion:'IN',briefCategory:'',blogSel:'',lenFilter:'',srcFilter:'',briefStarred:[],briefMuted:[],backupEvery:7,lastBackupAt:0,backupSnoozeUntil:0,homePage:'home',routineRailMax:false,routineLayout:'stories',ghToken:'',whisperModel:'small',whisperRunner:'mac',
+const DEFAULT_SETTINGS={theme:'light',font:'Lora',fontSize:19,lineHeight:1.62,sort:'newest',filter:'all',typeFilter:'all',readFilter:'unread',hideRead:false,ttsRate:1,ttsVoice:'',wpm:380,justify:false,aiKey:'',aiModel:'deepseek/deepseek-r1-0528:free',aiLang:'English',aiProvider:'claude',geminiKey:'',geminiModel:'gemini-2.5-flash',briefRegion:'IN',briefCategory:'',blogSel:'',lenFilter:'',srcFilter:'',briefStarred:[],briefMuted:[],backupEvery:7,lastBackupAt:0,backupSnoozeUntil:0,homePage:'home',routineRailMax:false,routineLayout:'stories',ghToken:'',whisperModel:'small',whisperRunner:'github',
   /* in-app browser agent (browser.js) */
   agentProvider:'',agentModels:{},agent:{},anthropicKey:'',openaiKey:'',browserUseKey:'',jinaKey:'',browserView:'smart'};
 
@@ -309,10 +309,105 @@ async function fetchYouTubeTranscript(vid){
   }catch(e){}
   throw new Error('no captions');
 }
+/* ---------- automatic transcripts (after wendy7756/AI-Video-Transcriber, Apache-2.0) ----------
+   The feed job transcribes every new long video from your YouTube channels on GitHub (scripts/transcribe.py:
+   the video's captions first, otherwise Whisper) into t/auto-<id>.json on the transcripts-data branch. Opening
+   a video reads that copy, else the captions straight from YouTube here; then, with an AI set up in
+   Settings → AI, the transcript is tidied into paragraphs and summarised, with AI-Video-Transcriber's prompts. */
+async function txServerCopy(vid){
+  const{owner,repo}=repoSlug();
+  try{const r=await fetchWithTimeout('https://raw.githubusercontent.com/'+owner+'/'+repo+'/transcripts-data/t/auto-'+vid+'.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'},12000);
+    return r.ok?await r.json():null}catch(e){return null}
+}
+const txSrcLabel=j=>j&&j.engine==='captions'?'YouTube captions'+(j.caption_kind==='auto'?' (auto)':'')+' · automatic':'Whisper'+(j&&j.model?' '+j.model:'')+' · automatic';
+/* one video's automatic transcript, for the reader: '' (has one / not a video), 'server' / 'captions' (looking),
+   'waiting' (the server is on it: checks every minute), 'none' or 'none:<why>' (nothing automatic: the manual options) */
+const autoTxTried={};
+function useAutoTranscript(a,patch){
+  const vid=a&&a.isVideo?videoIdOf(a):'';
+  const has=!!(a&&String(a.transcript||'').trim());
+  const [st,setSt]=useState('');
+  const pRef=useRef(patch);pRef.current=patch;
+  useEffect(()=>{
+    if(!vid||has){setSt('');return}
+    let alive=true,timer=null;const t0=Date.now();
+    const save=(text,src)=>{if(!alive||String(text||'').trim().length<80)return false;
+      pRef.current(x=>String(x.transcript||'').trim()?{}:{transcript:String(text).trim(),transcriptSrc:src,transcriptAt:Date.now(),transcriptTr:{}});return true};
+    const recent=!!(a.publishedAt&&Date.now()-a.publishedAt<48*3600e3);
+    const poll=async()=>{
+      const j=await txServerCopy(vid);if(!alive)return;
+      if(j&&j.status==='done'&&save(j.text,txSrcLabel(j)))return;
+      if(j&&j.status==='error'){setSt('none:'+(j.error||''));return}
+      if(Date.now()-t0<45*60000){setSt('waiting');timer=setTimeout(poll,60000)}else setSt('none')};
+    (async()=>{
+      setSt('server');
+      const j=await txServerCopy(vid);if(!alive)return;
+      if(j&&j.status==='done'&&save(j.text,txSrcLabel(j)))return;
+      /* captions read here, once per video per session (they go through public proxies) */
+      if(!autoTxTried[vid]){autoTxTried[vid]=1;setSt('captions');
+        try{const r=await fetchYouTubeTranscript(vid);if(!alive)return;if(save(r.text,r.src))return}catch(e){}}
+      if(!alive)return;
+      if(j&&j.status==='error')setSt('none:'+(j.error||''));
+      else if(recent||(txStore.jobs[vid]&&Date.now()-(txStore.jobs[vid].startedAt||0)<3600e3)){setSt('waiting');timer=setTimeout(poll,60000)}
+      else setSt('none');
+    })();
+    return()=>{alive=false;clearTimeout(timer)};
+  },[vid,has]);
+  return st;
+}
+/* start the server job for one video without a GitHub token: a prefilled "transcribe" issue (one tap on Submit);
+   the feed loop starts the job within 10 minutes. With a token, the job starts straight away. */
+async function txRequestServer(S,a,toastFn){
+  const vid=videoIdOf(a);if(!vid)return;
+  if(S.ghToken){try{await txStart(Object.assign({},S,{whisperRunner:'github'}),a);toastFn('Transcribing on GitHub — usually a few minutes')}catch(e){toastFn(e.message||'Couldn’t start it')}return}
+  const{owner,repo}=repoSlug();
+  const body='https://www.youtube.com/watch?v='+vid+'\n\n(Sent by the app: the feed job starts the "Transcribe video" workflow for this video. Just tap Submit.)';
+  txStore.set(vid,{id:'auto-'+vid,vid,startedAt:Date.now(),status:'queued',where:'github',step:'Waiting for the feed job to start it…',articleId:a.id||null,title:a.title||''});
+  openExternalUrl('https://github.com/'+owner+'/'+repo+'/issues/new?title='+encodeURIComponent('transcribe: '+vid)+'&body='+encodeURIComponent(body));
+}
+/* AI tidy-up and summary (AI-Video-Transcriber's prompts), with the AI from Settings → AI */
+const txAiOk=S=>aiReady(S)&&(S.aiProvider||'openrouter')!=='claude';
+const txNeedsTidy=t=>{const w=wordCount(t);if(w<60)return false;const marks=(String(t).match(/[.!?。！？]/g)||[]).length;return marks<w/45||!/\n\s*\n/.test(t)};
+function txChunks(text,max){
+  const sents=String(text).replace(/\s+/g,' ').match(/[^.!?。！？]+[.!?。！？]*\s*/g)||[String(text)];
+  const out=[];let cur='';
+  sents.forEach(s=>{
+    if(s.length>max){const ws=s.split(' ');ws.forEach(w=>{if((cur+' '+w).length>max){out.push(cur.trim());cur=''}cur+=' '+w});return}
+    if((cur+s).length>max){out.push(cur.trim());cur=''}cur+=s});
+  if(cur.trim())out.push(cur.trim());
+  return out.filter(Boolean);
+}
+const txPolishing={};
+async function txAiPolish(S,a,patch,onStep){
+  if(txPolishing[a.id])return;txPolishing[a.id]=1;
+  try{
+    let text=String(a.transcript||'').trim();if(!text)return;
+    const step=m=>{try{onStep&&onStep(m)}catch(e){}};
+    const canTidy=txNeedsTidy(text)&&!(a.highlights||[]).some(x=>x.src==='transcript')&&!Object.keys(a.transcriptTr||{}).some(k=>a.transcriptTr[k]);
+    if(canTidy&&!a.transcriptRaw){
+      const parts=txChunks(text,4000),out=[];
+      for(let i=0;i<parts.length;i++){
+        step(parts.length>1?'Tidying the transcript with AI · part '+(i+1)+' of '+parts.length+'…':'Tidying the transcript with AI…');
+        const ctx=i?'\n\n(The text before this part ended with: "…'+out[i-1].slice(-100)+'")':'';
+        out.push(String(await aiChat(S,[
+          {role:'system',content:'You fix speech-to-text transcripts. Keep the original language: do not translate. Fix obvious recognition errors, add punctuation and capitals, remove filler repeats, and split the text into paragraphs of at most 400 characters, separated by blank lines. Keep every idea and the speaker\'s own words; keep pronouns (I, we, you) as spoken. Output only the corrected text.'},
+          {role:'user',content:parts[i]+ctx}],4000,step)||'').trim()||parts[i]);
+        if(i<parts.length-1)await sleep(1200);
+      }
+      const tidy=out.join('\n\n').trim();
+      if(tidy.length>text.length*0.6){patch(x=>({transcriptRaw:x.transcript,transcript:tidy,transcriptSrc:(x.transcriptSrc||'Transcript')+' · tidied by AI',transcriptAt:Date.now()}));text=tidy}
+    }
+    step('Summarizing with AI…');
+    const sum=String(await aiChat(S,[
+      {role:'system',content:'You summarize video transcripts. Write in the same language as the transcript.'},
+      {role:'user',content:'Summarize this video transcript in 180–450 words: first one or two sentences with the main point, then 3–7 key takeaways as "- " bullet points under a line "Key takeaways". Use only what the transcript says.\n\nTRANSCRIPT:\n'+text.slice(0,60000)}],1600,step)||'').trim();
+    if(sum)patch({txSummary:{text:sum,at:Date.now(),model:aiModelLabel(S)}});
+  }finally{delete txPolishing[a.id]}
+}
 const TX_WORKFLOW='transcribe.yml';
 /* Where the Whisper job runs: your own Mac as a self-hosted runner (home
    internet, which YouTube doesn't block) or GitHub's servers (blocked). */
-const txOnMac=S=>(S.whisperRunner||'mac')!=='github';
+const txOnMac=S=>(S.whisperRunner||'github')==='mac';
 const whisperLabel=S=>txOnMac(S)?'Whisper on my Mac':'Whisper on GitHub';
 const TX_JOBS_KEY='insta_transcribe_jobs';
 function videoIdOf(a){
@@ -387,7 +482,17 @@ async function txFetchResult(id,S){
 /* One polling pass over every unfinished job. */
 async function txPoll(S){
   const open=Object.values(txStore.jobs).filter(j=>j.status==='queued'||j.status==='running');
-  if(!open.length||!S.ghToken)return;
+  if(!open.length)return;
+  if(!S.ghToken){ // started without a token (a "transcribe" issue the feed job picks up): just look for the result
+    for(const j of open){
+      const out=await txFetchResult(j.id,S);
+      const fresh=out&&(!out.created||out.created*1000>(j.startedAt||0)-120000);
+      if(out&&out.status==='done'){txStore.set(j.vid,{status:'done',text:out.text||'',language:out.language||'',duration:out.duration||0,step:''});continue}
+      if(out&&out.status==='error'&&fresh){txStore.set(j.vid,{status:'error',error:out.error||'Transcription failed.',step:''});continue}
+      if(Date.now()-(j.startedAt||0)>45*60000)txStore.set(j.vid,{status:'error',error:'No transcript after 45 minutes. Did you tap Submit on the GitHub page? The feed job starts it within 10 minutes of that.',step:''});
+    }
+    return;
+  }
   let runs=[];
   try{const r=await ghApi(S,'/actions/workflows/'+TX_WORKFLOW+'/runs?event=workflow_dispatch&per_page=30');runs=(await r.json()).workflow_runs||[]}catch(e){}
   for(const j of open){
@@ -2382,6 +2487,8 @@ function loadStore(){
   // Settings → Home page can still pick My Routine again afterwards.
   // Home by topic: "All" means everything (videos and posts too); the old articles-only default is lifted once
   if(!d.settings.homeTopicsV1){if(d.settings.typeFilter==='article')d.settings.typeFilter='all';d.settings.homeTopicsV1=true}
+  // transcripts now run on GitHub by themselves (no Mac needed): move the old Mac default over once
+  if(!d.settings.txGithubV1){d.settings.whisperRunner='github';d.settings.txGithubV1=true}
   if(!d.settings.homeDefaultV2){if(d.settings.homePage==='brief')d.settings.homePage='home';d.settings.homeDefaultV2=true}
   d.articles=Array.isArray(d.articles)?d.articles:[];
   d.folders=Array.isArray(d.folders)?d.folders:[];
@@ -3307,6 +3414,14 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
   const [txOpen,setTxOpen]=useState(false); // video transcript window
   const [txFull,setTxFull]=useState(null); // {tab} — full-screen transcript
   const txJob=useTxJob(a.isVideo?videoIdOf(a):'');
+  const autoTx=useAutoTranscript(a,patch); // the transcript, fetched by itself (server copy, then captions)
+  const [polish,setPolish]=useState(''); // AI tidy-up / summary in progress
+  const hasTx=!!(a.isVideo&&String(a.transcript||'').trim());
+  useEffect(()=>{
+    if(!hasTx||a.txSummary||!txAiOk(S)||S.txAutoAI===false)return;
+    let alive=true;txAiPolish(S,a,patch,m=>{if(alive)setPolish(m)}).catch(e=>{if(alive)toastFn('AI summary: '+((e&&e.message)||'failed'))}).finally(()=>{if(alive)setPolish('')});
+    return()=>{alive=false};
+  },[a.id,hasTx,!!a.txSummary]);
   const [selbar,setSelbar]=useState(null);
   const [retrying,setRetrying]=useState(false);
   const [find,setFind]=useState(null); // {q} — find-in-article bar
@@ -3581,13 +3696,28 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
                 h('span',{style:{display:'flex',color:T.meta}},Icons.notes(17)),
                 h('span',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,flex:1}},
                   'Transcript'+(t?' · '+wordCount(t).toLocaleString()+' words':'')+(nTr?' · '+nTr+' translation'+(nTr>1?'s':''):'')+(nHl?' · '+nHl+' highlight'+(nHl>1?'s':''):'')+(t&&pctRead?' · '+pctRead+'% read':'')),
-                running?h(Spinner,{T,size:13})
+                running||(!t&&/^(server|captions|waiting)$/.test(autoTx))?h(Spinner,{T,size:13})
                   :t?h('button',{onClick:e=>{e.stopPropagation();setTxFull({tab:''})},'aria-label':'Open transcript full screen',className:'act90',style:{display:'flex',color:T.meta,padding:4,margin:-4}},expandIcon(17))
                   :h('span',{style:{display:'flex',color:T.sub}},Icons.chevR(15))),
               t?h('div',{style:{marginTop:8,fontFamily:fontCss(S.font),fontSize:15,lineHeight:1.55,color:T.meta,display:'-webkit-box',WebkitLineClamp:4,WebkitBoxOrient:'vertical',overflow:'hidden',whiteSpace:'pre-line'}},t)
                :h('div',{style:{marginTop:6,fontSize:13.5,color:T.meta,lineHeight:1.45}},
-                  running?'Transcribing'+(txJob.where==='mac'?' on your Mac':' on GitHub')+' — '+(txJob.step||'working…'):'Get it with Gemini, Whisper, TurboScribe and more, or paste one. Copy and translate it here.'));
-          })()
+                  running?'Transcribing'+(txJob.where==='mac'?' on your Mac':' on GitHub')+' — '+(txJob.step||'working…')
+                  :autoTx==='server'?'Getting the transcript automatically…'
+                  :autoTx==='captions'?'Reading the video’s captions…'
+                  :autoTx==='waiting'?'Being transcribed automatically on GitHub (new videos are done by themselves). It shows up here when ready.'
+                  :h(Fragment,null,(/^none:/.test(autoTx)?'Automatic transcript failed: '+autoTx.slice(5,180)+' ':'No automatic transcript for this one. ')+'Get it with Gemini, Whisper, TurboScribe and more, or paste one.',
+                    h('button',{onClick:e=>{e.stopPropagation();txRequestServer(S,a,toastFn)},className:'act95',style:{display:'block',marginTop:9,padding:'7px 12px',borderRadius:9,background:T.fg,color:T.bg,fontSize:13,fontWeight:650}},'Transcribe on GitHub'))));
+          })(),
+          /* AI summary of the transcript (Settings → AI), with the tidy-up before it */
+          hasTx&&(a.txSummary||polish||!txAiOk(S))?h('div',{style:{marginTop:12,padding:'13px 15px',borderRadius:12,background:T.card,color:T.fg}},
+            h('div',{style:{display:'flex',alignItems:'center',gap:8}},
+              h('span',{style:{display:'flex',color:T.meta}},Icons.ai(17)),
+              h('span',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,flex:1}},'AI summary'),
+              polish?h(Spinner,{T,size:13}):a.txSummary&&txAiOk(S)?h('button',{onClick:()=>{patch({txSummary:null})},'aria-label':'Summarize again',className:'act90',style:{display:'flex',color:T.meta,padding:4,margin:-4}},Icons.refresh(15)):null),
+            polish?h('div',{style:{marginTop:6,fontSize:13.5,color:T.meta}},polish)
+            :a.txSummary?h('div',{style:{marginTop:8,fontFamily:fontCss(S.font),fontSize:15,lineHeight:1.6,color:T.fg,whiteSpace:'pre-wrap',userSelect:'text',WebkitUserSelect:'text'}},
+              String(a.txSummary.text).replace(/^#+\s*/gm,'').replace(/\*\*(.+?)\*\*/g,'$1'))
+            :h('div',{style:{marginTop:6,fontSize:13.5,color:T.meta,lineHeight:1.45}},'Add an AI in Settings → AI (Gemini or OpenRouter, free) to get a tidy transcript and a summary here automatically.')):null
         ):null,
         !a.isVideo&&!heroDupe&&a.image?h('img',{src:a.image,alt:'',style:mag?{width:'calc(100% + 12px)',margin:'0 -6px 28px',aspectRatio:'16 / 10',objectFit:'cover',borderRadius:20,display:'block',boxShadow:'0 10px 30px rgba(0,0,0,.10)'}:{width:'100%',borderRadius:8,marginBottom:22,display:'block'},onError:e=>{e.target.style.display='none'}}):null,
         !a.isVideo&&a.html?h('div',{ref:contentRef,className:'rc'+(mag?' mag':''),
@@ -5826,6 +5956,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const mEff=appK;
   /* opening My Routine lands on the app's own default tab (Settings → My Routine): Reels for Instagram / X / Telegram, Feed for YouTube */
   useEffect(()=>{if(RTX&&(rtab==='feed'||rtab==='reels'))setRtabS(routineDefaultTab(S,rsrc==='all'?'all':appK))},[]);
+  const prevAppRef=useRef(null);
+  const toggleAll=()=>{vibrate(6);if(rsrc==='all'){const pv=prevAppRef.current;pickApp(pv&&appList.some(([k])=>k===pv)?pv:(appList[0]||['youtube'])[0])}else{prevAppRef.current=rsrc;pickApp('all')}};
   const pickApp=k=>{setRsrc(k);if(RTX&&(rtab==='feed'||rtab==='reels')){const d=routineDefaultTab(S,k);if(d!==rtab){setTabDir(d==='reels'?'R':'L');setRtabS(d)}}};
   const vis=fullScr?visAll:visAll.filter(i=>srcOf(i)===appK);
   // once: Web sources are removed (you asked for Web to go)
@@ -6674,7 +6806,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       onRefresh:manualRefresh,onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
-      onManage:()=>{setDeckPeek(true);setRtab('accounts')}}));
+      onManage:()=>{setDeckPeek(true);setRtab('accounts')},
+      onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}));
     return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl);
   }
   if(fullScr){
@@ -6792,7 +6925,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:legacy?toggleSearch:null,searchOn:searchOpen,even:!legacy}),
         syncNote,
         searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
-      !legacy?h(RTX.ControlPill,{T,onHome:onHome||null,onClick:()=>setCtlOpen(true),hidden:rtab==='feed'&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
+      !legacy?h(RTX.ControlPill,{T,onHome:onHome||null,onAll:appList.length>1?toggleAll:null,allOn:allMode,onClick:()=>setCtlOpen(true),hidden:rtab==='feed'&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
         parts:[dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
       !legacy?null:
       /* the › tab that brings the header back */
@@ -7286,6 +7419,7 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
   const doClaude=()=>{if(openInClaude(txPrompt,toastFn,'claude'))onClose()};
   const doDeepSeek=()=>{if(openInClaude(txPrompt.replace('Fetch the transcript of this video yourself','Search the web for the transcript of this YouTube video (turn on Search)'),toastFn,'deepseek'))onClose()};
   const doWhisper=async()=>{
+    if(!S.ghToken&&!txOnMac(S)){txRequestServer(S,a,toastFn);return} // no token: a one-tap GitHub issue starts it
     setError('');setBusy('Starting '+whisperLabel(S)+'…');
     try{await txStart(S,a);toastFn('Started — it keeps running if you leave')}
     catch(e){setError((e&&e.message)||'Couldn\'t start the GitHub job')}
@@ -9519,11 +9653,15 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
             })())));
     const{owner:ghO,repo:ghR}=repoSlug();
     content=h(Fragment,null,content,
-      head('Video transcripts \u2014 Whisper'),
+      head('Video transcripts'),
       h('div',{style:{padding:'0 20px 12px'}},
+        h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.55,marginBottom:10}},'Automatic: every new long video from your YouTube channels is transcribed on GitHub by the feed job (its captions first, otherwise Whisper; after the open-source AI-Video-Transcriber). Opening a video also gets its transcript by itself. No token needed.'),
+        h('label',{style:{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',borderRadius:10,background:T.card,marginBottom:12,cursor:'pointer'}},
+          h('input',{type:'checkbox',checked:S.txAutoAI!==false,onChange:e=>set({txAutoAI:e.target.checked})}),
+          h('span',{style:{flex:1,fontSize:13.5,color:T.fg,lineHeight:1.4}},'Tidy and summarize transcripts with AI',h('br'),h('span',{style:{fontSize:11.5,color:T.sub}},txAiOk(S)?'Uses '+aiModelLabel(S)+', set above':'Needs Gemini or OpenRouter set above'))),
         h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'0 0 8px'}},'Run Whisper on'),
         h('div',{style:{display:'flex',gap:8,marginBottom:10}},
-          [['mac','My Mac','Free \u00b7 any length'],['github','GitHub\u2019s servers','YouTube blocks these']].map(([id,label,sub])=>{const on=(S.whisperRunner||'mac')===id;
+          [['github','GitHub\u2019s servers','Automatic \u00b7 free'],['mac','My Mac','If GitHub gets blocked']].map(([id,label,sub])=>{const on=(S.whisperRunner||'github')===id;
             return h('button',{key:id,onClick:()=>set({whisperRunner:id}),className:'act95 trc',style:{flex:1,padding:'9px 8px',borderRadius:11,textAlign:'center',background:on?T.fg:T.card,color:on?T.bg:T.fg}},
               h('div',{style:{fontSize:13.5,fontWeight:600}},label),h('div',{style:{fontSize:11,opacity:.7,marginTop:2}},sub))})),
         txOnMac(S)?h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.65,marginBottom:12,padding:'10px 12px',borderRadius:10,background:T.card}},
@@ -10466,18 +10604,19 @@ function App(){
   useEffect(()=>{
     let alive=true;
     const pass=async()=>{
-      const b=dataRef.current.brief||{};const gs=new Set(b.autoGroups||[]);if(!gs.size)return;
-      const{owner,repo}=repoSlug();const cands=[];
-      (b.items||[]).filter(it=>it.kind==='youtube'&&gs.has(it.groupId)).forEach(it=>((((b.feeds||{})[it.id])||{}).entries||[]).forEach(e=>{
-        if(Date.now()-(e.publishedMs||0)<4*86400e3&&!isShortEntry(e))cands.push({e,it})}));
-      for(const {e,it} of cands.slice(0,30)){
+      /* every YouTube channel you follow (the server transcribes all new long videos); auto-paper groups first */
+      const b=dataRef.current.brief||{};const gs=new Set(b.autoGroups||[]);
+      const cands=[];
+      (b.items||[]).filter(it=>it.kind==='youtube').forEach(it=>((((b.feeds||{})[it.id])||{}).entries||[]).forEach(e=>{
+        if(Date.now()-(e.publishedMs||0)<3*86400e3&&!isShortEntry(e))cands.push({e,it,pri:gs.has(it.groupId)?1:0})}));
+      cands.sort((x,y)=>y.pri-x.pri||(y.e.publishedMs||0)-(x.e.publishedMs||0));
+      for(const {e,it} of cands.slice(0,40)){
         if(!alive)return;const vid=ytIdOf(e.url);if(!vid)continue;
         const a=findVideo(vid);if(a&&a.transcript&&String(a.transcript).trim())continue;
         if(autoMiss.current[vid]&&Date.now()-autoMiss.current[vid]<10*60000)continue;
         try{
-          const r=await fetchWithTimeout('https://raw.githubusercontent.com/'+owner+'/'+repo+'/transcripts-data/t/auto-'+vid+'.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'},12000);
-          const j=r.ok?await r.json():null;
-          if(j&&j.status==='done'&&String(j.text||'').trim().length>80){const id=ensureVideoArticle(e,it.name);if(id)patchArticle(id,{transcript:String(j.text),transcriptSrc:'Whisper (auto-paper)',transcriptAt:Date.now(),transcriptTr:{}})}
+          const j=await txServerCopy(vid);
+          if(j&&j.status==='done'&&String(j.text||'').trim().length>80){const id=ensureVideoArticle(e,it.name);if(id)patchArticle(id,x=>String(x.transcript||'').trim()?{}:{transcript:String(j.text),transcriptSrc:txSrcLabel(j),transcriptAt:Date.now(),transcriptTr:{}})}
           else autoMiss.current[vid]=Date.now();
         }catch(err){autoMiss.current[vid]=Date.now()}
       }
@@ -10635,7 +10774,7 @@ function App(){
      library automatically, wherever the user is in the app by then. */
   useTranscribePoller(S,j=>{
     if(j.articleId&&dataRef.current.articles.some(a=>a.id===j.articleId)){
-      patchArticle(j.articleId,{transcript:j.text,transcriptSrc:'Whisper '+j.model,transcriptAt:Date.now(),transcriptTr:{}});
+      patchArticle(j.articleId,{transcript:j.text,transcriptSrc:'Whisper'+(j.model?' '+j.model:''),transcriptAt:Date.now(),transcriptTr:{}});
       toastFn('Transcript ready — open the video to read it');
       return;
     }

@@ -3,4 +3,4 @@
 # their latest releases keep working.
 faster-whisper==1.2.1
 pytubefix
-yt-dlp
+yt-dlp[default]

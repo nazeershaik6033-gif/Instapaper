@@ -14,7 +14,7 @@
 'use strict';
 const {Fragment,useState,useEffect,useRef,useMemo}=React;
 
-const BRAND={youtube:'#ff0033',instagram:'#d6249f',x:'#16181c',telegram:'#229ED9',threads:'#16181c',reddit:'#ff4500',
+const BRAND={all:'linear-gradient(135deg,#ff0033,#d6249f 50%,#229ED9)',youtube:'#ff0033',instagram:'#d6249f',x:'#16181c',telegram:'#229ED9',threads:'#16181c',reddit:'#ff4500',
   bluesky:'#1185fe',mastodon:'#6364ff',substack:'#ff6719',web:'#6a7ef0'};
 const KIND={youtube:'YouTube',instagram:'Instagram',x:'X',telegram:'Telegram',threads:'Threads',reddit:'Reddit',bluesky:'Bluesky',
   mastodon:'Mastodon',substack:'Substack',web:'RSS'};
@@ -48,6 +48,9 @@ function buildColumns(items,groups){
     const rest=mine.filter(it=>!used.has(it.id));
     if(rest.length)cols.push({id:'a:'+k,title:used.size?l+' · other':(k==='x'?'X':l),app:k,items:rest});
   }
+  /* All: every app in one column, grouped by app (first in the bottom row, next to Home) */
+  const apps=new Set(cols.map(c=>c.app));
+  if(apps.size>1)cols.unshift({id:'all',title:'All',app:'all',items:items.filter(it=>apps.has(srcOf(it)))});
   return cols;
 }
 
@@ -114,10 +117,20 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
     return out.sort((a,b)=>(b.e.publishedMs||0)-(a.e.publishedMs||0));
   },[col.items,feeds]);
   const ql=q.trim().toLowerCase();
-  const list=all.filter(p=>(!only||p.it.id===only)&&(!unreadOnly||!seen[p.e.url])
+  const isAll=col.app==='all';
+  const appKeys=isAll?SRC_DEF.map(x=>x[0]).filter(k=>col.items.some(it=>srcOf(it)===k)):[];
+  const list0=all.filter(p=>(!only||(isAll?srcOf(p.it)===only:p.it.id===only))&&(!unreadOnly||!seen[p.e.url])
     &&(kind==='all'||(kind==='videos'?isVideo(p.it,p.e):!!entryThumb(p.e)))
     &&(!ql||(srcName(p.it)+' '+(p.e.title||'')+' '+(p.e.excerpt||'')+' '+(p.e.caption||'')).toLowerCase().indexOf(ql)>=0));
-  const unreadN=id=>all.filter(p=>p.it.id===id&&!seen[p.e.url]).length;
+  /* All: one section per app, in the bottom row's order; newest first inside each */
+  const list=isAll&&!only?appKeys.reduce((o,k)=>o.concat(list0.filter(p=>srcOf(p.it)===k)),[]):list0;
+  const unreadN=id=>all.filter(p=>(isAll?srcOf(p.it)===id:p.it.id===id)&&!seen[p.e.url]).length;
+  const secHead=(p,i)=>{if(!isAll||only)return null;const k=srcOf(p.it);if(i&&srcOf(list[i-1].it)===k)return null;
+    const n=list.filter(x=>srcOf(x.it)===k).length;
+    return h('button',{key:'sec-'+k,onClick:()=>{vibrate(5);setOnly(k)},className:'act98',style:{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'14px 14px 10px',color:T.fg,borderBottom:'1px solid '+T.hair}},
+      h(ColIcon,{col:{app:k},size:30}),
+      h('span',{style:{flex:1,fontSize:16,fontWeight:750}},KIND[k]||k,h('span',{style:{fontSize:12,fontWeight:500,color:T.sub,marginLeft:8}},n+' post'+(n===1?'':'s'))),
+      h('span',{style:{fontSize:12.5,color:T.sub,display:'flex',alignItems:'center',gap:2}},'Only',Icons.chevR(13)))};
   const scRef=useRef(null);
   useEffect(()=>{setShown(PAGE);if(scRef.current)scRef.current.scrollTop=0},[only,kind,unreadOnly,ql]);
   const iconBtn=(label,icon,fn,on,spin)=>h('button',{onClick:fn,'aria-label':label,title:label,'aria-pressed':on===undefined?undefined:!!on,className:'act90',
@@ -150,6 +163,11 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
                 background:kind===v?hexA(T.fg,.08):'transparent',textAlign:'left'}},l,kind===v?Icons.check(15):null))):null)),
       /* sources */
       h('div',{className:'sx',style:{display:'flex',gap:4,overflowX:'auto',padding:'12px 8px 10px',borderBottom:'1px solid '+T.hair}},
+        isAll?appKeys.map(k=>{const on=only===k,n=unreadN(k);
+          return h('button',{key:k,onClick:()=>{vibrate(5);setOnly(on?null:k)},'aria-pressed':on,title:(KIND[k]||k)+(n?' · '+n+' unread':''),className:'act95',
+            style:{width:66,flexShrink:0,display:'flex',flexDirection:'column',alignItems:'center',gap:5,color:T.fg,opacity:only&&!on?.5:1}},
+            h('span',{style:{padding:2,borderRadius:'50%',background:on?T.accent:'transparent'}},h('span',{style:{display:'block',padding:2,borderRadius:'50%',background:T.bg}},h(ColIcon,{col:{app:k},size:42}))),
+            h('span',{style:{fontSize:10.5,maxWidth:64,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:on?700:500}},KIND[k]||k))}):
         col.items.map(it=>{const on=only===it.id,n=unreadN(it.id);
           return h('button',{key:it.id,onClick:()=>{vibrate(5);setOnly(on?null:it.id)},'aria-pressed':on,title:srcName(it)+(n?' · '+n+' unread':''),className:'act95',
             style:{width:66,flexShrink:0,display:'flex',flexDirection:'column',alignItems:'center',gap:5,color:T.fg,opacity:only&&!on?.5:1}},
@@ -157,8 +175,8 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
               h('span',{style:{display:'block',padding:2,borderRadius:'50%',background:T.bg}},h(SourcePic,{it,size:42}))),
             h('span',{style:{fontSize:10.5,maxWidth:64,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:on?700:500}},srcName(it)))})),
       /* posts */
-      list.length?list.slice(0,shown).map(p=>h(DeckCard,{key:p.it.id+'|'+p.e.url,T,it:p.it,e:p.e,unread:!seen[p.e.url],
-          onOpen:()=>onOpen(p.it,p.e,list),onToggleRead:()=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url])}))
+      list.length?list.slice(0,shown).map((p,i)=>h(Fragment,{key:p.it.id+'|'+p.e.url},secHead(p,i),h(DeckCard,{T,it:p.it,e:p.e,unread:!seen[p.e.url],
+          onOpen:()=>onOpen(p.it,p.e,list),onToggleRead:()=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url])})))
         :h('div',{style:{padding:'36px 22px',textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
           all.length?'Nothing matches.':(refreshing?'Loading posts…':'No posts yet. They appear here once these sources are fetched.')),
       list.length>shown?h('button',{onClick:()=>setShown(n=>n+PAGE),className:'act95',
@@ -167,14 +185,15 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
 }
 
 /* ---------- the deck ---------- */
-function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit,isSaved,onSave}){
+function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit,isSaved,onSave,onArticle,articleUrl}){
   const wide=useWide();
   const cfg=(S&&S.feedDeck)||{};
   const allCols=useMemo(()=>buildColumns(items,groups),[items,groups]);
   /* your order (Move left / right), new columns at the end; hidden ones left out */
   const order=Array.isArray(cfg.order)?cfg.order:[];
   const hidden=new Set(Array.isArray(cfg.hidden)?cfg.hidden:[]);
-  const sorted=allCols.slice().sort((a,b)=>{const ia=order.indexOf(a.id),ib=order.indexOf(b.id);return(ia<0?1e4:ia)-(ib<0?1e4:ib)});
+  const pos=id=>{const i=order.indexOf(id);return i>=0?i:id==='all'?-1:1e4};
+  const sorted=allCols.slice().sort((a,b)=>pos(a.id)-pos(b.id));
   const cols=sorted.filter(c=>!hidden.has(c.id));
   const colCfg=id=>((cfg.cols||{})[id])||{};
   const setCfg=patch=>onSetting&&onSetting({feedDeck:Object.assign({},cfg,patch)});
@@ -275,7 +294,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
         cols.map(colBtn),tools)),
     menuEl,hiddenEl,
     viewer&&window.InstaRoutine&&window.InstaRoutine.Reels?ReactDOM.createPortal(h(window.InstaRoutine.Reels,{T,posts:viewer.posts,start:viewer.start,
-      isDone:p=>!!seen[p.e.url],onDone:p=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url]),onAction:viewerAct,onClose:()=>setViewer(null)}),document.body):null,
+      isDone:p=>!!seen[p.e.url],onDone:p=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url]),onAction:viewerAct,onClose:()=>{if(onArticle&&articleUrl)onArticle(null);setViewer(null)},onArticle,articleUrl}),document.body):null,
     about?(()=>{const p=about.p,read=!!seen[p.e.url],saved=!!(isSaved&&isSaved(p.e.url));
       const cap=String(p.e.caption||p.e.excerpt||p.e.title||'').trim();
       return h(Sheet,{portal:true,T,title:srcName(p.it),onClose:()=>setAbout(null),z:95,maxH:'85%'},
