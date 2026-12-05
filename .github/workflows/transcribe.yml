@@ -1,14 +1,20 @@
 name: Transcribe video
-# Started by the app (video reader → Transcript → Whisper on my Mac / on GitHub).
-# runner=mac runs on your own Mac as a self-hosted runner labelled `whisper`
-# (home internet, which YouTube doesn't block; see README → Video transcripts).
-# runner=github uses GitHub's servers, which YouTube currently refuses.
-# Downloads one YouTube video's audio and transcribes it with faster-whisper
-# (scripts/transcribe.py, adapted from bulk_transcribe_youtube_videos_from_playlist).
-# The result goes to the `transcripts-data` branch as t/<request_id>.json, which the
-# app reads back — main stays clean.
+# Makes a video's transcript, automatically: the feed loop (scripts/auto-transcribe.mjs) starts it for every
+# new long video from your YouTube channels, and the app can start it for one video (Transcript -> Whisper).
+# scripts/transcribe.py follows wendy7756/AI-Video-Transcriber (Apache-2.0, see NOTICE): the video's own
+# captions first (seconds), otherwise the audio with faster-whisper.
+# runner=github (default) uses GitHub's servers. YouTube sometimes blocks them; the script then tries other
+# player clients and public Invidious servers. Optional repository secret YT_COOKIES (a cookies.txt export
+# from a YouTube login in a browser) gets past most blocks.
+# runner=mac runs on your own Mac as a self-hosted runner labelled `whisper` (see README -> Video transcripts).
+# The result goes to the `transcripts-data` branch as t/<request_id>.json, which the app reads back.
 run-name: Transcribe ${{ inputs.request_id }}
 on:
+  # a push of this file to main only registers the workflow with GitHub (the job is skipped), so the
+  # feed loop and the app can start it; GitHub refuses to start a workflow it has never seen run
+  push:
+    branches: [main]
+    paths: [.github/workflows/transcribe.yml]
   workflow_dispatch:
     inputs:
       url:
@@ -18,7 +24,7 @@ on:
       model:
         description: Whisper model
         required: false
-        default: small
+        default: base
         type: choice
         options: [tiny, base, small, medium, large-v3]
       request_id:
@@ -34,11 +40,12 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: transcribe-${{ inputs.request_id }}
+  group: transcribe-${{ inputs.request_id || github.sha }}
 jobs:
   transcribe:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: ${{ inputs.runner == 'mac' && fromJSON('["self-hosted","macOS","whisper"]') || 'ubuntu-latest' }}
-    timeout-minutes: 180
+    timeout-minutes: 120
     env:
       VIDEO_URL: ${{ inputs.url }}
       MODEL: ${{ inputs.model }}
@@ -51,13 +58,24 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/transcribe-requirements.txt
       - name: Install
-        run: pip install -q -r scripts/transcribe-requirements.txt
+        run: pip install -q -U -r scripts/transcribe-requirements.txt
+      # yt-dlp needs a JavaScript runtime for YouTube's player code
+      - uses: denoland/setup-deno@v2
+        if: ${{ inputs.runner != 'mac' }}
+        continue-on-error: true
+        with:
+          deno-version: v2.x
+      - name: YouTube cookies (optional secret YT_COOKIES)
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then printf '%s\n' "$YT_COOKIES" > "$RUNNER_TEMP/cookies.txt"; echo "YT_COOKIES_FILE=$RUNNER_TEMP/cookies.txt" >> "$GITHUB_ENV"; echo "using cookies"; fi
       - name: Cache Whisper model
         uses: actions/cache@v4
         with:
           path: ~/.cache/huggingface
           key: whisper-${{ inputs.model }}-v1
-      - name: Download audio and transcribe
+      - name: Captions or audio, then transcribe
         run: python scripts/transcribe.py --url "$VIDEO_URL" --model "$MODEL" --id "$REQ_ID" --out "$RUNNER_TEMP/out.json"
       - name: Publish to transcripts-data
         if: always()

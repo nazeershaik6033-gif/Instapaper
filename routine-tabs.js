@@ -46,7 +46,7 @@ function RoutineSearch({T,dark,value,onChange,placeholder}){
 /* ---------- the pill at the bottom that opens the controls ---------- */
 const SLIDERS=s=>h('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round'},
   h('path',{d:'M4 7h9M17 7h3M4 17h3M11 17h9'}),h('circle',{cx:15,cy:7,r:2.2}),h('circle',{cx:9,cy:17,r:2.2}));
-function ControlPill({T,parts,busy,dot,onClick,hidden,onHome}){
+function ControlPill({T,parts,busy,dot,onClick,hidden,onHome,onAll,allOn}){
   /* glass in the app's own colours: light frosted on light themes, dark on dark */
   const dk=!T||isDarkTheme(T.id);
   const glass={background:dk?'rgba(28,28,32,.78)':hexA(T.bg,.82),backdropFilter:'blur(18px) saturate(170%)',WebkitBackdropFilter:'blur(18px) saturate(170%)',
@@ -55,6 +55,10 @@ function ControlPill({T,parts,busy,dot,onClick,hidden,onHome}){
       transform:hidden?'translate(-50%,96px)':'translate(-50%,0)',opacity:hidden?0:1,transition:'transform 460ms var(--spring), opacity 260ms ease',willChange:'transform'}},
     onHome?h('button',{onClick:onHome,'aria-label':'Home screen',title:'Home',className:'act90',
       style:Object.assign({},glass,{flexShrink:0,width:44,height:44,borderRadius:22,display:'flex',alignItems:'center',justifyContent:'center'})},Icons.home?Icons.home(19):'⌂'):null,
+    /* All: every app's posts together, grouped by app; tap again to go back to the app you were on */
+    onAll?h('button',{onClick:onAll,'aria-label':allOn?'Back to one app':'All apps','aria-pressed':!!allOn,title:'All apps',className:'act90',
+      style:Object.assign({},glass,{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:44,padding:'0 14px 0 12px',borderRadius:22,fontSize:13.5,fontWeight:700},
+        allOn?{background:dk?'#fff':T.fg,color:dk?'#111':T.bg}:{})},SRC_ICON.all(18),'All'):null,
     h('button',{onClick,'aria-label':'Show options: '+parts.filter(Boolean).join(', '),className:'act95',
       style:Object.assign({},glass,{minWidth:0,display:'flex',alignItems:'center',gap:8,padding:'0 16px',height:44,borderRadius:22,fontSize:13.5,fontWeight:650,whiteSpace:'nowrap'})},
       h('span',{style:{width:7,height:7,borderRadius:4,flexShrink:0,background:dot||'#4a7fd4',animation:busy?'spk 900ms linear infinite':'none'}}),
