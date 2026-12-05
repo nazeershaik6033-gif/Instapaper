@@ -160,21 +160,30 @@ function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUr
   const artOn=!!(cur&&articleUrl&&articleUrl===cur.e.url);
   const curDone=!!(cur&&isDone(cur));
   const close=()=>{if(artOn&&onArticle)onArticle(null);onClose()};
+  /* YouTube Music style: no capsule; the open tab sits on a soft pill, the other is a dimmer icon */
   const tabBtn=(on,icon,label,fn)=>h('button',{onClick:fn,role:'tab','aria-selected':on,'aria-label':label,className:'act95',
-    style:{width:54,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',background:on?'rgba(255,255,255,.2)':'transparent',transition:'background 180ms'}},icon);
-  const pill={height:36,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',gap:6,fontSize:14,fontWeight:700,flexShrink:0};
-  /* the top bar sits on <body> above the reader, so it stays put when the 📄 tab raises the article over the video */
-  const topBar=cur?toBody(h('div',{role:'toolbar','aria-label':'Video',style:{position:'fixed',left:0,right:0,top:0,zIndex:63,padding:'calc(8px + env(safe-area-inset-top)) 10px 8px',
-      display:'flex',alignItems:'center',gap:8,color:'#fff',fontFamily:UIF,background:artOn?'#2a2a2e':'linear-gradient(to bottom,rgba(42,42,46,.92),rgba(42,42,46,0))'}},
-    h('button',{onClick:close,'aria-label':'Close',className:'act90',style:{width:40,height:40,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',flexShrink:0}},CHEV_DOWN(26)),
+    style:{width:58,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',opacity:on?1:.55,
+      background:on?'rgba(255,255,255,.13)':'transparent',transition:'background 200ms, opacity 200ms'}},icon);
+  const iconBtn={width:42,height:42,borderRadius:21,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',flexShrink:0};
+  const doneIcon=curDone
+    ?h('svg',{width:25,height:25,viewBox:'0 0 24 24','aria-hidden':true},h('circle',{cx:12,cy:12,r:10,fill:'#3ddc84'}),h('path',{d:'M7.6 12.3l3 3 5.8-6',fill:'none',stroke:'#05210f',strokeWidth:2.2,strokeLinecap:'round',strokeLinejoin:'round'}))
+    :h('svg',{width:25,height:25,viewBox:'0 0 24 24','aria-hidden':true},h('circle',{cx:12,cy:12,r:9.2,fill:'none',stroke:'currentColor',strokeWidth:1.7}),h('path',{d:'M7.8 12.3l2.9 2.9 5.5-5.7',fill:'none',stroke:'currentColor',strokeWidth:1.9,strokeLinecap:'round',strokeLinejoin:'round'}));
+  const moreIcon=h('svg',{width:24,height:24,viewBox:'0 0 24 24','aria-hidden':true},[5,12,19].map(y=>h('circle',{key:y,cx:12,cy:y,r:1.9,fill:'currentColor'})));
+  /* the top bar sits on <body> above the reader, so it stays put when the 📄 tab raises the article over the video.
+     It has no strip of its own: it floats on the page's gradient, and over the article only a soft fade of the same
+     colour keeps it readable while the text scrolls under it */
+  const topBar=cur?toBody(h('div',{role:'toolbar','aria-label':'Video',style:{position:'fixed',left:0,right:0,top:0,zIndex:63,padding:'calc(6px + env(safe-area-inset-top)) 8px '+(artOn?'16px':'6px'),
+      display:'flex',alignItems:'center',gap:4,color:'#fff',fontFamily:UIF,pointerEvents:'none',
+      background:artOn?'linear-gradient(to bottom,#2a2a2e 0%,#2a2a2e 74%,rgba(42,42,46,0) 100%)':'transparent',transition:'background 220ms'}},
+    h('button',{onClick:close,'aria-label':'Close',className:'act90',style:Object.assign({},iconBtn,{pointerEvents:'auto'})},CHEV_DOWN(26)),
     h('div',{style:{flex:1,display:'flex',justifyContent:'center',minWidth:0}},
-      isYt&&onArticle?h('div',{role:'tablist',style:{display:'flex',gap:2,padding:3,borderRadius:20,background:'rgba(255,255,255,.12)'}},
+      isYt&&onArticle?h('div',{role:'tablist',style:{display:'flex',gap:6,pointerEvents:'auto'}},
         tabBtn(!artOn,Icons.play(18,true),'Video',()=>{if(artOn)onArticle(null)}),
-        tabBtn(artOn,DOC_ICON(19),'Article and transcript',()=>{if(!artOn)onArticle(cur)}))
+        tabBtn(artOn,DOC_ICON(20),'Article and transcript',()=>{if(!artOn)onArticle(cur)}))
       :h('span',{style:{fontSize:12.5,opacity:.6}},(idx+1)+' / '+posts.length)),
-    h('button',{onClick:()=>onDone(cur),'aria-pressed':curDone,'aria-label':curDone?'Mark as not done':'Mark as done',className:'act95',
-      style:Object.assign({},pill,{padding:'0 14px',background:curDone?P.ok:'rgba(255,255,255,.14)',color:curDone?'#06280f':'#fff'})},Icons.check(16),'Done'),
-    h('button',{onClick:()=>onAction('about',cur),'aria-label':'More',className:'act95',style:Object.assign({},pill,{width:40,background:'rgba(255,255,255,.14)',color:'#fff'})},SI.dots(20)))):null;
+    h('button',{onClick:()=>onDone(cur),'aria-pressed':curDone,'aria-label':curDone?'Done · mark as not done':'Mark as done',title:curDone?'Done':'Mark as done',className:'act90',
+      style:Object.assign({},iconBtn,{pointerEvents:'auto'})},doneIcon),
+    h('button',{onClick:()=>onAction('about',cur),'aria-label':'More',className:'act90',style:Object.assign({},iconBtn,{pointerEvents:'auto'})},moreIcon))):null;
   return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:60,background:REEL_BG,color:P.fg,fontFamily:UIF}},
     topBar,
     h('div',{ref,onScroll,style:{position:'absolute',inset:0,overflowY:'auto',scrollSnapType:'y mandatory',WebkitOverflowScrolling:'touch'}},
