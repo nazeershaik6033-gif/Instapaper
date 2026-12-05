@@ -1048,7 +1048,7 @@ const sourcesCompact=brief=>JSON.stringify(sourcesPayload(brief));
    {"v":2,"yt":[channel ids],"u":[other feed urls],"a":[[app,handle,name?,feed?]],"auto":[...]}
    scripts/apply-sources.mjs turns it back into the full routine-sources.json (profile links rebuilt from the handle). */
 /* which My Routine tab an app opens on: Settings → My Routine; social apps default to Reels, YouTube to Feed */
-const routineDefaultTab=(S,app)=>{const v=((S&&S.routineDefaultTab)||{})[app];return v==='feed'||v==='reels'?v:(app==='youtube'||app==='web'?'feed':'reels')};
+const routineDefaultTab=(S,app)=>{const v=((S&&S.routineDefaultTab)||{})[app];return v==='feed'||v==='reels'?v:(app==='youtube'||app==='web'||app==='all'?'feed':'reels')};
 const WIRE_P={instagram:'i',x:'x',telegram:'t',threads:'th',bluesky:'b',mastodon:'m',reddit:'r',substack:'s'};
 function sourcesWire(brief){
   const o=sourcesPayload(brief),yt=[],u=[];
@@ -1059,9 +1059,60 @@ function sourcesWire(brief){
   const w={v:2};if(yt.length)w.yt=yt;if(u.length)w.u=u;if(a.length)w.a=a;if(o.auto&&o.auto.length)w.auto=o.auto;
   return JSON.stringify(w);
 }
-function sourcesIssueUrl(brief,withBody){
+function sourcesIssueUrl(brief,withBody,wire){
   const{owner,repo}=repoSlug(),u='https://github.com/'+owner+'/'+repo+'/issues/new?title='+encodeURIComponent('sources: update');
-  return withBody?u+'&body='+encodeURIComponent('```json\n'+sourcesWire(brief)+'\n```'):u;
+  return withBody?u+'&body='+encodeURIComponent('```json\n'+(wire||sourcesWire(brief))+'\n```'):u;
+}
+/* ---------- what the feed server already has ----------
+   The GitHub job only fetches what is in routine-sources.json on main. Everything else falls back to public
+   proxies on the phone, which are often blocked — that is why sources "don't fetch". The app reads the server's
+   list (raw.githubusercontent.com allows CORS), works out what is missing, and sends only the difference:
+   a short "changes" issue fits in a link even when the whole list would not (the old route copied a long list
+   to the clipboard, and an issue opened without pasting it came through empty). */
+const srvStore={st:{at:0,j:null,err:''},subs:new Set(),p:null,
+  set(p){this.st=Object.assign({},this.st,p);this.subs.forEach(f=>f())}};
+function loadServerSources(force){
+  if(!force&&srvStore.st.j&&Date.now()-srvStore.st.at<60000)return Promise.resolve(srvStore.st.j);
+  if(srvStore.p)return srvStore.p;
+  const{owner,repo}=repoSlug();
+  srvStore.p=fetchWithTimeout('https://raw.githubusercontent.com/'+owner+'/'+repo+'/main/routine-sources.json?t='+Math.floor(Date.now()/30000),{cache:'no-store'},9000)
+    .then(r=>r.ok?r.json():(r.status===404?{urls:[],accounts:[]}:null))
+    .then(j=>{srvStore.p=null;if(j&&Array.isArray(j.urls)){srvStore.set({at:Date.now(),j,err:''});return j}srvStore.set({err:'unreadable'});return srvStore.st.j},
+      e=>{srvStore.p=null;srvStore.set({err:String(e&&e.message||e)});return srvStore.st.j});
+  return srvStore.p;
+}
+function useServerSources(){const [,f]=useState(0);useEffect(()=>{const g=()=>f(x=>x+1);srvStore.subs.add(g);loadServerSources(false);
+  const iv=setInterval(()=>{if(!document.hidden)loadServerSources(false)},90000);return()=>{srvStore.subs.delete(g);clearInterval(iv)}},[]);return srvStore.st}
+const acctKeyOf=a=>a.platform+':'+String(a.handle||a.feed||'').replace(/^@/,'').toLowerCase();
+/* {add:{urls,accounts}, rm:{urls,accounts}} between the app's list and the server's; null when the server list is unknown */
+function sourcesDiff(brief,server){
+  if(!server)return null;
+  const loc=sourcesPayload(brief);const lu=new Set(loc.urls||[]),su=new Set(server.urls||[]);
+  const la=new Map((loc.accounts||[]).map(a=>[acctKeyOf(a),a])),sa=new Map((server.accounts||[]).map(a=>[acctKeyOf(a),a]));
+  /* an account whose RSS.app backup link changed counts as an add (the job replaces it) */
+  const addA=[...la].filter(([k,a])=>!sa.has(k)||(a.feed||'')!==(sa.get(k).feed||'')).map(x=>x[1]);
+  const autoSame=JSON.stringify((loc.auto||[]).slice().sort())===JSON.stringify((server.auto||[]).slice().sort());
+  return{add:{urls:[...lu].filter(u=>!su.has(u)),accounts:addA},rm:{urls:[...su].filter(u=>!lu.has(u)),accounts:[...sa].filter(([k])=>!la.has(k)).map(x=>x[1])},
+    auto:loc.auto||[],autoSame};
+}
+const diffCount=d=>d?d.add.urls.length+d.add.accounts.length:0;
+const diffEmpty=d=>!!d&&!diffCount(d)&&!d.rm.urls.length&&!d.rm.accounts.length&&d.autoSame;
+/* the short form, as changes: {"v":3,"add":{"yt":[],"u":[],"a":[]},"rm":{…},"auto":[…]} — scripts/apply-sources.mjs merges it */
+function sourcesDiffWire(d){
+  const side=x=>{const yt=[],u=[];x.urls.forEach(v=>{const m=/^https:\/\/www\.youtube\.com\/feeds\/videos\.xml\?channel_id=([\w-]+)$/.exec(v);m?yt.push(m[1]):u.push(v)});
+    const a=x.accounts.map(r=>{const row=[WIRE_P[r.platform]||r.platform,r.handle||''];if(r.feed)row.push('',r.feed);return row});
+    const o={};if(yt.length)o.yt=yt;if(u.length)o.u=u;if(a.length)o.a=a;return o};
+  const w={v:3,add:side(d.add),rm:side(d.rm)};if(!d.autoSame)w.auto=d.auto;
+  return JSON.stringify(w);
+}
+/* which of the app's sources the server doesn't fetch yet (for the "not on the server" line and Accounts) */
+function unsyncedIds(brief,server){
+  if(!server)return new Set();
+  const su=new Set(server.urls||[]),sa=new Set((server.accounts||[]).map(acctKeyOf));const out=new Set();
+  ((brief&&brief.items)||[]).forEach(it0=>{const it=fixSocialItem(it0);const sp=feedSpec(it);if(!sp)return;
+    if(!sp.bridged){if(!su.has(sp.url))out.add(it.id);return}
+    if(!sa.has(it.platform+':'+String(bridgedHandle(it)).toLowerCase()))out.add(it.id)});
+  return out;
 }
 /* ---------- sources sync ----------
    With a GitHub token (the same one transcripts use, "Actions: Read and write") the app sends your
@@ -1299,6 +1350,21 @@ function setupServerRefresh(brief,toastFn){
     syncSourcesNow(brief).then(()=>toastFn&&toastFn('Sent ✓ Your feed rebuilds in about 2 minutes'),e=>toastFn&&toastFn(String(e&&e.message||e)));
     return true;
   }
+  /* without a token: send only what changed since the server's list (read in the background, so this tap can
+     still open GitHub straight away — a page opened after waiting on the network is blocked on iPhone) */
+  const d=sourcesDiff(brief,srvStore.st.j);
+  if(!srvStore.st.j)loadServerSources(true); // (the next tap will have it)
+  if(d&&diffEmpty(d)){toastFn&&toastFn('Your feed server already has every source ✓');loadServerSources(true);return true}
+  if(d){
+    /* the full list or just the changes, whichever makes the shorter link (both leave the server matching the app) */
+    const du=sourcesIssueUrl(brief,true,sourcesDiffWire(d)),fu=sourcesIssueUrl(brief,true);
+    const u=fu.length<du.length?fu:du;
+    if(u.length<=7600){
+      try{localStorage.setItem('insta_acct_sent',String(Date.now()))}catch(e){}
+      toastFn&&toastFn('On GitHub press “Submit new issue”. '+(diffCount(d)?diffCount(d)+' source'+(diffCount(d)===1?'':'s')+' start updating':'The list updates')+' within 10 minutes.');
+      openExternalUrl(u);return true;
+    }
+  }
   const full=sourcesIssueUrl(brief,true),inline=full.length<=7600; // a very long list doesn't fit in a link: it is copied instead
   if(!inline){
     /* never open an empty issue without saying so out loud: an empty one is rejected by the job (#152) */
@@ -1343,7 +1409,42 @@ async function fetchFeed(it){
   }
   if(it.kind==='youtube'&&it.channelId){const vs=await fetchYtVideos(it.channelId);return ytEntries(vs)}
   if(it.kind==='telegram'&&it.handle)return await fetchTelegram(it.handle);
-  if(it.kind==='rss'&&it.feedUrl)return await fetchRss(it.feedUrl);
+  if(it.kind==='rss'&&it.feedUrl){
+    /* Bluesky and Mastodon have public APIs that answer the browser directly: no proxy to be blocked */
+    try{const d=await fetchDirectSocial(it);if(d&&d.length)return d}catch(e){}
+    return await fetchRss(it.feedUrl);
+  }
+  return null;
+}
+/* ---------- direct feeds (no proxy): Bluesky's public AppView and any Mastodon server's API both allow CORS ---------- */
+const stripTags=s=>{try{return(new DOMParser().parseFromString('<div>'+String(s||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>/gi,'\n\n')+'</div>','text/html').body.textContent||'').trim()}catch(e){return String(s||'').replace(/<[^>]+>/g,' ').trim()}};
+async function fetchDirectSocial(it){
+  const fu=String(it.feedUrl||'');let m;
+  if(it.platform==='bluesky'||/bsky\.app\/profile\//i.test(fu)){
+    const hd=(it.socialHandle||((m=/bsky\.app\/profile\/([^/?#]+)/i.exec(fu))&&m[1])||'').replace(/^@/,'');if(!hd)return null;
+    const r=await fetchWithTimeout('https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor='+encodeURIComponent(hd)+'&limit=30&filter=posts_no_replies',{},9000);
+    if(!r.ok)return null;const j=await r.json();
+    return(j.feed||[]).map(x=>{const p=x.post||{},rec=p.record||{},em=p.embed||{};const rk=String(p.uri||'').split('/').pop();
+      const media=em.media||em;const img=(media.images&&media.images[0]&&(media.images[0].thumb||media.images[0].fullsize))||media.thumbnail||(media.external&&media.external.thumb)||'';
+      const txt=String(rec.text||'').trim();const video=/video/i.test(media.$type||'');
+      return{id:p.uri||rk,title:(txt||(img?'📷 Media post':'Post')).slice(0,220),caption:txt.length>220?txt.slice(0,420):'',excerpt:txt.slice(0,300),
+        url:'https://bsky.app/profile/'+((p.author&&p.author.handle)||hd)+'/post/'+rk,publishedMs:Date.parse(rec.createdAt||p.indexedAt)||0,thumb:img,
+        video:video||undefined,author:(p.author&&p.author.displayName)||''}}).filter(e=>e.publishedMs).sort((a,b)=>b.publishedMs-a.publishedMs).slice(0,25);
+  }
+  if(it.platform==='mastodon'||(m=/^https:\/\/([^/]+)\/@([\w.]+)\.rss$/i.exec(fu))){
+    let host='',user='';
+    if((m=/^https:\/\/([^/]+)\/@([\w.]+)/i.exec(fu))){host=m[1];user=m[2]}
+    else if((m=/^@?([^@\s]+)@([^@\s]+)$/.exec(it.socialHandle||''))){user=m[1];host=m[2]}
+    if(!host||!user)return null;
+    const lr=await fetchWithTimeout('https://'+host+'/api/v1/accounts/lookup?acct='+encodeURIComponent(user),{},8000);if(!lr.ok)return null;
+    const acc=await lr.json();if(!acc||!acc.id)return null;
+    const sr=await fetchWithTimeout('https://'+host+'/api/v1/accounts/'+acc.id+'/statuses?limit=30&exclude_replies=true',{},9000);if(!sr.ok)return null;
+    return(await sr.json()).map(s0=>{const s=s0.reblog||s0;const txt=stripTags(s.content);const ma=(s.media_attachments||[])[0]||null;
+      const video=!!(ma&&/video|gifv/.test(ma.type));
+      return{id:s0.id,title:(txt||(ma?'📷 Media post':'Post')).slice(0,220),caption:txt.length>220?txt.slice(0,420):'',excerpt:txt.slice(0,300),url:s.url||s0.url,
+        publishedMs:Date.parse(s0.created_at)||0,thumb:ma?(ma.preview_url||''):'',videoSrc:video?(ma.url||undefined):undefined,video:video||undefined,author:(s.account&&s.account.display_name)||''}})
+      .filter(e=>e.url&&e.publishedMs).sort((a,b)=>b.publishedMs-a.publishedMs).slice(0,25);
+  }
   return null;
 }
 /* Adds a My Routine source from the top-level store updater (used by the AI
@@ -3195,7 +3296,8 @@ function AaPopover({T,S,update,onClose}){
 }
 
 /* ============================== reader ============================== */
-function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetry,findReq,more,onOpenMore}){
+function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetry,findReq,more,onOpenMore,stack}){
+  const stackTop=stack?stack.top:0; // opened from a video's 📄 tab: above the video, under its top bar
   useEffect(()=>{ // Home insights: time spent reading / watching
     const iv=setInterval(()=>{if(window.InstaStats)window.InstaStats.tick(!!a.isVideo,15)},15000);
     return()=>clearInterval(iv);
@@ -3443,10 +3545,10 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
         h('div',{style:{fontSize:14.5,fontWeight:650,lineHeight:1.3,letterSpacing:'-.01em',marginTop:3,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},m.title),
         m.date?h('div',{style:{fontSize:11.5,color:T.sub,marginTop:5}},fmtDate(m.date)):null)))):null;
 
-  return h('div',{style:{position:'fixed',inset:0,zIndex:40,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'},className:'fdin'},
-    h('div',{style:{position:'absolute',top:0,left:0,right:0,height:'calc(2px + '+SAFE_T+')',zIndex:5,background:T.bg}},
+  return h('div',{style:{position:'fixed',inset:0,zIndex:stack?stack.z:40,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'},className:'fdin'},
+    h('div',{style:{position:'absolute',top:0,left:0,right:0,height:'calc('+(2+stackTop)+'px + '+SAFE_T+')',zIndex:5,background:T.bg}},
       h('div',{style:{position:'absolute',bottom:0,left:0,height:2,width:((a.progress||0)*100)+'%',background:T.sub,transition:'width 300ms'}})),
-    find?h('div',{className:'fdin',style:{position:'absolute',top:'calc(8px + '+SAFE_T+')',left:10,right:10,zIndex:45,display:'flex',alignItems:'center',gap:6,background:T.menuBg,border:'1px solid '+T.hair,borderRadius:12,padding:'6px 10px',boxShadow:'0 8px 30px rgba(0,0,0,.28)'}},
+    find?h('div',{className:'fdin',style:{position:'absolute',top:'calc('+(8+stackTop)+'px + '+SAFE_T+')',left:10,right:10,zIndex:45,display:'flex',alignItems:'center',gap:6,background:T.menuBg,border:'1px solid '+T.hair,borderRadius:12,padding:'6px 10px',boxShadow:'0 8px 30px rgba(0,0,0,.28)'}},
       h('span',{style:{display:'flex',color:T.sub,flexShrink:0}},Icons.search(16)),
       h('input',{autoFocus:true,value:find.q,onChange:e=>setFind({q:e.target.value}),placeholder:'Find in article',enterKeyHint:'search',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
         onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();navFind(1)}else if(e.key==='Escape')closeFind()},
@@ -3457,7 +3559,7 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
       h('button',{onClick:closeFind,'aria-label':'Close find bar',className:'act90',style:{display:'flex',color:T.sub,padding:5}},Icons.x(18))):null,
     h('div',{ref:scrollRef,onScroll,className:'sy',
       onClick:e=>{const m=e.target.closest?e.target.closest('mark.hl'):null;if(m){e.preventDefault();onHighlightTap(m.getAttribute('data-hid'))}},
-      style:{flex:1,overflowY:'auto',WebkitOverflowScrolling:'touch',paddingTop:'calc(26px + '+SAFE_T+')',paddingBottom:'calc(76px + '+SAFE_B+')'}},
+      style:{flex:1,overflowY:'auto',WebkitOverflowScrolling:'touch',paddingTop:'calc('+(26+stackTop)+'px + '+SAFE_T+')',paddingBottom:'calc(76px + '+SAFE_B+')'}},
       h('div',{style:{maxWidth:660,margin:'0 auto',padding:'0 22px'}},
         mag?magHeader:h('h1',{style:{fontFamily:fontCss(S.font),fontSize:Math.min(S.fontSize+8,30),fontWeight:700,lineHeight:1.25,margin:'0 0 10px',color:T.fg,userSelect:'text',WebkitUserSelect:'text'}},a.title),
         mag?null:metaBits?h('div',{style:{fontSize:13,color:T.meta,marginBottom:22,lineHeight:1.5}},metaBits):h('div',{style:{height:10}}),
@@ -5610,6 +5712,7 @@ function RoutinePlaylist({T,posts,isDone,onDone,isSaved,onSave,onTool,txOf,onOpe
 const YT_PL_MAX=50; // watch_videos takes up to 50 ids
 const SRC_DEF=[['youtube','YouTube'],['instagram','Instagram'],['x','X'],['telegram','Telegram'],['threads','Threads'],['reddit','Reddit'],['bluesky','Bluesky'],['mastodon','Mastodon'],['substack','Substack'],['web','Web']];
 const SRC_ICON={
+  all:s=>Svg({size:s},h('rect',{x:4,y:4,width:6.5,height:6.5,rx:1.8,stroke:'currentColor',strokeWidth:1.7}),h('rect',{x:13.5,y:4,width:6.5,height:6.5,rx:1.8,stroke:'currentColor',strokeWidth:1.7}),h('rect',{x:4,y:13.5,width:6.5,height:6.5,rx:1.8,stroke:'currentColor',strokeWidth:1.7}),h('rect',{x:13.5,y:13.5,width:6.5,height:6.5,rx:1.8,stroke:'currentColor',strokeWidth:1.7})),
   youtube:s=>Svg({size:s},h('rect',{x:3,y:6,width:18,height:12.5,rx:3.6,stroke:'currentColor',strokeWidth:1.7}),h('path',{d:'M10.4 9.6v5.3l4.4-2.65-4.4-2.65Z',fill:'currentColor'})),
   instagram:s=>Svg({size:s},h('rect',{x:4,y:4,width:16,height:16,rx:4.6,stroke:'currentColor',strokeWidth:1.7}),h('circle',{cx:12,cy:12,r:3.6,stroke:'currentColor',strokeWidth:1.7}),h('circle',{cx:16.6,cy:7.4,r:1,fill:'currentColor'})),
   x:s=>Svg({size:s},P('M5 4.5l14 15M19 4.5l-14 15')),
@@ -5670,7 +5773,7 @@ function AutoPaperSheet({T,brief,onBrief,toastFn,onClose}){
       !GH_TOKEN_NOW?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',style:{width:'100%',padding:12,borderRadius:12,background:pending?T.accent:T.card,color:pending?'#fff':T.fg,fontSize:15,fontWeight:650}},pending?'Send to GitHub':'Send again'):null,
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:12}},'Needs Whisper on your Mac set up once (Settings → AI → Whisper on my Mac). Each transcript also stays on the video, so Read in the ⌄ list opens it straight away.')));
 }
-function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
+function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
   const groups=brief.groups||[],items=brief.items||[],feeds=brief.feeds||{};
   useEffect(()=>{if(!brief.platGroupsV1)onBrief(b=>b.platGroupsV1?b:migratePlatGroups(b))},[brief.platGroupsV1]);
   useAvatars(); // channel logos / profile pictures (re-renders once they arrive)
@@ -5722,7 +5825,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const appK=appList.some(([k])=>k===rsrc)?rsrc:(appList[0]?appList[0][0]:'youtube');
   const mEff=appK;
   /* opening My Routine lands on the app's own default tab (Settings → My Routine): Reels for Instagram / X / Telegram, Feed for YouTube */
-  useEffect(()=>{if(RTX&&(rtab==='feed'||rtab==='reels'))setRtabS(routineDefaultTab(S,appK))},[]);
+  useEffect(()=>{if(RTX&&(rtab==='feed'||rtab==='reels'))setRtabS(routineDefaultTab(S,rsrc==='all'?'all':appK))},[]);
   const pickApp=k=>{setRsrc(k);if(RTX&&(rtab==='feed'||rtab==='reels')){const d=routineDefaultTab(S,k);if(d!==rtab){setTabDir(d==='reels'?'R':'L');setRtabS(d)}}};
   const vis=fullScr?visAll:visAll.filter(i=>srcOf(i)===appK);
   // once: Web sources are removed (you asked for Web to go)
@@ -5775,7 +5878,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [searchOpen,setSearchOpen]=useState(false);
   const toggleSearch=()=>setSearchOpen(o=>{const n=!o;if(!n)setQuery('');return n});
   const setRtab=v=>{if(v===rtab){if(v==='legacy'&&view!=='today')setView('today');return}vibrate(6);
-    {const ks=['feed','reels','accounts','legacy'];setTabDir(ks.indexOf(v)>ks.indexOf(rtab)?'R':'L')}setRtabS(v);setSearchOpen(false);setQuery('');setCtlOpen(false);setBarHidden(false);setMSel(null);
+    {const ks=['feed','reels','accounts','legacy'];setTabDir(ks.indexOf(v)>ks.indexOf(rtab)?'R':'L')}setRtabS(v);setCtlOpen(false);setBarHidden(false);setMSel(null);
     try{localStorage.setItem('insta_rt_tab',v)}catch(e){}};
   const [tab,setTab]=useState(loadBriefTab);
   const [day,setDay]=useState(null); // catch-up day key being viewed; null = newest, '_kept' = pinned
@@ -5821,8 +5924,10 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [failN,setFailN]=useState(0);
   const [snapAt,setSnapAt]=useState(0); // when the server snapshot (GitHub Action) last refreshed
   const [proxyDown,setProxyDown]=useState(false); // the pass gave up early because no proxy answered
-  const refreshFeeds=useCallback(async force=>{
-    if(refreshingRef.current)return;
+  const manualRef=useRef(false);
+  const refreshFeeds=useCallback(async(force,manual)=>{
+    if(refreshingRef.current){if(manual)toastFn('Already refreshing…');return}
+    manualRef.current=!!manual;
     const t0=Date.now();
     const list=itemsRef.current.filter(it=>{
       if(!hasFeed(it))return false;
@@ -5832,7 +5937,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       const c=feedsRef.current[it.id];
       return!(c&&t0-(c.fetchedAt||0)<5*60*1000); // every 5 minutes at most per source while the app is open
     });
-    if(!list.length)return;
+    if(!list.length){if(manual)toastFn('Nothing to refresh yet — add sources in Accounts');return}
     // what you are looking at refreshes first
     const tabNow=activeTabRef.current;
     list.sort((a,b)=>((a.groupId===tabNow||tabNow==='all')?0:1)-((b.groupId===tabNow||tabNow==='all')?0:1));
@@ -5914,10 +6019,32 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         if(ok)setFeedsAt(Date.now());
         else if(snapUsedAt)setFeedsAt(a=>Math.max(a,snapUsedAt));
         setFeedTick(t=>t+1);
+        if(manualRef.current){manualRef.current=false;
+          /* say what happened, so a refresh never looks like it did nothing */
+          const failed=itemsRef.current.filter(it=>failRef.current[it.id]&&failRef.current[it.id].at>=t0).length;
+          const miss=unsyncedIds({items:itemsRef.current},srvStore.st.j).size;
+          const got=fromSnap.size+ok;
+          toastFn(!got?'Couldn’t reach your sources'+(miss?' · '+miss+' aren’t on your feed server yet — tap Send in the banner':' · try again in a minute'):
+            'Updated '+got+' source'+(got===1?'':'s')+(fromSnap.size?' ('+fromSnap.size+' from your feed server)':'')+(failed?' · '+failed+' couldn’t load':'')+(miss?' · '+miss+' not on your server':''));
+        }
       }
     }
   },[]);
   useEffect(()=>{aliveRef.current=true;return()=>{aliveRef.current=false}},[]);
+  const manualRefresh=()=>{vibrate(6);loadServerSources(true);refreshFeeds(true,true)};
+  /* sources the feed server doesn't fetch yet (they fall back to public proxies, which are often blocked) */
+  const srvSrc=useServerSources();
+  const unsynced=useMemo(()=>unsyncedIds(brief,srvSrc.j),[srvSrc.j,items]);
+  const unsyncN=unsynced.size;
+  const sentRecently=(()=>{try{return Date.now()-(+localStorage.getItem('insta_acct_sent')||0)<15*60000}catch(e){return false}})();
+  /* one search for all of My Routine (every app, tab and day): its results stand in for the tab's content */
+  const [searchReels,setSearchReels]=useState(null); // {list,i}: a video result opened in the video viewer
+  const searchResultsEl=(padT,padB,inline)=>RTX&&RTX.RoutineSearchResults&&searchOpen&&query.trim()?h(RTX.RoutineSearchResults,{T,items:items.filter(i=>!snoozedNow(i.id)),feeds,query,seen:brief.seen||{},
+    padTop:padT,padBottom:padB,inline,onOpenPost:p=>openEntry(p.e),onPlay:(list,i)=>setSearchReels({list,i})}):null;
+  const searchReelsEl=searchReels&&window.InstaRoutine&&window.InstaRoutine.ReelsHost?h(window.InstaRoutine.ReelsHost,{T,S,posts:searchReels.list,start:searchReels.i,
+    isDone:p=>!!(brief.seen||{})[p.e.url],onDone:p=>shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
+    notesOf:url=>(brief.notes||{})[url]||'',onNote:(url,t)=>onBrief(b=>{const n=Object.assign({},b.notes||{});if(t)n[url]=t;else delete n[url];return{...b,notes:n}}),toastFn,
+    onClose:()=>setSearchReels(null),onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}):null;
   useEffect(()=>{ // on open (stale feeds only) and on every window rollover (everything — a gap was just detected)
     refreshFeeds(!!gapRef.current);
   },[liveWin.key]);
@@ -6308,12 +6435,12 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     h('span',{style:{flex:1,minWidth:0,fontSize:12,color:(failN||proxyDown)&&!refreshing?T.danger:T.sub,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},
       statusText,
       nextSlot&&!refreshing&&!failN&&!proxyDown?h('span',{style:{opacity:.8}},' · Next period at '+fmtClock(nextSlot.time)):null),
-    h('button',{onClick:()=>refreshFeeds(true),disabled:refreshing,className:'act90','aria-label':'Refresh',
+    h('button',{onClick:manualRefresh,disabled:refreshing,className:'act90','aria-label':'Refresh',
       style:{display:'flex',alignItems:'center',gap:5,flexShrink:0,padding:'4px 2px 4px 8px',color:T.accent,fontSize:12.5,fontWeight:600,opacity:refreshing?.5:1}},
       h('span',{style:{display:'flex',animation:refreshing?'spk 900ms linear infinite':'none'}},Icons.refresh(14)),'Refresh'));
-  const fixBar=(!refreshing&&(failN||proxyDown)&&!snapAt)?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',
+  const fixBar=(!refreshing&&(((failN||proxyDown)&&!snapAt)||(unsyncN&&!sentRecently)))?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',
     style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',margin:'0 0 10px',padding:'11px 14px',borderRadius:10,background:T.accent,color:'#fff',fontSize:13.5,fontWeight:650}},
-    snapshotWasSeen()?'Update sources on GitHub':'Fix this for good: set up server refresh (2 taps)'):null;
+    unsyncN?'Send '+unsyncN+' source'+(unsyncN===1?'':'s')+' to your feed server':snapshotWasSeen()?'Update sources on GitHub':'Fix this for good: set up server refresh (2 taps)'):null;
   const fixRow=fixBar?h('div',{style:{padding:'0 14px'}},fixBar):null;
   const catchupView=()=>{
     if(!briefLog.length&&!kept.length)
@@ -6544,7 +6671,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
   if(deckOn){
     const deck=h('div',{style:{display:overlayOpen||browserOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
-      onRefresh:()=>refreshFeeds(true),onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
+      onRefresh:manualRefresh,onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
       onManage:()=>{setDeckPeek(true);setRtab('accounts')}}));
@@ -6555,26 +6682,30 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     const ldk=isDarkTheme(T.id),lfa=x=>hexA(T.fg,x),lsh=x=>ldk?'rgba(0,0,0,'+x+')':hexA(T.bg,x);
     /* One row of source chips (only sources you follow, each with its New count) · ☰ group & day filter · ⋯ */
     const presentSrcs=appList;
-    const srcK=appK;
     const legacy=!RTX||rtab==='legacy';
+    /* All (Feed / Reels): every app at once, one section per app */
+    const allMode=!legacy&&rsrc==='all'&&appList.length>1;
+    const srcK=allMode?'all':appK;
+    const inSrc=it=>allMode||srcOf(it)===srcK;
+    const appOrder=k=>{const i=appList.findIndex(x=>x[0]===k);return i<0?99:i};
     const socLayout=legacy?layoutOf(srcK):rtab==='reels'?'shorts':'feed';
     const srcPlat=srcK==='youtube'||srcK==='web'?null:srcK;
     const grpOk=fGrp==='_other'||groupsFor(srcPlat).some(g=>g.id===fGrp);
     const grp=!legacy&&grpOk?fGrp:'all'; // Legacy filters by account (circles); Feed / Reels can also pick a group in the sheet
-    const tq=!legacy||searchOpen?query.trim().toLowerCase():'';
+    const tq=''; // search covers all of My Routine now: its results replace the tab's content (below)
     const matchPost=p=>!tq||((p.it.name||'')+' '+(p.it.socialHandle||p.it.handle||'')+' '+(p.e.title||'')+' '+(p.e.caption||'')+' '+(p.e.excerpt||'')).toLowerCase().indexOf(tq)>=0;
-    const acct=todayAcct&&visAll.some(it=>it.id===todayAcct&&srcOf(it)===srcK)?todayAcct:null;
+    const acct=!allMode&&todayAcct&&visAll.some(it=>it.id===todayAcct&&srcOf(it)===srcK)?todayAcct:null;
     const dayObj=pday?(catchDays.find(d=>d.key===pday)||null):null;
     const inGrp=it=>grp==='all'||(grp==='_other'?(!it.groupId||!groups.some(x=>x.id===it.groupId)):it.groupId===grp);
     const todayAll=todayPosts('all').filter(p=>!p.card);
-    const posts0=(dayObj?earlierPosts(dayObj):todayAll).filter(p=>srcOf(p.it)===srcK&&inGrp(p.it)&&(!acct||p.it.id===acct)&&matchPost(p))
-      .map((p,i)=>[p,i]).sort((a,b)=>(isShortEntry(a[0].e)-isShortEntry(b[0].e))||(a[1]-b[1])).map(x=>x[0]);
+    const posts0=(dayObj?earlierPosts(dayObj):todayAll).filter(p=>inSrc(p.it)&&inGrp(p.it)&&(!acct||p.it.id===acct)&&matchPost(p))
+      .map((p,i)=>[p,i]).sort((a,b)=>(allMode?appOrder(srcOf(a[0].it))-appOrder(srcOf(b[0].it)):0)||(isShortEntry(a[0].e)-isShortEntry(b[0].e))||(a[1]-b[1])).map(x=>x[0]);
     /* Reels: only the videos (YouTube is all video); if an app has none today, its posts still swipe */
     const reelVids=rtab==='reels'&&SOC&&SOC.isVideoPost?posts0.filter(p=>SOC.isVideoPost(p)):posts0;
     const posts=rtab==='reels'&&!legacy&&reelVids.length?reelVids:posts0;
-    const srcNew=k=>todayAll.filter(p=>p.isNew&&srcOf(p.it)===k).length;
+    const srcNew=k=>todayAll.filter(p=>p.isNew&&(k==='all'||srcOf(p.it)===k)).length;
     const isSocSrc=!['youtube','web'].includes(srcK);
-    const accounts=(isSocSrc||socLayout==='feed')?visAll.filter(it=>srcOf(it)===srcK&&inGrp(it)).map(it=>{
+    const accounts=allMode?[]:(isSocSrc||socLayout==='feed')?visAll.filter(it=>srcOf(it)===srcK&&inGrp(it)).map(it=>{
       const c=feeds[it.id];const n=(c&&c.entries||[]).length;
       return{it,feed:hasFeed(it),posts:posts.filter(p=>p.it.id===it.id).length,newN:posts.filter(p=>p.it.id===it.id&&p.isNew).length,entries:n}})
       /* YouTube in the feed: a circle only for channels with videos in this period (or the day you picked) */
@@ -6607,7 +6738,16 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     const totalNew=todayAll.filter(p=>p.isNew).length;
     const bad=(failN||proxyDown)&&!refreshing;
     const statusLow=statusText.charAt(0).toLowerCase()+statusText.slice(1);
-    const TBH=RTX?(legacy?44:96):0,SRH=RTX&&searchOpen?54:0; // title + tab row (Feed / Reels), just the tab row (Legacy), and the search field under it
+    /* one slim line under the tabs while sources aren't on the feed server: tap Send (a GitHub issue with just the changes) */
+    const showNote=!!(RTX&&!legacy&&unsyncN&&!searchOpen);
+    const NBH=showNote?38:0;
+    const syncNote=showNote?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act98',
+      style:{display:'flex',alignItems:'center',gap:8,width:'100%',height:NBH,padding:'0 16px',textAlign:'left',color:T.fg,fontSize:12.5,borderBottom:'1px solid '+lfa(.08)}},
+      h('span',{style:{width:7,height:7,borderRadius:4,flexShrink:0,background:sentRecently?'#f5b544':'#ff6b5b'}}),
+      h('span',{style:{flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',opacity:.8}},
+        sentRecently?'Sent · '+unsyncN+' source'+(unsyncN===1?'':'s')+' added within ~10 min':unsyncN+' source'+(unsyncN===1?' isn’t':'s aren’t')+' on your feed server'),
+      h('span',{style:{flexShrink:0,fontWeight:750,color:T.accent}},sentRecently?'Resend':'Send')):null;
+    const TBH=(RTX?(legacy?44:96):0)+NBH,SRH=RTX&&searchOpen?54:0; // title + tab row (Feed / Reels), just the tab row (Legacy), and the search field under it
     const padTop=legacy?(hdrMin?60:(circlesRow?176:92))+TBH+SRH:TBH+SRH+(rtab==='reels'?0:8);
     const goRt=d=>{const ks=rtTabs.map(x=>x[0]),i=ks.indexOf(rtab),n=i+d;if(i<0||n<0||n>=ks.length)return;setRtab(ks[n])};
     const SPRING='transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease';
@@ -6621,16 +6761,25 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         if(dx<0||s.edge){vibrate(6);setView('manage')}}};
     const layer=h('div',Object.assign({'data-noswipe':'1',style:{position:'fixed',inset:0,zIndex:30,background:T.bg,color:T.fg,fontFamily:UIF,display:overlayOpen?'none':'block'}},swipeBack),
       h('div',{key:'rt-'+rtab,className:tabDir?'rt-tab'+tabDir:'',style:{position:'absolute',inset:0}},
-      SOC&&socLayout==='feed'?h(SOC.SocialFeed,{key:'soc-'+srcK+grp+(dayObj?dayObj.key:'')+(legacy?'':'-cards'),T,S,posts,accounts,toastFn,hidden:!!overlayOpen,padTop,
+      searchResultsEl(padTop,legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(84px + env(safe-area-inset-bottom))')||(SOC&&socLayout==='feed'?h(SOC.SocialFeed,{key:'soc-'+srcK+grp+(dayObj?dayObj.key:'')+(legacy?'':'-cards'),T,S,posts,accounts,toastFn,hidden:!!overlayOpen,padTop,
         padBottom:legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(84px + env(safe-area-inset-bottom))',look:legacy?'':'cards',noReelsBanner:!legacy,scrollRef:legacy?null:feedScrollRef,onFixFeeds:legacy?null:()=>setRtab('accounts'),
         platform:srcK,isDone:p=>!!seenMap[p.e.url],onDone:p=>p.earlier?doneEarlier(p):shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
         onProfile:it=>openExternalUrl(it.url),onSetFeed:(it,url)=>linkFeed(it,{kind:'rss',feedUrl:url}),onAutoFeed:autoFeed,
         notesOf:url=>(brief.notes||{})[url]||'',onNote:(url,t)=>onBrief(b=>{const n=Object.assign({},b.notes||{});if(t)n[url]=t;else delete n[url];return{...b,notes:n}}),
-        emptyHint:dayObj?'Nothing from these accounts that day.':'No new posts today.'}):
+        emptyHint:dayObj?'Nothing from these accounts that day.':'No new posts today.',
+        onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||'',
+        sectionOf:allMode?p=>srcOf(p.it):null,
+        sectionHead:allMode?(k,n)=>{const l=(SRC_DEF.find(x=>x[0]===k)||[0,k])[1];const nn=srcNew(k);
+          return h('button',{key:'sec-'+k,onClick:()=>{vibrate(6);pickApp(k);setFGrp('all');setTodayAcct(null)},className:'act98',
+            style:{display:'flex',alignItems:'center',gap:10,width:'calc(100% - 24px)',margin:'10px 12px 12px',padding:'4px 2px',textAlign:'left',color:T.fg}},
+            h('span',{style:{width:34,height:34,borderRadius:11,background:lfa(.08),display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},(SRC_ICON[k]||SRC_ICON.web)(18)),
+            h('span',{style:{flex:1,minWidth:0}},h('span',{style:{display:'block',fontSize:18,fontWeight:800,letterSpacing:'-.01em'}},k==='x'?'X':l),
+              h('span',{style:{display:'block',fontSize:12,color:lfa(.55)}},n+' post'+(n===1?'':'s')+(nn?' · '+nn+' new':''))),
+            h('span',{style:{fontSize:12.5,fontWeight:650,color:lfa(.6),display:'flex',alignItems:'center',gap:2}},'Open',Icons.chevR(13)))}:null}):
       h(RoutineShorts,{key:'today-'+srcK+(acct||'')+(dayObj?dayObj.key:'')+(isSocSrc?'-shorts':''),T,title:dayObj?dayObj.label:'Today',color:T.accent,
         posts,max:false,embedded:true,header:false,height:'100%',padTop:padTop,padBottom:legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(70px + env(safe-area-inset-bottom))',toastFn,hidden:!!overlayOpen,
         isDone:p=>!!seenMap[p.e.url],onDone:p=>p.earlier?doneEarlier(p):shortsDone(p),
-        isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),onTool:vtool,txOf})),
+        isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),onTool:vtool,txOf}))),
       /* Feed / Reels: the tab row (it slides away while you scroll the feed), search under it, and the pill that opens every control */
       RTX?h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:6,paddingTop:SAFE_T,color:T.fg,
           background:rtab==='reels'&&!searchOpen?'linear-gradient(to bottom,'+lsh(.8)+','+lsh(0)+')':lsh(.9),backdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',WebkitBackdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',
@@ -6641,9 +6790,10 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           h('button',{onClick:toggleSearch,'aria-label':searchOpen?'Close search':'Search',className:'act90',style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',background:searchOpen?T.fg:lfa(.07),color:searchOpen?T.bg:T.fg}},searchOpen?Icons.x(17):Icons.search(17)),
           onRoutineSettings?h('button',{onClick:onRoutineSettings,'aria-label':'My Routine settings',className:'act90',style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',background:lfa(.07),color:T.fg}},Icons.gear(18)):null):null,
         h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:legacy?toggleSearch:null,searchOn:searchOpen,even:!legacy}),
-        searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:rtab==='reels'?'Search videos and accounts':rtab==='legacy'?'Search what’s on screen':'Search posts and accounts'}):null):null,
+        syncNote,
+        searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
       !legacy?h(RTX.ControlPill,{T,onHome:onHome||null,onClick:()=>setCtlOpen(true),hidden:rtab==='feed'&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
-        parts:[dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
+        parts:[dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
       !legacy?null:
       /* the › tab that brings the header back */
       h('button',{onClick:()=>setHdrMin(false),'aria-label':'Show the header','aria-hidden':!hdrMin,tabIndex:hdrMin?0:-1,className:'act90',
@@ -6660,8 +6810,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           h('button',{onClick:()=>setSlotSheet(true),'aria-label':'Period: '+curSlot.name,className:'act95',style:{color:T.fg,fontSize:14.5,fontWeight:700,flexShrink:0}},curSlot.name),
           h('span',{style:{width:8,flexShrink:0}}),viewSwitch(ldk),h('span',{style:{width:6,flexShrink:0}}),
           h('span',{style:{color:lfa(.62),flexShrink:0}},'\u00a0· '+totalNew+' new ·\u00a0'),
-          h('button',{onClick:()=>refreshFeeds(true),disabled:refreshing,'aria-label':'Refresh',className:'act95',style:{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',color:bad?(ldk?'#ffb4a8':T.danger):lfa(.62),fontSize:14,textAlign:'left'}},statusLow),
-          bad&&!snapAt?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),style:{color:T.fg,fontWeight:700,marginLeft:6,fontSize:13,textDecoration:'underline',flexShrink:0}},'Fix'):null,
+          h('button',{onClick:manualRefresh,disabled:refreshing,'aria-label':'Refresh',className:'act95',style:{minWidth:0,overflow:'hidden',textOverflow:'ellipsis',color:bad?(ldk?'#ffb4a8':T.danger):lfa(.62),fontSize:14,textAlign:'left'}},statusLow),
+          (bad&&!snapAt)||unsyncN?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),style:{color:T.fg,fontWeight:700,marginLeft:6,fontSize:13,textDecoration:'underline',flexShrink:0}},'Fix'):null,
           refreshing?h('span',{style:{display:'flex',color:T.fg,animation:'spk 900ms linear infinite',flexShrink:0,marginLeft:6}},Icons.refresh(14)):null,
           h('div',{style:{flex:1}}),
           h('button',{onClick:()=>setTodayMenu(true),'aria-label':'Routine menu',className:'act90',style:{display:'flex',alignItems:'center',justifyContent:'center',width:36,height:26,color:lfa(.75),flexShrink:0}},Icons.dots(19))),
@@ -6679,7 +6829,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       sub?h('span',{style:{fontSize:12.5,color:T.accent,fontWeight:700}},sub):null,
       on?h('span',{style:{display:'flex',color:T.accent}},Icons.check(18)):h('span',{style:{width:18}}));
     const srcLabel=(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1];
-    const dayNew=d=>earlierPosts(d).filter(p=>p.isNew&&srcOf(p.it)===srcK).length;
+    const dayNew=d=>earlierPosts(d).filter(p=>p.isNew&&inSrc(p.it)).length;
     const filterEl=filterOpen?h(Sheet,{portal:true,T,onClose:()=>setFilterOpen(false),title:srcLabel+' · Past days',z:80},
       fRow('Today',srcNew(srcK)?srcNew(srcK)+' new':null,!dayObj,()=>{setPday(null);setFilterOpen(false)},null,'today'),
       catchDays.map(d=>{const n=dayNew(d);return fRow(d.label,n?n+' new':null,!!dayObj&&dayObj.key===d.key,()=>{setPday(d.key);setFilterOpen(false)},null,d.key)}),
@@ -6724,25 +6874,25 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       srcK==='youtube'&&plN?h(ARow,{T,icon:Icons.play(21,true),label:'Play today’s videos',sub:plN+' unwatched, back to back',onClick:()=>{setTodayMenu(false);setPlaylist(playlistPosts())}}):null,
       srcK==='youtube'&&ytCands.length?h(ARow,{T,icon:Icons.playlist(21),label:'Make a YouTube playlist',sub:'Tick videos, get one link that plays them all',onClick:()=>{setTodayMenu(false);setYtPl({sel:ytCands.filter(p=>!seenMap[p.e.url]).slice(0,YT_PL_MAX).map(p=>p.e.url),link:''})}}):null,
       srcK==='youtube'&&onMakePaper&&paperPosts().length?h(ARow,{T,icon:Icons.newspaper(21),label:'Make today’s paper',sub:'A newspaper from today’s videos',onClick:()=>{setTodayMenu(false);onMakePaper(paperPosts())}}):null,
-      h(ARow,{T,icon:Icons.refresh(21),label:refreshing?'Refreshing…':'Refresh now',sub:'Fetch the latest from every source',onClick:()=>{setTodayMenu(false);refreshFeeds(true)}}),
+      h(ARow,{T,icon:Icons.refresh(21),label:refreshing?'Refreshing…':'Refresh now',sub:'Fetch the latest from every source',onClick:()=>{setTodayMenu(false);manualRefresh()}}),
       h(ARow,{T,icon:Icons.calendar(21),label:'Routine window · '+curSlot.name,sub:'Morning, afternoon, night',onClick:()=>{setTodayMenu(false);setSlotSheet(true)}}),
       h(ARow,{T,icon:Icons.pencil(21),label:'Manage sources & groups',sub:'Add, edit, group and reorder',onClick:()=>{setTodayMenu(false);setView('manage')}}),
-      (failN||proxyDown)&&!snapAt?h(ARow,{T,icon:Icons.bolt(21),label:'Fix updates for good',sub:'Set up server refresh (2 taps)',onClick:()=>{setTodayMenu(false);setupServerRefresh(brief,toastFn)}}):null):null;
+      ((failN||proxyDown)&&!snapAt)||unsyncN?h(ARow,{T,icon:Icons.bolt(21),label:unsyncN?'Send '+unsyncN+' source'+(unsyncN===1?'':'s')+' to your feed server':'Fix updates for good',sub:unsyncN?'They don’t update reliably until the server has them':'Set up server refresh (2 taps)',onClick:()=>{setTodayMenu(false);setupServerRefresh(brief,toastFn)}}):null):null;
     /* sheets from this screen render on <body> so they open above the full-screen video layer */
     const autoEl=autoSheet?h(AutoPaperSheet,{T,brief,onBrief,toastFn,onClose:()=>setAutoSheet(false)}):null;
     /* Feed / Reels: everything that used to sit on top, in one bottom sheet */
     const ctlEl=ctlOpen&&!legacy?(()=>{
       const gNew=f=>todayAll.filter(p=>p.isNew&&srcOf(p.it)===srcK&&f(p.it)).length;
-      const gs=groupsFor(srcPlat).map(g=>({id:g.id,name:g.name,color:groupColor(g.id),n:gNew(it=>it.groupId===g.id)}));
-      if(gs.length&&visAll.some(it=>srcOf(it)===srcK&&!inOwnGroup(it)))gs.push({id:'_other',name:'Not in a group',color:T.sub,n:gNew(it=>!inOwnGroup(it))});
+      const gs=allMode?[]:groupsFor(srcPlat).map(g=>({id:g.id,name:g.name,color:groupColor(g.id),n:gNew(it=>it.groupId===g.id)}));
+      if(!allMode&&gs.length&&visAll.some(it=>srcOf(it)===srcK&&!inOwnGroup(it)))gs.push({id:'_other',name:'Not in a group',color:T.sub,n:gNew(it=>!inOwnGroup(it))});
       const close=fn=>()=>{setCtlOpen(false);fn()};
       return h(RTX.ControlSheet,{T,title:rtab==='reels'?'Show in Reels':'Show in Feed',onClose:()=>setCtlOpen(false),
-        apps:presentSrcs.map(([k,l])=>({k,l:k==='x'?'X':l,n:srcNew(k)})),appK:srcK,onApp:k=>{pickApp(k);setFGrp('all');setTodayAcct(null)},
+        apps:(presentSrcs.length>1?[{k:'all',l:'All',n:srcNew('all')}]:[]).concat(presentSrcs.map(([k,l])=>({k,l:k==='x'?'X':l,n:srcNew(k)}))),appK:srcK,onApp:k=>{pickApp(k);setFGrp('all');setTodayAcct(null)},
         groups:gs,grpK:grp,onGroup:setFGrp,
         slots,slotK:sel,activeSlotId:win.activeSlotId,onSlot:setSel,onEditSlots:close(()=>setSlotSheet(true)),
         days:catchDays.map(d=>({key:d.key,label:d.label,n:dayNew(d)})),dayK:dayObj?dayObj.key:null,onDay:setPday,todayN:srcNew(srcK),
         status:curSlot.name+' · '+statusText+(nextSlot&&!refreshing?' · Next: '+nextSlot.name+' '+fmtClock(nextSlot.time):''),statusBad:bad,
-        refreshing,onRefresh:()=>refreshFeeds(true),onFix:bad&&!snapAt?close(()=>setupServerRefresh(brief,toastFn)):null,
+        refreshing,onRefresh:manualRefresh,onFix:(bad&&!snapAt)||unsyncN?close(()=>setupServerRefresh(brief,toastFn)):null,
         actions:[
           srcK==='youtube'&&plN?{icon:Icons.play(19,true),label:'Play today’s videos',sub:plN+' unwatched, back to back',onClick:close(()=>setPlaylist(playlistPosts()))}:null,
           srcK==='youtube'&&ytCands.length?{icon:Icons.playlist(19),label:'Make a YouTube playlist',sub:'Tick videos, get one link',onClick:close(()=>setYtPl({sel:ytCands.filter(p=>!seenMap[p.e.url]).slice(0,YT_PL_MAX).map(p=>p.e.url),link:''}))}:null,
@@ -6751,6 +6901,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     })():null;
     return h(Fragment,null,
       deckBack,
+      searchReelsEl,
       autoEl?ReactDOM.createPortal(autoEl,document.body):null,
       playlistEl,
       ReactDOM.createPortal(layer,document.body),
@@ -6761,19 +6912,20 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       ytPlEl?ReactDOM.createPortal(ytPlEl,document.body):null);
   }
   const editOf=it=>it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId};
-  const accountsEl=RTX&&rtab==='accounts'?h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:searchOpen?query:'',onBrief,toastFn,
+  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,toastFn,
     onAdd:(p,f)=>{if(f){saveItem(f);return}setEdit({groupId:null,kind:p==='youtube'?'youtube':p==='telegram'?'telegram':'social',platform:p==='youtube'||p==='telegram'?undefined:p,name:'',url:''})},
     onEdit:it=>setEdit(editOf(it)),onMove:it=>setMoveIt(it),onOpen:it=>open(it),
     onDelete:ids=>onBrief(b=>{const fd=Object.assign({},b.feeds);ids.forEach(id=>delete fd[id]);return{...b,items:b.items.filter(x=>!ids.includes(x.id)),feeds:fd}}),
     onConnect:it=>{if(window.openFeedConnect)window.openFeedConnect([it.id],it.id);else toastFn('Open Settings → Social RSS feed to add a backup link')},
-    onAutoFeed:autoFeed}):null;
+    onAutoFeed:autoFeed})):null;
   return h('div',null,
+    searchReelsEl,
     deckBack,
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
     RTX?h('div',{style:{background:T.bg,paddingTop:2}},
       h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen,even:true}),
-      rtab==='accounts'&&searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search accounts, handles and groups'}):null):null,
+      rtab==='accounts'&&searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
     accountsEl?h('div',{key:'rt-accounts',className:tabDir?'rt-tab'+tabDir:''},accountsEl):h(Fragment,null,
     /* collapsed: one › pill with the period and the new count; tap it and the header springs back */
     h('div',{style:{overflow:'hidden',maxHeight:hdrMin?64:0,transition:'max-height 460ms cubic-bezier(.22,1,.36,1)'}},
@@ -9886,6 +10038,7 @@ function App(){
   const [query,setQuery]=useState('');
   const [searchScope,setSearchScope]=useState('all'); // all|title|source|tags
   const [readingId,setReadingId]=useState(null);
+  const [rtReader,setRtReader]=useState(null); // {id,url}: the reader opened from a routine video's 📄 tab
   const [sidebar,setSidebar]=useState(false);
   const [bookId,setBookId]=useState(null); // open book (books.js reader)
   const [ocrO,setOcrO]=useState(null); // scan flow (ocr.js): {files?}
@@ -10342,6 +10495,13 @@ function App(){
     return()=>{alive=false;clearInterval(t);document.removeEventListener('visibilitychange',onVis)};
   },[S.mfUrl]);
   const paperToday=allPapers.find(p=>p.kind==='day'&&p.label==='Today’s paper'&&!isPaperRead(p))||null;
+  /* a routine video's 📄 tab: the app's own reader for the video (player, transcript, AI…), raised over the video */
+  const openRoutineReader=(e,sourceName)=>{
+    if(!e){if(rtReader&&readingId===rtReader.id)setReadingId(null);setRtReader(null);return}
+    const id=ensureVideoArticle(e,sourceName);if(!id){if(e.url)openExternalUrl(e.url);return}
+    setRtReader({id,url:e.url});setReadingId(id);patchArticle(id,x=>({opens:(x.opens||0)+1}));
+  };
+  const rtReaderOn=!!(rtReader&&readingId&&readingId===rtReader.id);
   const txOfEntry=e=>{const vid=ytIdOf(e&&e.url);if(!vid)return false;const a=data.articles.find(x=>!x.isEdition&&x.videoId===vid);return!!(a&&a.transcript&&String(a.transcript).trim())};
   const onVideoTool=(e,sourceName,kind)=>{
     const id=ensureVideoArticle(e,sourceName);if(!id){if(e&&e.url)openExternalUrl(e.url);return}
@@ -10732,7 +10892,7 @@ function App(){
     onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
     onAskClaude:()=>setAiOpen({routine:true}),
     isSaved:isEntrySaved,onSaveEntry:saveRoutineEntry,
-    onVideoTool,txOf:txOfEntry,paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
+    onVideoTool,txOf:txOfEntry,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
   else if(scope.type==='headlines')body=h(DailyBrief,{T,regionId:'IN',showRegion:false,
     headlinesCategories:S.headlinesCategories||null,headlinesSources:S.headlinesSources||null,
     starred:S.briefStarred||[],muted:S.briefMuted||[],
@@ -10901,7 +11061,7 @@ function App(){
     reading?h(Reader,{a:reading,T,S,patch:p=>patchArticle(reading.id,p),onAction:readerAction,toastFn,addHighlight,more:readMore,
       onOpenMore:m=>{if(m.kind==='lib')openArticle(m.id);else addBriefItem({title:m.title,url:m.url,source:m.label,publishedAt:m.date})},
       onHighlightTap:hid=>setSheet({type:'highlight',aid:reading.id,hid}),
-      onRetry:()=>retryFetch(reading.id),findReq}):null,
+      onRetry:()=>retryFetch(reading.id),findReq,stack:rtReaderOn?{z:61,top:52}:null}):null,
 
     !showTabs&&!selecting&&!reading&&scope.type!=='turn'&&scope.type!=='brief'?h('button',{onClick:()=>setSheet({type:'plus'}),className:'act90 trt',
       style:{position:'fixed',right:18,bottom:'calc('+((ttsUI?94:24)+(showTabs?62:0))+'px + '+SAFE_BF+')',width:56,height:56,borderRadius:'50%',background:T.fg,color:T.bg,display:'flex',alignItems:'center',justifyContent:'center',boxShadow:'0 6px 22px rgba(0,0,0,.32)',zIndex:32}},Icons.plus(25)):null,

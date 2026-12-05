@@ -98,8 +98,8 @@ function CaptionSheet({T,p,note,onNote,onOpen,onClose}){
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:8}},pl.label+' comments and likes need your account, so they stay in the '+pl.label+' app.')));
 }
 const aboutCache=new Map();
-function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn}){
-  const e=p.e,it=p.it,pl=PLAT[platformOf(it)]||{label:'post'};
+function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn,onShare,onCaption}){
+  const e=p.e,it=p.it,pl=PLAT[platformOf(it)]||{label:/youtu\.?be/i.test(e.url||'')?'YouTube':'post'};
   const ready=typeof aiReady==='function'&&aiReady(S||{})&&S.aiProvider!=='claude';
   const [sum,setSum]=useState(aboutCache.get(e.url)||'');const [busy,setBusy]=useState('');const [q,setQ]=useState('');const [ans,setAns]=useState([]);
   const ctx='Platform: '+pl.label+'\nAccount: '+displayName(it)+(e.author?' ('+e.author+')':'')+'\nPosted: '+(e.publishedMs?new Date(e.publishedMs).toDateString():'unknown')+'\nLink: '+e.url+'\nCaption / text:\n'+captionOf(e);
@@ -129,7 +129,9 @@ function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn}){
         h('input',{value:q,onChange:x=>setQ(x.target.value),onKeyDown:x=>{if(x.key==='Enter')ask()},placeholder:'Ask about this post…',enterKeyHint:'send',style:{flex:1,minWidth:0,border:'none',background:'transparent',color:T.fg,fontSize:15.5,outline:'none',padding:'8px 0'}}),
         h('button',{onClick:ask,'aria-label':'Ask',className:'act90',style:{width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',color:q.trim()?T.fg:T.sub}},Icons.send(16))),
       h('div',{style:{borderRadius:14,background:T.card,overflow:'hidden'}},
-        row(Icons.external?Icons.external(19):Icons.globe(19),'Open in '+pl.label,()=>{onClose();openExternalUrl(e.url)}),
+        onCaption?row(SI.comment(19),'Caption & notes',()=>{onClose();onCaption(p)}):null,
+        onShare?row(SI.send(19),'Share',()=>{onClose();onShare(p)}):null,
+        row(Icons.external?Icons.external(19):Icons.globe(19),'Open in '+(pl.label||'the app'),()=>{onClose();openExternalUrl(e.url)}),
         row(Icons.globe(19),'View here',()=>{onClose();onOpen(p)}),
         row(Icons.download(19),saved?'Saved to library':'Save to library',()=>{if(!saved)onSave(p);onClose()})),
       h('div',{style:{borderRadius:14,background:T.card,overflow:'hidden',marginTop:10}},
@@ -137,55 +139,73 @@ function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn}){
         row(Icons.checkCircle?Icons.checkCircle(19,done):SI.done(19,false),done?'Mark as not done':'Mark as done',()=>{onDone(p);onClose()}))));
 }
 
-/* ---------- Reels viewer (video posts) ---------- */
-function Reels({T,posts,start,isDone,onDone,onAction,onClose}){
-  const P=useQ(T);
+/* ---------- Reels viewer (video posts) ----------
+   One fixed dark gradient behind every video. On top, like a music player's now-playing screen: ⌄ to close,
+   two tabs in the middle — ▶ the video (this view) and 📄 the article (the app's reader for the video: title,
+   player, transcript, AI, everything) — then Done and ⋯ More. More holds the rest (share, caption & notes,
+   AI about this post, open, save, copy link), so nothing sits twice on screen. */
+const REEL_BG='linear-gradient(180deg,#2a2a2e 0%,#141416 45%,#000 100%)';
+const CHEV_DOWN=s=>Svg({size:s},P('M6 9.5l6 6 6-6'));
+const DOC_ICON=s=>Svg({size:s},h('rect',{x:5,y:3.5,width:14,height:17,rx:2.6,stroke:'currentColor',strokeWidth:1.8,fill:'none'}),P('M9 8.5h6M9 12h6M9 15.5h4'));
+function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUrl}){
+  useQ(T);
+  /* always light-on-dark over the gradient, whatever the app theme */
+  const P={dk:true,fg:'#fff',bg:'#000',a:x=>'rgba(255,255,255,'+x+')',ok:'#7ee29a',shade:x=>'rgba(0,0,0,'+x+')'};
   const ref=useRef(null);const [idx,setIdx]=useState(start||0);const [playing,setPlaying]=useState(null);const [more,setMore]=useState(false);
   const [vidFail,setVidFail]=useState({});const [onlyApp,setOnlyApp]=useState(-1);
   useEffect(()=>{const el=ref.current;if(el)el.scrollTop=(start||0)*el.clientHeight},[]);
   const onScroll=()=>{const el=ref.current;if(!el)return;const i=Math.round(el.scrollTop/Math.max(1,el.clientHeight));if(i!==idx){setIdx(i);setPlaying(null);setMore(false);setOnlyApp(-1)}};
-  const rail=(icon,label,fn,on)=>h('button',{onClick:fn,'aria-label':label,className:'act90',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:4,color:on?P.ok:P.fg,filter:P.dk?'drop-shadow(0 1px 3px rgba(0,0,0,.5))':'none'}},
-    icon,h('span',{style:{fontSize:11,fontWeight:600,color:P.fg}},label));
-  return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:60,background:P.bg,color:P.fg,fontFamily:UIF}},
+  const cur=posts[idx]||posts[0];
+  const isYt=!!(cur&&/youtu\.?be/i.test(cur.e.url||''));
+  const artOn=!!(cur&&articleUrl&&articleUrl===cur.e.url);
+  const curDone=!!(cur&&isDone(cur));
+  const close=()=>{if(artOn&&onArticle)onArticle(null);onClose()};
+  const tabBtn=(on,icon,label,fn)=>h('button',{onClick:fn,role:'tab','aria-selected':on,'aria-label':label,className:'act95',
+    style:{width:54,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',background:on?'rgba(255,255,255,.2)':'transparent',transition:'background 180ms'}},icon);
+  const pill={height:36,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',gap:6,fontSize:14,fontWeight:700,flexShrink:0};
+  /* the top bar sits on <body> above the reader, so it stays put when the 📄 tab raises the article over the video */
+  const topBar=cur?toBody(h('div',{role:'toolbar','aria-label':'Video',style:{position:'fixed',left:0,right:0,top:0,zIndex:63,padding:'calc(8px + env(safe-area-inset-top)) 10px 8px',
+      display:'flex',alignItems:'center',gap:8,color:'#fff',fontFamily:UIF,background:artOn?'#2a2a2e':'linear-gradient(to bottom,rgba(42,42,46,.92),rgba(42,42,46,0))'}},
+    h('button',{onClick:close,'aria-label':'Close',className:'act90',style:{width:40,height:40,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',flexShrink:0}},CHEV_DOWN(26)),
+    h('div',{style:{flex:1,display:'flex',justifyContent:'center',minWidth:0}},
+      isYt&&onArticle?h('div',{role:'tablist',style:{display:'flex',gap:2,padding:3,borderRadius:20,background:'rgba(255,255,255,.12)'}},
+        tabBtn(!artOn,Icons.play(18,true),'Video',()=>{if(artOn)onArticle(null)}),
+        tabBtn(artOn,DOC_ICON(19),'Article and transcript',()=>{if(!artOn)onArticle(cur)}))
+      :h('span',{style:{fontSize:12.5,opacity:.6}},(idx+1)+' / '+posts.length)),
+    h('button',{onClick:()=>onDone(cur),'aria-pressed':curDone,'aria-label':curDone?'Mark as not done':'Mark as done',className:'act95',
+      style:Object.assign({},pill,{padding:'0 14px',background:curDone?P.ok:'rgba(255,255,255,.14)',color:curDone?'#06280f':'#fff'})},Icons.check(16),'Done'),
+    h('button',{onClick:()=>onAction('about',cur),'aria-label':'More',className:'act95',style:Object.assign({},pill,{width:40,background:'rgba(255,255,255,.14)',color:'#fff'})},SI.dots(20)))):null;
+  return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:60,background:REEL_BG,color:P.fg,fontFamily:UIF}},
+    topBar,
     h('div',{ref,onScroll,style:{position:'absolute',inset:0,overflowY:'auto',scrollSnapType:'y mandatory',WebkitOverflowScrolling:'touch'}},
-      posts.map((p,i)=>{const e=p.e,it=p.it,near=Math.abs(i-idx)<=1,done=isDone(p),emb=embedOf(p),pl=PLAT[platformOf(it)]||{label:''},cap=captionOf(e);
+      posts.map((p,i)=>{const e=p.e,it=p.it,near=Math.abs(i-idx)<=1,done=isDone(p),emb=embedOf(p),pl=PLAT[platformOf(it)]||{label:/youtu/.test(e.url||'')?'YouTube':''},cap=captionOf(e);
         /* the video's own address plays right here; an Instagram reel without one would only open the Instagram app,
            so say that instead; other embeds are sandboxed so they can't jump out of the app either */
         const macVs=platformOf(it)==='instagram'&&window.macReelSrc?window.macReelSrc(e.url):''; // reels from your Mac (install-mac.sh)
         const vs=vidFail[e.url]?'':(e.videoSrc||macVs);const igOnly=!vs&&platformOf(it)==='instagram';
         const startPlay=()=>{if(vs||(emb&&!igOnly))setPlaying(i);else if(igOnly)setOnlyApp(i);else onAction('open',p)};
-        return h('div',{key:e.url+i,style:{position:'relative',height:'100%',scrollSnapAlign:'start',scrollSnapStop:'always',overflow:'hidden',background:P.bg}},
-          near&&e.thumb?h('img',{src:e.thumb,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',filter:P.dk?'blur(28px) brightness(.45)':'blur(30px) saturate(1.3)',opacity:P.dk?1:.35,transform:'scale(1.2)'}}):null,
+        const box={position:'absolute',left:0,right:0,top:'calc(60px + env(safe-area-inset-top))',width:'100%',height:'calc(100% - 210px - env(safe-area-inset-top) - env(safe-area-inset-bottom))'};
+        return h('div',{key:e.url+i,style:{position:'relative',height:'100%',scrollSnapAlign:'start',scrollSnapStop:'always',overflow:'hidden'}},
           playing===i&&vs?h('video',{src:vs,autoPlay:true,controls:true,playsInline:true,onError:()=>{setVidFail(f=>Object.assign({},f,{[e.url]:1}));setPlaying(null);setOnlyApp(i)},
-            style:{position:'absolute',left:0,right:0,top:'calc(52px + env(safe-area-inset-top))',width:'100%',height:'calc(100% - 202px - env(safe-area-inset-top) - env(safe-area-inset-bottom))',objectFit:'contain',background:'#000'}}):
-          playing===i&&emb?h('iframe',{src:emb,sandbox:'allow-scripts allow-same-origin allow-presentation',allow:'autoplay; encrypted-media; picture-in-picture; fullscreen',allowFullScreen:true,style:{position:'absolute',left:0,right:0,top:'calc(52px + env(safe-area-inset-top))',bottom:'calc(150px + env(safe-area-inset-bottom))',width:'100%',height:'calc(100% - 202px - env(safe-area-inset-top) - env(safe-area-inset-bottom))',border:0,background:'#000'}}):
+            style:Object.assign({},box,{objectFit:'contain',background:'#000'})}):
+          playing===i&&emb?h('iframe',{src:emb,sandbox:'allow-scripts allow-same-origin allow-presentation',allow:'autoplay; encrypted-media; picture-in-picture; fullscreen',allowFullScreen:true,style:Object.assign({},box,{border:0,background:'#000'})}):
           h(Fragment,null,onlyApp===i?h('div',{style:{position:'absolute',left:12,right:12,bottom:'calc(160px + env(safe-area-inset-bottom))',zIndex:3,display:'flex',alignItems:'center',gap:10,padding:'9px 10px 9px 14px',borderRadius:16,background:'rgba(0,0,0,.72)',backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},
             h('div',{style:{flex:1,minWidth:0,fontSize:13,lineHeight:1.35}},h('b',null,'Plays only in Instagram'),h('br'),h('span',{style:{opacity:.7}},vidFail[e.url]&&macVs?'Your Mac couldn’t get this one.':'Turn on your Mac to watch reels here.')),
             h('button',{onClick:()=>{setOnlyApp(-1);onAction('open',p)},className:'act95',style:{padding:'9px 14px',borderRadius:20,background:'#fff',color:'#000',fontWeight:700,fontSize:13.5}},'▶ Watch'),
             h('button',{onClick:()=>setOnlyApp(-1),'aria-label':'Close',style:{color:'#fff',opacity:.7,display:'flex',padding:4}},Icons.x(16))):null,
-          h('button',{onClick:startPlay,'aria-label':'Play',style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center'}},
-            near&&e.thumb?h('img',{src:e.thumb,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'contain'}}):null,
+          h('button',{onClick:startPlay,'aria-label':'Play',style:Object.assign({},box,{display:'flex',alignItems:'center',justifyContent:'center',padding:'0 18px'})},
+            near&&e.thumb?h('img',{src:e.thumb,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',left:18,right:18,top:0,bottom:0,width:'calc(100% - 36px)',height:'100%',objectFit:'contain',borderRadius:14}}):null,
             h('span',{style:{position:'relative',width:72,height:72,borderRadius:36,background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)',WebkitBackdropFilter:'blur(8px)'}},Icons.play(30,true)))),
-          /* right rail */
-          h('div',{style:{position:'absolute',right:10,bottom:'calc(118px + env(safe-area-inset-bottom))',display:'flex',flexDirection:'column',alignItems:'center',gap:20,zIndex:2}},
-            rail(SI.comment(28),'Caption',()=>onAction('caption',p)),
-            rail(SI.send(27),'Share',()=>onAction('share',p)),
-            rail(SI.done(29,done),done?'Done':'Done?',()=>onDone(p),done),
-            rail(SI.dots(26),'More',()=>onAction('about',p))),
-          /* account + caption */
-          h('div',{style:{position:'absolute',left:0,right:64,bottom:'calc(26px + env(safe-area-inset-bottom))',padding:'0 14px',zIndex:2,textShadow:P.dk?'0 1px 4px rgba(0,0,0,.6)':'none'}},
+          /* account + caption (Done and More are in the top bar) */
+          h('div',{style:{position:'absolute',left:0,right:0,bottom:'calc(26px + env(safe-area-inset-bottom))',padding:'0 18px',zIndex:2}},
             h('div',{style:{display:'flex',alignItems:'center',gap:9}},h(Avatar,{it,size:28}),
-              h('span',{style:{fontSize:14,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
-              h('span',{style:{fontSize:11.5,padding:'2px 7px',borderRadius:6,border:'1px solid '+P.a(.5),fontWeight:600,flexShrink:0}},pl.label)),
-            cap?h('button',{onClick:()=>more&&i===idx?onAction('caption',p):setMore(true),style:{display:'block',textAlign:'left',color:P.fg,fontSize:13.5,lineHeight:1.4,marginTop:8,width:'100%'}},
+              h('span',{style:{fontSize:14.5,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
+              pl.label?h('span',{style:{fontSize:11.5,padding:'2px 7px',borderRadius:6,border:'1px solid '+P.a(.5),fontWeight:600,flexShrink:0}},pl.label):null),
+            cap?h('button',{onClick:()=>more&&i===idx?onAction('caption',p):setMore(true),style:{display:'block',textAlign:'left',color:P.fg,fontSize:14,lineHeight:1.42,marginTop:9,width:'100%'}},
               more&&i===idx?h('span',{style:{display:'-webkit-box',WebkitLineClamp:7,WebkitBoxOrient:'vertical',overflow:'hidden'}},cap)
-                :h(Fragment,null,cap.length>58?cap.slice(0,56).replace(/\s+\S*$/,'')+'… ':cap+' ',cap.length>58?h('span',{style:{opacity:.65}},'more'):null)):null,
-            h('div',{style:{fontSize:11.5,opacity:.7,marginTop:6}},(p.isNew&&!done?'New · ':'')+ago(e.publishedMs))));
-      })),
-    h('div',{style:{position:'absolute',left:0,right:0,top:0,padding:'calc(8px + env(safe-area-inset-top)) 10px 8px',display:'flex',alignItems:'center',gap:8,background:'linear-gradient(to bottom,'+P.shade(.7)+','+P.shade(0)+')',zIndex:3}},
-      h('button',{onClick:onClose,'aria-label':'Close reels',className:'act90',style:{width:40,height:40,display:'flex',alignItems:'center',justifyContent:'center',color:P.fg}},Icons.back(24)),
-      h('div',{style:{fontSize:17,fontWeight:750}},posts[0]&&/youtu/.test(posts[0].e.url||'')?'Videos':'Reels'),h('div',{style:{flex:1}}),
-      h('span',{style:{fontSize:12.5,opacity:.75}},(idx+1)+' / '+posts.length)));
+                :h(Fragment,null,cap.length>90?cap.slice(0,88).replace(/\s+\S*$/,'')+'… ':cap+' ',cap.length>90?h('span',{style:{opacity:.6}},'more'):null)):null,
+            h('div',{style:{fontSize:12,opacity:.6,marginTop:6}},(p.isNew&&!done?'New · ':'')+ago(e.publishedMs)+(done?' · Done':''))));
+      })));
 }
 
 /* ---------- feed links: free feeds turn on with one tap; Instagram / X / Threads get a free bridge feed from
@@ -218,7 +238,7 @@ function FeedSetup({T,platform,accounts,onAutoFeed,onSetFeed,onProfile,onClose,t
 }
 
 /* ---------- the feed ---------- */
-function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,onSave,onOpen,onProfile,onSetFeed,onAutoFeed,notesOf,onNote,toastFn,padTop,padBottom,hidden,emptyHint,look,scrollRef,noReelsBanner,onFixFeeds}){
+function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,onSave,onOpen,onProfile,onSetFeed,onAutoFeed,notesOf,onNote,toastFn,padTop,padBottom,hidden,emptyHint,look,scrollRef,noReelsBanner,onFixFeeds,sectionOf,sectionHead,onArticle,articleUrl}){
   const [open,setOpen]=useState({});const [sheet,setSheet]=useState(null);const [reels,setReels]=useState(null);const [acct,setAcct]=useState(null);const [setup,setSetup]=useState(false);
   accounts=accounts||[];const P=useQ(T);
   const posts=acct?allPosts.filter(p=>p.it.id===acct):allPosts;
@@ -309,15 +329,28 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
           h('span',{style:{display:'flex',width:34,height:34,borderRadius:10,background:IG_RING,alignItems:'center',justifyContent:'center'}},SI.reel(19)),
           h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:700}},platform==='youtube'?'Videos':'Reels'),h('span',{style:{display:'block',fontSize:12,color:P.a(.55)}},videos.length+' video'+(videos.length>1?'s':'')+' · swipe through full screen')),
           Icons.chevR?Icons.chevR(16):null):null,
-        posts.map(card),
+        /* All: a header before each app's posts (posts arrive already grouped by app) */
+        sectionOf&&sectionHead?(()=>{const out=[];let cur=null;const cnt={};posts.forEach(p=>{const k=sectionOf(p);cnt[k]=(cnt[k]||0)+1});
+          posts.forEach((p,i)=>{const k=sectionOf(p);if(k!==cur){cur=k;out.push(sectionHead(k,cnt[k]))}out.push(card(p,i))});return out})():posts.map(card),
         !posts.length?h('div',{style:{textAlign:'center',padding:accounts.length?'36px 30px':'60px 30px',color:P.a(.6),fontSize:14,lineHeight:1.55}},
-          accounts.length?(needFeed.length===accounts.length?'Tap an account above to see its latest posts, or connect feeds to get them here with New counts.':(emptyHint||'No new posts.')):'No accounts here yet — add them in ⋯ → Manage sources.'):null)),
-    reels!=null&&videos.length?toBody(h(Reels,{T,posts:videos,start:reels,isDone,onDone,onAction:act,onClose:()=>setReels(null)})):null,
+          accounts.length?(needFeed.length===accounts.length?'Tap an account above to see its latest posts, or connect feeds to get them here with New counts.':(emptyHint||'No new posts.')):(emptyHint||'No accounts here yet — add them in Accounts.')):null)),
+    reels!=null&&videos.length?toBody(h(Reels,{T,posts:videos,start:reels,isDone,onDone,onAction:act,onClose:()=>setReels(null),onArticle,articleUrl})):null,
     setup?toBody(h(FeedSetup,{T,platform,accounts:needFeed.length?needFeed:accounts,onAutoFeed,onSetFeed,onProfile:it=>{setSetup(false);onProfile(it)},onClose:()=>setSetup(false),toastFn})):null,
     sheet&&sheet.k==='caption'?toBody(h(CaptionSheet,{T,p:sheet.p,note:notesOf(sheet.p.e.url),onNote,onOpen:p=>{setSheet(null);onOpen(p)},onClose:()=>setSheet(null)})):null,
-    sheet&&sheet.k==='about'?toBody(h(AboutSheet,{T,S,p:sheet.p,done:isDone(sheet.p),saved:isSaved(sheet.p.e),onDone,onSave,onOpen,onClose:()=>setSheet(null),toastFn})):null);
+    sheet&&sheet.k==='about'?toBody(h(AboutSheet,{T,S,p:sheet.p,done:isDone(sheet.p),saved:isSaved(sheet.p.e),onDone,onSave,onOpen,onClose:()=>setSheet(null),toastFn,
+      onShare:p=>act('share',p),onCaption:p=>setSheet({k:'caption',p})})):null);
 }
 
 /* its own name: window.InstaSocial belongs to social.js (the browser's YouTube / Instagram / X viewer) */
-window.InstaRoutine={SocialFeed,isSocial,platformOf,isVideoPost,Reels};
+/* the video viewer on its own, with its More and caption sheets (used by My Routine's search results) */
+function ReelsHost({T,S,posts,start,isDone,onDone,isSaved,onSave,onOpen,notesOf,onNote,toastFn,onClose,onArticle,articleUrl}){
+  const [sheet,setSheet]=useState(null);
+  const act=(k,p)=>{if(k==='share')shareText(displayName(p.it)+(platformOf(p.it)?' on '+((PLAT[platformOf(p.it)]||{}).label||''):''),'',p.e.url);else if(k==='open')onOpen(p);else setSheet({k,p})};
+  return h(Fragment,null,
+    toBody(h(Reels,{T,posts,start,isDone,onDone,onAction:act,onClose,onArticle,articleUrl})),
+    sheet&&sheet.k==='caption'?toBody(h(CaptionSheet,{T,p:sheet.p,note:notesOf(sheet.p.e.url),onNote,onOpen:p=>{setSheet(null);onOpen(p)},onClose:()=>setSheet(null)})):null,
+    sheet&&sheet.k==='about'?toBody(h(AboutSheet,{T,S,p:sheet.p,done:isDone(sheet.p),saved:isSaved(sheet.p.e),onDone,onSave,onOpen,onClose:()=>setSheet(null),toastFn,
+      onShare:p=>act('share',p),onCaption:p=>setSheet({k:'caption',p})})):null);
+}
+window.InstaRoutine={SocialFeed,isSocial,platformOf,isVideoPost,Reels,ReelsHost};
 })();

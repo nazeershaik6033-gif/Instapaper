@@ -22,6 +22,36 @@ const PROFILE = {
   mastodon: h => { const m = /^@?([^@\s]+)@([^@\s]+)$/.exec(h); return m ? 'https://' + m[2] + '/@' + m[1] : ''; },
   substack: h => /\./.test(h) ? 'https://' + h : 'https://' + h + '.substack.com',
 };
+// v3 = changes only: {"v":3,"add":{"yt":[],"u":[],"a":[]},"rm":{"yt":[],"u":[],"a":[]},"auto":[...]?}
+// Merged into the current routine-sources.json, so a long list never has to fit in one issue link.
+if (data && data.v === 3) {
+  let cur = { urls: [], accounts: [] };
+  try { cur = JSON.parse(fs.readFileSync(outPath, 'utf8')); } catch { /* no file yet: start empty */ }
+  const side = s => {
+    if (s == null) return { urls: [], accounts: [] };
+    if (typeof s !== 'object' || Array.isArray(s)) fail('changes: "add" and "rm" must be objects');
+    for (const k of ['yt', 'u', 'a']) if (s[k] != null && !Array.isArray(s[k])) fail('changes: "' + k + '" must be a list');
+    const yt = (s.yt || []).map(id => { if (typeof id !== 'string' || !/^UC[\w-]{20,24}$/.test(id)) fail('changes: a YouTube channel id is not valid'); return 'https://www.youtube.com/feeds/videos.xml?channel_id=' + id; });
+    const accounts = (s.a || []).map(r => {
+      if (!Array.isArray(r)) fail('changes: an account is not a list');
+      const platform = CODE[r[0]] || r[0], handle = typeof r[1] === 'string' ? r[1].replace(/^@/, '') : '';
+      const P = PROFILE[platform];
+      return { platform, handle, name: typeof r[2] === 'string' ? r[2] : '', profile: P && handle ? P(handle) : '', feed: typeof r[3] === 'string' ? r[3] : '' };
+    });
+    return { urls: yt.concat(s.u || []), accounts };
+  };
+  const add = side(data.add), rm = side(data.rm);
+  const key = a => a.platform + ':' + String(a.handle || a.feed || '').replace(/^@/, '').toLowerCase();
+  const rmU = new Set(rm.urls), rmA = new Set(rm.accounts.map(key));
+  const urls = (cur.urls || []).filter(u => !rmU.has(u)).concat(add.urls.filter(u => !(cur.urls || []).includes(u)));
+  const byKey = new Map((cur.accounts || []).filter(a => !rmA.has(key(a))).map(a => [key(a), a]));
+  for (const a of add.accounts) {
+    const old = byKey.get(key(a));
+    byKey.set(key(a), Object.assign({}, old || {}, a, { name: a.name || (old && old.name) || '' }));
+  }
+  data = { urls, accounts: [...byKey.values()].map(a => { const o = Object.assign({}, a); if (!o.feed) delete o.feed; return o; }),
+    auto: Array.isArray(data.auto) ? data.auto : cur.auto };
+}
 if (data && data.v === 2) {
   if ((data.yt && !Array.isArray(data.yt)) || (data.u && !Array.isArray(data.u)) || (data.a && !Array.isArray(data.a))) fail('short form: "yt", "u" and "a" must be lists');
   const yt = (data.yt || []).map(id => { if (typeof id !== 'string' || !/^UC[\w-]{20,24}$/.test(id)) fail('short form: a YouTube channel id is not valid'); return 'https://www.youtube.com/feeds/videos.xml?channel_id=' + id; });
