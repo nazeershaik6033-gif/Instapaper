@@ -3403,7 +3403,13 @@ function AaPopover({T,S,update,onClose}){
 }
 
 /* ============================== reader ============================== */
-function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetry,findReq,more,onOpenMore,stack}){
+/* opened from a video's 📄 tab: the page takes the video view's dark gradient whatever the app theme, so the
+   floating top bar melts into it (one screen, two tabs) */
+const STACK_BG='linear-gradient(180deg,#2a2a2e 0%,#141416 45%,#000 100%)';
+const stackTheme=T=>Object.assign({},THEMES.black,{id:'black',fg:'#ececee',meta:'#a1a1a7',sub:'#86868c',card:'rgba(255,255,255,.07)',search:'rgba(255,255,255,.09)',
+  hair:'rgba(255,255,255,.09)',menuBg:'#2a2a2e',sheet:'#1c1c1f'});
+function Reader({a,T:T0,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetry,findReq,more,onOpenMore,stack}){
+  const T=useMemo(()=>stack?stackTheme(T0):T0,[stack?1:0,T0]);
   const stackTop=stack?stack.top:0; // opened from a video's 📄 tab: above the video, under its top bar
   useEffect(()=>{ // Home insights: time spent reading / watching
     const iv=setInterval(()=>{if(window.InstaStats)window.InstaStats.tick(!!a.isVideo,15)},15000);
@@ -3660,8 +3666,8 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
         h('div',{style:{fontSize:14.5,fontWeight:650,lineHeight:1.3,letterSpacing:'-.01em',marginTop:3,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},m.title),
         m.date?h('div',{style:{fontSize:11.5,color:T.sub,marginTop:5}},fmtDate(m.date)):null)))):null;
 
-  return h('div',{style:{position:'fixed',inset:0,zIndex:stack?stack.z:40,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'},className:'fdin'},
-    h('div',{style:{position:'absolute',top:0,left:0,right:0,height:'calc('+(2+stackTop)+'px + '+SAFE_T+')',zIndex:5,background:T.bg}},
+  return h('div',{style:{position:'fixed',inset:0,zIndex:stack?stack.z:40,background:stack?STACK_BG:T.bg,color:T.fg,display:'flex',flexDirection:'column'},className:'fdin'},
+    h('div',{style:{position:'absolute',top:0,left:0,right:0,height:'calc('+(2+stackTop)+'px + '+SAFE_T+')',zIndex:5,background:stack?'transparent':T.bg}},
       h('div',{style:{position:'absolute',bottom:0,left:0,height:2,width:((a.progress||0)*100)+'%',background:T.sub,transition:'width 300ms'}})),
     find?h('div',{className:'fdin',style:{position:'absolute',top:'calc('+(8+stackTop)+'px + '+SAFE_T+')',left:10,right:10,zIndex:45,display:'flex',alignItems:'center',gap:6,background:T.menuBg,border:'1px solid '+T.hair,borderRadius:12,padding:'6px 10px',boxShadow:'0 8px 30px rgba(0,0,0,.28)'}},
       h('span',{style:{display:'flex',color:T.sub,flexShrink:0}},Icons.search(16)),
@@ -3751,7 +3757,8 @@ function Reader({a,T,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetr
         ].map(([l,fn,icon],i)=>h('button',{key:l,onClick:()=>{fn();setBlockPopup(null)},
           style:{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'11px 14px',color:'#ff6b5c',fontSize:13.5,fontWeight:500,borderTop:i?'1px solid #3a3a3f':'none',textAlign:'left'}},
           icon,l)))):null,
-    h('div',{style:{position:'absolute',bottom:0,left:0,right:0,display:'flex',alignItems:'center',justifyContent:'space-around',background:T.bg,borderTop:'1px solid '+T.hair,padding:'5px 6px calc(5px + '+SAFE_B+')'}},
+    h('div',{style:Object.assign({position:'absolute',bottom:0,left:0,right:0,display:'flex',alignItems:'center',justifyContent:'space-around',background:T.bg,borderTop:'1px solid '+T.hair,padding:'5px 6px calc(5px + '+SAFE_B+')'},
+      stack?{background:'linear-gradient(to top,#000 0%,#000 72%,rgba(0,0,0,0) 100%)',borderTop:'none',paddingTop:18}:{})},
       tb(Icons.back(23),()=>onAction('close')),
       tb(Icons.heart(23,a.liked),()=>onAction('like'),{color:a.liked?'#d4564a':T.fg}),
       tb(Icons.archive(23),()=>onAction('archive')),
