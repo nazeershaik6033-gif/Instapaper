@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+<title>My Substack feed</title>
+<link>https://github.com/nazeershaik6033-gif/Instapaper</link>
+<atom:link href="https://raw.githubusercontent.com/nazeershaik6033-gif/Instapaper/social-feed/substack.xml" rel="self" type="application/rss+xml"/>
+<description>My Substack feed, built from the accounts in My Routine and refreshed every 15 minutes.</description>
+<lastBuildDate>Sun, 06 Dec 2026 16:16:05 GMT</lastBuildDate>
+<ttl>15</ttl>
+</channel>
+</rss>
