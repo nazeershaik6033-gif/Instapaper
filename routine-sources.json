@@ -20,7 +20,8 @@
   "https://www.youtube.com/feeds/videos.xml?channel_id=UCKAB3SSR5WnYA_VuDCX5AVQ",
   "https://www.youtube.com/feeds/videos.xml?channel_id=UChjRM_qQAaOAiLNbOGbYcRA",
   "https://www.youtube.com/feeds/videos.xml?channel_id=UCGq-a57w-aPwyi3pW7XLiHw",
-  "https://antifragilethinking.substack.com/feed"
+  "https://antifragilethinking.substack.com/feed",
+  "https://valueeducator.substack.com/feed"
  ],
  "accounts": [
   {
@@ -209,6 +210,13 @@
    "name": "AntiFragile Investing",
    "profile": "https://antifragilethinking.substack.com",
    "feed": "https://antifragilethinking.substack.com/feed"
+  },
+  {
+   "platform": "substack",
+   "handle": "valueeducator",
+   "name": "Value Educator",
+   "profile": "https://valueeducator.substack.com",
+   "feed": "https://valueeducator.substack.com/feed"
   }
  ]
 }
