@@ -187,7 +187,7 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
 }
 
 /* ---------- the deck ---------- */
-function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit,isSaved,onSave,onArticle,articleUrl}){
+function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit,onFavorites,favN,isSaved,onSave,onArticle,articleUrl}){
   const wide=useWide();
   const cfg=(S&&S.feedDeck)||{};
   const allCols=useMemo(()=>buildColumns(items,groups),[items,groups]);
@@ -242,6 +242,8 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
     !wide&&on?h('span',{style:{position:'absolute',left:14,right:14,bottom:-4,height:2.5,borderRadius:2,background:T.accent}}):null);
   const colBtn=c=>railBtn(c.id,c.title,h(ColIcon,{col:c,size:wide?42:30}),()=>jump(c.id),c.id===active,unreadOf(c));
   const round=(icon)=>h('span',{style:{width:wide?42:30,height:wide?42:30,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',background:hexA(T.fg,.08)}},icon);
+  /* ♥ Favorites: first in the bottom row (and the rail); opens Favorites · Posts / Newspaper / Manage */
+  const favBtn=onFavorites?railBtn('_fav','Favorites',h('span',{style:{width:wide?42:30,height:wide?42:30,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',background:'#e0245e',color:'#fff'}},Icons.heart(wide?20:16,true)),onFavorites,false,favN||0):null;
   const tools=[
     railBtn('_add','Accounts',round(Icons.plus(wide?20:16)),onManage),
     railBtn('_set','Settings',round(Icons.gear(wide?20:16)),onSettings)];
@@ -282,7 +284,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
       h('nav',{'aria-label':'Columns',style:{width:82,flexShrink:0,display:'flex',flexDirection:'column',alignItems:'center',padding:'10px 0 calc(10px + env(safe-area-inset-bottom))',gap:2}},
         h('button',{onClick:onHome,'aria-label':'Home',title:'Home',className:'act95',style:{width:44,height:44,borderRadius:14,marginBottom:12,display:'flex',alignItems:'center',justifyContent:'center',
           background:'linear-gradient(135deg,#3ddc97,#1f9d70)',color:'#04140c',fontWeight:900,fontSize:20,fontFamily:'Georgia,serif'}},'I'),
-        h('div',{className:'fdscroll',style:{flex:1,minHeight:0,overflowY:'auto',display:'flex',flexDirection:'column',alignItems:'center',gap:2,width:'100%'}},cols.map(colBtn)),
+        h('div',{className:'fdscroll',style:{flex:1,minHeight:0,overflowY:'auto',display:'flex',flexDirection:'column',alignItems:'center',gap:2,width:'100%'}},favBtn,cols.map(colBtn)),
         tools),
       /* columns */
       cols.length?h('div',{ref:deckRef,className:'fdscroll',style:{flex:1,minWidth:0,display:'flex',gap:8,overflowX:'auto',overflowY:'hidden',padding:'8px 8px calc(8px + env(safe-area-inset-bottom)) 0'}},
@@ -292,7 +294,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
       /* bottom tab bar */
       h('nav',{'aria-label':'Columns',className:'sx',style:{display:'flex',alignItems:'flex-end',gap:0,overflowX:'auto',borderTop:'1px solid '+T.hair,background:T.bg,
           padding:'6px 4px calc(6px + env(safe-area-inset-bottom))',flexShrink:0}},
-        cols.map(colBtn),tools)),
+        favBtn,cols.map(colBtn),tools)),
     menuEl,hiddenEl,
     viewer&&window.InstaRoutine&&window.InstaRoutine.Reels?ReactDOM.createPortal(h(window.InstaRoutine.Reels,{T,posts:viewer.posts,start:viewer.start,
       isDone:p=>!!seen[p.e.url],onDone:p=>seen[p.e.url]?onUnseen([p.e.url]):onSeen([p.e.url]),onAction:viewerAct,onClose:()=>{if(onArticle&&articleUrl)onArticle(null);setViewer(null)},onArticle,articleUrl}),document.body):null,

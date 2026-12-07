@@ -6829,7 +6829,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
     const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
     return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
-  const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
+  const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setFavOn(false);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
     style:{position:'fixed',right:16,bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:45,display:'flex',alignItems:'center',gap:8,height:44,padding:'0 18px',borderRadius:22,
       background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
   if(deckOn){
@@ -6838,6 +6838,9 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
       onManage:()=>{setDeckPeek(true);setRtab('accounts')},
+      /* ♥ Favorites opens over the deck (Posts · Newspaper · Manage); leaving it (♥ or Back to FeedDeck) returns here */
+      onFavorites:FAVX?()=>{vibrate(6);setFavOn(true);setRtab('feed');setDeckPeek(true)}:null,
+      favN:FAVX?(()=>{const ids=new Set(FAVX.favList(brief));return recentPosts(visAll.filter(it=>ids.has(it.id)),todayStart).filter(p=>p.isNew).length})():0,
       onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}));
     return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl);
   }
@@ -6989,7 +6992,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:legacy?toggleSearch:null,searchOn:searchOpen,even:!legacy}),
         syncNote,
         searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
-      !legacy?h(RTX.ControlPill,{T,onFav:FAVX?()=>{vibrate(6);setFavOn(!favOn)}:null,favOn:favMode,
+      !legacy?h(RTX.ControlPill,{T,onFav:FAVX?()=>{vibrate(6);if(favOn&&S&&S.feedDeckMode&&deckPeek){setFavOn(false);setDeckPeek(false);return}setFavOn(!favOn)}:null,favOn:favMode,
         onAll:appList.length>1?()=>{if(favMode){setFavOn(false);if(!allMode)toggleAll();return}toggleAll()}:null,allOn:allMode&&!favMode,onClick:()=>setCtlOpen(true),hidden:barCanHide&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
         parts:favMode?[(FAVX.TABS.find(x=>x[0]===favTab)||[0,''])[1],favItems.length+' account'+(favItems.length===1?'':'s')]:
           [dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
