@@ -404,6 +404,10 @@ async function txAiPolish(S,a,patch,onStep){
     if(sum)patch({txSummary:{text:sum,at:Date.now(),model:aiModelLabel(S)}});
   }finally{delete txPolishing[a.id]}
 }
+/* FeedDeck: the page My Routine opens on (Settings → My Routine) */
+const RT_OPENS=[['fs','All · Full screen','Every post, with the column row on top (default)'],['bar','All · Floating bar','Every post, with the Home-style bar at the bottom'],
+  ['favPosts','Favorites · Posts','Only the accounts you love'],['favPaper','Favorites · Newspaper','Your favorites’ videos printed as a newspaper'],['last','Where I left it','The page you were on last time']];
+const TX_GEMINI_PROMPT='Transcribe everything spoken in this video into clean, readable text in the language it is spoken. Use natural paragraphs. Do NOT add timestamps, speaker labels, or any commentary — output only the spoken words.';
 const TX_WORKFLOW='transcribe.yml';
 /* Where the Whisper job runs: your own Mac as a self-hosted runner (home
    internet, which YouTube doesn't block) or GitHub's servers (blocked). */
@@ -421,7 +425,7 @@ const txStore={
   save(){try{localStorage.setItem(TX_JOBS_KEY,JSON.stringify(this.jobs))}catch(e){}this.subs.forEach(f=>{try{f()}catch(e){}})},
   set(vid,patch){this.jobs={...this.jobs,[vid]:patch===null?undefined:{...(this.jobs[vid]||{}),...patch}};if(patch===null)delete this.jobs[vid];
     const ids=Object.keys(this.jobs).sort((a,b)=>(this.jobs[b].startedAt||0)-(this.jobs[a].startedAt||0));
-    ids.slice(25).forEach(k=>delete this.jobs[k]); // keep the newest 25
+    ids.slice(60).forEach(k=>delete this.jobs[k]); // keep the newest 60 (the newspaper sends a batch at a time)
     this.save()}
 };
 function useTxJob(vid){
@@ -6844,7 +6848,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       if(groups.some(g=>(g.platform||null)===p&&String(g.name||'').trim().toLowerCase()===name.toLowerCase())){toastFn('“'+name+'” already exists');return}
       onBrief(b=>({...b,groups:(b.groups||[]).concat([p?{id:uid(),name,platform:p}:{id:uid(),name}])}));toastFn('Group “'+name+'” created · add accounts to it with +')}};
   /* Manage opened from FeedDeck: the deck's own bar (Manage lit); Home goes back to the deck */
-  const deckLeave=(fav,fs)=>{vibrate(6);try{localStorage.setItem('insta_fd_fav',fav?'1':'0');if(fs)localStorage.setItem('insta_fd_fs','1')}catch(e){}setFavOn(false);setDeckPeek(false)};
+  const deckLeave=(fav,fs)=>{vibrate(6);try{localStorage.setItem('insta_fd_fav',fav?'1':'0');localStorage.setItem('insta_fd_fs',fs?'1':'0');sessionStorage.setItem('insta_fd_back','1')}catch(e){}setFavOn(false);setDeckPeek(false)};
   const deckBack=S&&S.feedDeckMode&&deckPeek&&window.InstaFeedDeck&&window.InstaFeedDeck.FloatBar?ReactDOM.createPortal(h(window.InstaFeedDeck.FloatBar,{T,active:'manage',
     onHome:()=>deckLeave(false),onFav:FAVX?()=>deckLeave(true):null,onFs:()=>deckLeave(false,true),onManage:()=>{setMgTab('accounts');setRtab('accounts')},...deckAdd,items}),document.body):null;
   /* Add / Edit item: also opens over FeedDeck (its + menu) */
@@ -7545,7 +7549,7 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
     if(!S.geminiKey){setError('Gemini needs a free API key — add one in Settings → AI → Google Gemini.');return}
     setError('');setBusy('Transcribing with Gemini…');
     try{
-      const out=await geminiVideo(S.geminiKey,S.geminiModel||'gemini-2.5-flash','Transcribe everything spoken in this video into clean, readable text in the language it is spoken. Use natural paragraphs. Do NOT add timestamps, speaker labels, or any commentary — output only the spoken words.',link,32768,m=>alive.current&&setBusy(m));
+      const out=await geminiVideo(S.geminiKey,S.geminiModel||'gemini-2.5-flash',TX_GEMINI_PROMPT,link,32768,m=>alive.current&&setBusy(m));
       save(out,'Gemini'); // saved even if the window was closed meanwhile
       if(alive.current){setTab('');setDraft(out)}
       toastFn('Gemini transcript saved');
@@ -9679,7 +9683,16 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
         h('div',{style:{display:'flex',gap:6,flexShrink:0}},
           [[false,'Default'],[true,'FeedDeck']].map(o=>h('button',{key:o[1],onClick:()=>set({feedDeckMode:o[0]}),className:'act95 trc','aria-pressed':!!S.feedDeckMode===o[0],
             style:{padding:'8px 12px',borderRadius:16,fontSize:13,fontWeight:600,background:!!S.feedDeckMode===o[0]?T.fg:T.card,color:!!S.feedDeckMode===o[0]?T.bg:T.meta}},o[1])))),
-      head('Opens on'),
+      /* FeedDeck: the page My Routine opens on */
+      S.feedDeckMode?h(Fragment,null,
+        head('My Routine opens on'),
+        h('div',{style:{padding:'0 20px 6px',fontSize:12.5,color:T.sub,lineHeight:1.5}},'The page you land on each time you open My Routine.'),
+        RT_OPENS.map(([v,l,d])=>{const on=(S.rtOpensOn||'fs')===v;
+          return h('button',{key:v,onClick:()=>{vibrate(5);set({rtOpensOn:v})},role:'radio','aria-checked':on,className:'act98',
+            style:{display:'flex',alignItems:'center',gap:12,width:'100%',padding:'10px 20px',textAlign:'left',color:T.fg}},
+            h('span',{style:{width:20,height:20,borderRadius:10,flexShrink:0,boxSizing:'border-box',border:on?'6px solid '+T.accent:'2px solid '+T.meta}}),
+            h('span',{style:{flex:1,minWidth:0}},h('span',{style:{display:'block',fontSize:15.5}},l),h('span',{style:{display:'block',fontSize:12.5,color:T.sub,marginTop:2}},d)))})):null,
+      head('Each app opens on'),
       h('div',{style:{padding:'0 20px 4px',fontSize:12.5,color:T.sub,lineHeight:1.5}},'The tab each app opens on when you go to My Routine or switch apps.'),
       (apps.length?apps:[['youtube','YouTube'],['instagram','Instagram']]).map(([k,l])=>{const cur=routineDefaultTab(S,k);
         return h('div',{key:k,style:{display:'flex',alignItems:'center',gap:12,padding:'10px 20px'}},
@@ -10814,6 +10827,29 @@ function App(){
       patchArticle(a.id,x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));return r},
     /* no automatic transcript: the transcript window (Whisper, Gemini, a website, paste) */
     ask:(e,name)=>{const id=ensureVideoArticle(e,name);if(id)setVidTool({id})},
+    /* Generate transcripts for the paper's videos: Whisper on GitHub (with a token: starts straight away and keeps
+       running if you leave), else Gemini (with a key: one video at a time, here), else one "transcribe" issue for
+       them all (one tap on Submit; the feed job starts them) */
+    can:{gh:!!S.ghToken,gemini:!!S.geminiKey},
+    job:e=>{const vid=ytIdOf(e&&e.url);return vid?txStore.jobs[vid]||null:null},
+    subscribe:f=>{txStore.subs.add(f);return()=>{txStore.subs.delete(f)}},
+    whisper:async(e,name)=>{const vid=ytIdOf(e&&e.url);if(!vid)return;const id=ensureVideoArticle(e,name);
+      await txStart(S,{id,url:'https://www.youtube.com/watch?v='+vid,videoId:vid,title:String(e.title||'')});txStore.set(vid,{batch:true,notified:true})},
+    gemini:async(e,name,onWait)=>{const vid=ytIdOf(e&&e.url);if(!vid)return'';
+      const out=await geminiVideo(S.geminiKey,S.geminiModel||'gemini-2.5-flash',TX_GEMINI_PROMPT,'https://www.youtube.com/watch?v='+vid,32768,onWait);
+      if(String(out||'').trim().length<40)throw new Error('Gemini returned no transcript');
+      const id=ensureVideoArticle(e,name);
+      if(id)patchArticle(id,x=>String(x.transcript||'').trim()?{}:{transcript:String(out).trim(),transcriptSrc:'Gemini',transcriptAt:Date.now(),transcriptTr:{}});
+      return out},
+    requestBatch:list=>{const seen=new Set(),pick=[];
+      list.forEach(x=>{const vid=ytIdOf(x.e&&x.e.url);if(vid&&!seen.has(vid)&&pick.length<20){seen.add(vid);pick.push({x,vid})}});
+      if(!pick.length)return 0;
+      pick.forEach(({x,vid})=>{const id=ensureVideoArticle(x.e,x.name);
+        txStore.set(vid,{id:'auto-'+vid,vid,startedAt:Date.now(),status:'queued',where:'github',step:'Waiting for the feed job to start it…',articleId:id||null,title:String(x.e.title||''),batch:true,notified:true,error:''})});
+      const{owner,repo}=repoSlug();
+      const body=pick.map(o=>'https://www.youtube.com/watch?v='+o.vid).join('\n')+'\n\n(Sent by the app from the Favorites newspaper: the feed job starts the "Transcribe video" workflow for each video. Just tap Submit.)';
+      openExternalUrl('https://github.com/'+owner+'/'+repo+'/issues/new?title='+encodeURIComponent('transcribe: '+pick.length+' video'+(pick.length===1?'':'s')+' for my newspaper')+'&body='+encodeURIComponent(body));
+      return pick.length},
     key:data.articles.reduce((n,a)=>n+(a.isVideo&&a.transcript?String(a.transcript).length+Object.keys(a.transcriptTr||{}).length:0),0)
   };
   const onVideoTool=(e,sourceName,kind)=>{
@@ -10949,7 +10985,7 @@ function App(){
   useTranscribePoller(S,j=>{
     if(j.articleId&&dataRef.current.articles.some(a=>a.id===j.articleId)){
       patchArticle(j.articleId,{transcript:j.text,transcriptSrc:'Whisper'+(j.model?' '+j.model:''),transcriptAt:Date.now(),transcriptTr:{}});
-      toastFn('Transcript ready — open the video to read it');
+      if(!j.batch)toastFn('Transcript ready — open the video to read it'); // the newspaper's batch shows its own progress
       return;
     }
     update(d=>{
