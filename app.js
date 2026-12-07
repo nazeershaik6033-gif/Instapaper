@@ -3403,11 +3403,11 @@ function AaPopover({T,S,update,onClose}){
 }
 
 /* ============================== reader ============================== */
-/* opened from a video's 📄 tab: the page takes the video view's dark gradient whatever the app theme, so the
-   floating top bar melts into it (one screen, two tabs) */
-const STACK_BG='linear-gradient(180deg,#2a2a2e 0%,#141416 45%,#000 100%)';
+/* opened from a video's 📄 tab: the page takes the video view's flat black whatever the app theme, so the
+   top bar, the page and the bottom bar are one colour (one screen, two tabs) */
+const STACK_BG='#000'; // flat black, the same as the video view and its top bar
 const stackTheme=T=>Object.assign({},THEMES.black,{id:'black',fg:'#ececee',meta:'#a1a1a7',sub:'#86868c',card:'rgba(255,255,255,.07)',search:'rgba(255,255,255,.09)',
-  hair:'rgba(255,255,255,.09)',menuBg:'#2a2a2e',sheet:'#1c1c1f'});
+  hair:'rgba(255,255,255,.09)',menuBg:'#1c1c1f',sheet:'#141416'});
 function Reader({a,T:T0,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onRetry,findReq,more,onOpenMore,stack}){
   const T=useMemo(()=>stack?stackTheme(T0):T0,[stack?1:0,T0]);
   const stackTop=stack?stack.top:0; // opened from a video's 📄 tab: above the video, under its top bar
@@ -3758,7 +3758,7 @@ function Reader({a,T:T0,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onR
           style:{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'11px 14px',color:'#ff6b5c',fontSize:13.5,fontWeight:500,borderTop:i?'1px solid #3a3a3f':'none',textAlign:'left'}},
           icon,l)))):null,
     h('div',{style:Object.assign({position:'absolute',bottom:0,left:0,right:0,display:'flex',alignItems:'center',justifyContent:'space-around',background:T.bg,borderTop:'1px solid '+T.hair,padding:'5px 6px calc(5px + '+SAFE_B+')'},
-      stack?{background:'linear-gradient(to top,#000 0%,#000 72%,rgba(0,0,0,0) 100%)',borderTop:'none',paddingTop:18}:{})},
+      stack?{background:'#000',borderTop:'1px solid rgba(255,255,255,.08)'}:{})},
       tb(Icons.back(23),()=>onAction('close')),
       tb(Icons.heart(23,a.liked),()=>onAction('like'),{color:a.liked?'#d4564a':T.fg}),
       tb(Icons.archive(23),()=>onAction('archive')),
@@ -5934,6 +5934,12 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const RTX=window.InstaRoutineTabs;
   const [rtab,setRtabS]=useState(()=>{try{const v=localStorage.getItem('insta_rt_tab');return['feed','reels','legacy','accounts'].includes(v)?v:'feed'}catch(e){return'feed'}});
   const [fGrp,setFGrp]=useState('all'); // Feed / Reels: one group of the selected app, or all
+  /* ♥ Favorites (bottom bar): Posts · Newspaper · Manage, remembered */
+  const FAVX=window.InstaFavorites;
+  const [favOn,setFavOnS]=useState(()=>{try{return localStorage.getItem('insta_rt_fav')==='1'}catch(e){return false}});
+  const setFavOn=v=>{setBarHidden(false);setFavOnS(v);try{localStorage.setItem('insta_rt_fav',v?'1':'0')}catch(e){}};
+  const [favTab,setFavTabS]=useState(()=>{try{const v=localStorage.getItem('insta_rt_favtab');return['posts','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
+  const setFavTab=v=>{if(v!==favTab)vibrate(6);setBarHidden(false);setFavTabS(v);try{localStorage.setItem('insta_rt_favtab',v)}catch(e){}};
   const [ctlOpen,setCtlOpen]=useState(false); // the bottom sheet with every control
   const [tabDir,setTabDir]=useState(''); // 'R' / 'L': which way the new tab glides in
   const [barHidden,setBarHidden]=useState(false); // Feed: the tab row slides away while you scroll down
@@ -6262,6 +6268,20 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const playlistPosts=()=>recentPosts(vis,todayStart).filter(p=>ytIdOf(p.e.url)&&!seenMap[p.e.url]).sort((a,b)=>(a.e.publishedMs||0)-(b.e.publishedMs||0));
   const paperPosts=()=>recentPosts(vis,todayStart).filter(p=>ytIdOf(p.e.url)&&!isShortEntry(p.e)).sort((a,b)=>(a.e.publishedMs||0)-(b.e.publishedMs||0));
   const doneEarlier=p=>{if(seenMap[p.e.url])unSeen(p.e.url);else{markSeen([p.e.url]);vibrate(8)}};
+  /* Favorites › Newspaper: every post published between from and to (the feeds now + the past days kept in the log),
+     from the given accounts (null = all); unsubscribed accounts are left out */
+  const rangePosts=(from,to,ids)=>{const want=ids?new Set(ids):null;const byId=new Map(items.map(x=>[x.id,x]));
+    const ok=it=>!!it&&!it.muted&&srcOf(it)!=='web'&&(!want||want.has(it.id));
+    const m=new Map();const put=(e,it,earlier)=>{if(!e||!e.url||m.has(e.url))return;const t=e.publishedMs||0;if(t<from||t>to)return;m.set(e.url,{e,it,isNew:!seenMap[e.url],earlier})};
+    for(const it of items){if(!ok(it))continue;for(const e of ((feeds[it.id]||{}).entries||[]))put(e,it,false)}
+    for(const en of briefLog)for(const li of (en.items||[])){const full=byId.get(li.id);if(!ok(full))continue;for(const e of (li.entries||[]))put(e,full,true)}
+    return[...m.values()].sort((a,b)=>(b.e.publishedMs||0)-(a.e.publishedMs||0))};
+  /* tap a channel's name → Subscribe / Unsubscribe (hides its updates; it stays in its group, dimmed) */
+  const setSubscribed=(it,on)=>{onBrief(b=>({...b,items:(b.items||[]).map(x=>x.id===it.id?{...x,muted:on?undefined:true}:x)}));
+    toastFn(on?'Subscribed to '+String(it.name||'this account'):'Unsubscribed · '+String(it.name||'its')+' updates are hidden')};
+  const favIdsNow=FAVX?FAVX.favList(brief):[];
+  const isFavIt=it=>favIdsNow.includes(it.id);
+  const flipFav=it=>{if(!FAVX)return;const on=isFavIt(it);FAVX.toggleFav(onBrief,it.id);toastFn(on?'Removed from Favorites':'Added to Favorites')};
   const shortsBtn=gid=>{if(!groupItems(gid).some(hasFeed))return null;const n=groupNewCount(groupItems(gid));
     return h('button',{onClick:()=>openShorts(gid),className:'act95','aria-label':'Shorts'+(n?', '+n+' new':''),
       style:{display:'flex',alignItems:'center',gap:4,flexShrink:0,padding:'5px 10px',borderRadius:14,background:n?T.accent:hexA(T.accent,.12),color:n?'#fff':T.accent,fontSize:12,fontWeight:700,whiteSpace:'nowrap'}},Icons.play(11,true),n?'Shorts · '+n+' new':'Shorts')};
@@ -6288,8 +6308,12 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     if(f.kind==='telegram'&&!patch.handle)toastFn('Couldn\'t read that Telegram handle');
     // Add/patch the item immediately — never block the sheet on the network.
     let itemId=f.id;
-    if(f.id)onBrief(b=>{const cur=b.items.find(x=>x.id===f.id);if(!cur)return b;const r=platGroupFix(b,{...cur,...patch});return{...r.b,items:r.b.items.map(x=>x.id===f.id?r.it:x)}});
-    else{itemId=uid();const ni={id:itemId,groupId:f.groupId||null,addedAt:Date.now(),...patch};onBrief(b=>{const r=platGroupFix(b,ni);return{...r.b,items:r.b.items.concat([r.it])}});
+    /* the group from the sheet: an existing one (any app: platGroupFix files it under that name in this app), or a new name */
+    const withGroup=(b,it)=>{const nm=String(f.newGroup||'').trim();if(!nm)return{b,it:'groupId' in f?{...it,groupId:f.groupId||null}:it};
+      const p=platOfItem(it),gs=b.groups||[];const ex=gs.find(g=>(g.platform||null)===(p||null)&&String(g.name||'').trim().toLowerCase()===nm.toLowerCase());
+      if(ex)return{b,it:{...it,groupId:ex.id}};const ng=p?{id:uid(),name:nm,platform:p}:{id:uid(),name:nm};return{b:{...b,groups:gs.concat([ng])},it:{...it,groupId:ng.id}}};
+    if(f.id)onBrief(b=>{const cur=b.items.find(x=>x.id===f.id);if(!cur)return b;const g=withGroup(b,{...cur,...patch});const r=platGroupFix(g.b,g.it);return{...r.b,items:r.b.items.map(x=>x.id===f.id?r.it:x)}});
+    else{itemId=uid();const ni={id:itemId,groupId:f.groupId||null,addedAt:Date.now(),...patch};onBrief(b=>{const g=withGroup(b,ni);const r=platGroupFix(g.b,g.it);return{...r.b,items:r.b.items.concat([r.it])}});
       /* a new Substack also goes to Blogs (the app shell owns the blog list) */
       if(patch.platform==='substack'&&patch.feedUrl)window.dispatchEvent(new CustomEvent('insta-add-blogs',{detail:[{platform:'blog',feed:patch.feedUrl,site:patch.url,name:patch.socialHandle}]}))}
     setEdit(null);
@@ -6823,6 +6847,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     /* One row of source chips (only sources you follow, each with its New count) · ☰ group & day filter · ⋯ */
     const presentSrcs=appList;
     const legacy=!RTX||rtab==='legacy';
+    const favMode=!!(FAVX&&favOn&&!legacy); // ♥ Favorites is open
+    const barCanHide=favMode?favTab==='posts':rtab==='feed'; // the header and pill slide away while this tab scrolls
     /* All (Feed / Reels): every app at once, one section per app */
     const allMode=!legacy&&rsrc==='all'&&appList.length>1;
     const srcK=allMode?'all':appK;
@@ -6849,7 +6875,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       const c=feeds[it.id];const n=(c&&c.entries||[]).length;
       return{it,feed:hasFeed(it),posts:posts.filter(p=>p.it.id===it.id).length,newN:posts.filter(p=>p.it.id===it.id&&p.isNew).length,entries:n}})
       /* YouTube in the feed: a circle only for channels with videos in this period (or the day you picked) */
-      .filter(a=>isSocSrc||a.posts>0):[];
+      .filter(a=>isSocSrc||a.posts>0)
+      .concat(items.filter(it=>it.muted&&!snoozedNow(it.id)&&srcOf(it)===srcK&&inGrp(it)).map(it=>({it,feed:hasFeed(it),posts:0,newN:0,entries:0,unsub:true}))):[];
     const plN=playlistPosts().length;
     const glass={background:lsh(.62),backdropFilter:'blur(14px)',WebkitBackdropFilter:'blur(14px)',color:T.fg,border:'1px solid rgba(255,255,255,.28)',touchAction:'manipulation'};
     /* YouTube, Instagram and Web carry their name; the rest are known by their icon */
@@ -6888,10 +6915,35 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         sentRecently?'Sent · '+unsyncN+' source'+(unsyncN===1?'':'s')+' added within ~10 min':unsyncN+' source'+(unsyncN===1?' isn’t':'s aren’t')+' on your feed server'),
       h('span',{style:{flexShrink:0,fontWeight:750,color:T.accent}},sentRecently?'Resend':'Send')):null;
     const TBH=(RTX?(legacy?44:96):0)+NBH,SRH=RTX&&searchOpen?54:0; // title + tab row (Feed / Reels), just the tab row (Legacy), and the search field under it
-    const padTop=legacy?(hdrMin?60:(circlesRow?176:92))+TBH+SRH:TBH+SRH+(rtab==='reels'?0:8);
-    const goRt=d=>{const ks=rtTabs.map(x=>x[0]),i=ks.indexOf(rtab),n=i+d;if(i<0||n<0||n>=ks.length)return;setRtab(ks[n])};
+    const padTop=legacy?(hdrMin?60:(circlesRow?176:92))+TBH+SRH:TBH+SRH+(rtab==='reels'&&!favMode?0:8);
+    const goRt=d=>{if(favMode){const fk=FAVX.TABS.map(x=>x[0]),fi=fk.indexOf(favTab),fn=fi+d;if(fn>=0&&fn<fk.length)setFavTab(fk[fn]);return}
+      const ks=rtTabs.map(x=>x[0]),i=ks.indexOf(rtab),n=i+d;if(i<0||n<0||n>=ks.length)return;setRtab(ks[n])};
     const SPRING='transform 520ms cubic-bezier(.22,1.25,.36,1), opacity 280ms ease';
     /* swipe left anywhere — or right from the left edge, like iPhone back — returns to the My Routine list */
+    /* ♥ Favorites: its own three tabs replace Feed · Reels · Accounts · Legacy while it is open */
+    const favItems=favMode?favIdsNow.map(id=>items.find(x=>x.id===id)).filter(it=>it&&!snoozedNow(it.id)):[];
+    const favLive=favItems.filter(it=>!it.muted);
+    const favPostsAll=favMode?(()=>{let p=recentPosts(favLive,todayStart);if(!p.length)p=recentPosts(favLive,Date.now()-2*86400000);return p.slice(0,150)})():[];
+    const favAcct=favMode?favItems.map(it=>it.muted?{it,feed:hasFeed(it),posts:0,newN:0,entries:0,unsub:true}:
+      {it,feed:hasFeed(it),posts:favPostsAll.filter(p=>p.it.id===it.id).length,newN:favPostsAll.filter(p=>p.it.id===it.id&&p.isNew).length,entries:((feeds[it.id]||{}).entries||[]).length}):[];
+    const favPadB='calc(84px + env(safe-area-inset-bottom))';
+    const favSuggestEl=favMode?h(FAVX.FavSuggest,{T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn}):null;
+    const favEl=!favMode?null:favTab==='paper'?h(FAVX.FavPaper,{key:'fav-paper',T,S,brief,items,groups,favIds:favIdsNow.filter(id=>favLive.some(it=>it.id===id)),getPosts:rangePosts,
+        dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop,padBottom:favPadB,toastFn})
+      :favTab==='manage'?h(FAVX.FavManage,{key:'fav-manage',T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn,padTop,padBottom:favPadB})
+      :SOC?h(SOC.SocialFeed,{key:'fav-posts',T,S,posts:favPostsAll,accounts:favAcct,toastFn,hidden:!!overlayOpen,padTop,padBottom:favPadB,look:'cards',noReelsBanner:true,scrollRef:feedScrollRef,
+        platform:'all',isDone:p=>!!seenMap[p.e.url],onDone:p=>shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
+        onProfile:it=>openExternalUrl(it.url),onSetFeed:(it,url)=>linkFeed(it,{kind:'rss',feedUrl:url}),onAutoFeed:autoFeed,
+        notesOf:url=>(brief.notes||{})[url]||'',onNote:(url,t)=>onBrief(b=>{const n=Object.assign({},b.notes||{});if(t)n[url]=t;else delete n[url];return{...b,notes:n}}),
+        onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||'',
+        onSubscribe:setSubscribed,isFav:isFavIt,onFav:flipFav,
+        topSlot:favItems.length?null:h(Fragment,null,
+          h('div',{style:{padding:'10px 22px 16px',textAlign:'center'}},
+            h('div',{style:{fontSize:20,fontWeight:800,marginBottom:6}},'Your Favorites'),
+            h('div',{style:{fontSize:14,color:T.sub,lineHeight:1.5,marginBottom:12}},'Pick the accounts you never want to miss, from YouTube, Instagram, X, Telegram and more. Their posts show here, and in a daily newspaper.'),
+            h('button',{onClick:()=>setFavTab('manage'),className:'act95',style:{padding:'10px 20px',borderRadius:20,background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700}},'Choose accounts')),
+          favSuggestEl),
+        emptyHint:favItems.length?'No new posts from your favorites today.':' '}):null;
     const swipeBack={
       onTouchStart:e=>{if(e.touches.length!==1){todaySwipe.current.on=false;return}const t=e.touches[0];const inRow=!!(e.target&&e.target.closest&&e.target.closest('.sx,input,textarea'));
         todaySwipe.current={x:t.clientX,y:t.clientY,edge:t.clientX<28,on:t.clientX<28||!inRow}},
@@ -6901,13 +6953,14 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         if(dx<0||s.edge){vibrate(6);setView('manage')}}};
     const layer=h('div',Object.assign({'data-noswipe':'1',style:{position:'fixed',inset:0,zIndex:30,background:T.bg,color:T.fg,fontFamily:UIF,display:overlayOpen?'none':'block'}},swipeBack),
       h('div',{key:'rt-'+rtab,className:tabDir?'rt-tab'+tabDir:'',style:{position:'absolute',inset:0}},
-      searchResultsEl(padTop,legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(84px + env(safe-area-inset-bottom))')||(SOC&&socLayout==='feed'?h(SOC.SocialFeed,{key:'soc-'+srcK+grp+(dayObj?dayObj.key:'')+(legacy?'':'-cards'),T,S,posts,accounts,toastFn,hidden:!!overlayOpen,padTop,
+      searchResultsEl(padTop,legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(84px + env(safe-area-inset-bottom))')||favEl||(SOC&&socLayout==='feed'?h(SOC.SocialFeed,{key:'soc-'+srcK+grp+(dayObj?dayObj.key:'')+(legacy?'':'-cards'),T,S,posts,accounts,toastFn,hidden:!!overlayOpen,padTop,
         padBottom:legacy?'calc(12px + env(safe-area-inset-bottom))':'calc(84px + env(safe-area-inset-bottom))',look:legacy?'':'cards',noReelsBanner:!legacy,scrollRef:legacy?null:feedScrollRef,onFixFeeds:legacy?null:()=>setRtab('accounts'),
         platform:srcK,isDone:p=>!!seenMap[p.e.url],onDone:p=>p.earlier?doneEarlier(p):shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
         onProfile:it=>openExternalUrl(it.url),onSetFeed:(it,url)=>linkFeed(it,{kind:'rss',feedUrl:url}),onAutoFeed:autoFeed,
         notesOf:url=>(brief.notes||{})[url]||'',onNote:(url,t)=>onBrief(b=>{const n=Object.assign({},b.notes||{});if(t)n[url]=t;else delete n[url];return{...b,notes:n}}),
         emptyHint:dayObj?'Nothing from these accounts that day.':'No new posts today.',
         onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||'',
+        onSubscribe:legacy?null:setSubscribed,isFav:FAVX?isFavIt:null,onFav:FAVX?flipFav:null,
         sectionOf:allMode?p=>srcOf(p.it):null,
         sectionHead:allMode?(k,n)=>{const l=(SRC_DEF.find(x=>x[0]===k)||[0,k])[1];const nn=srcNew(k);
           return h('button',{key:'sec-'+k,onClick:()=>{vibrate(6);pickApp(k);setFGrp('all');setTodayAcct(null)},className:'act98',
@@ -6922,18 +6975,24 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),onTool:vtool,txOf}))),
       /* Feed / Reels: the tab row (it slides away while you scroll the feed), search under it, and the pill that opens every control */
       RTX?h('div',{style:{position:'absolute',left:0,right:0,top:0,zIndex:6,paddingTop:SAFE_T,color:T.fg,
-          background:rtab==='reels'&&!searchOpen?'linear-gradient(to bottom,'+lsh(.8)+','+lsh(0)+')':lsh(.9),backdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',WebkitBackdropFilter:rtab==='feed'||searchOpen?'blur(18px)':'none',
-          transform:rtab==='feed'&&barHidden&&!searchOpen?'translateY(-100%)':'none',transition:'transform 300ms cubic-bezier(.2,.9,.2,1)'}},
+          background:rtab==='reels'&&!favMode&&!searchOpen?'linear-gradient(to bottom,'+lsh(.8)+','+lsh(0)+')':(favMode&&favTab==='paper'?lsh(.97):lsh(.9)),backdropFilter:rtab==='feed'||favMode||searchOpen?'blur(18px)':'none',WebkitBackdropFilter:rtab==='feed'||favMode||searchOpen?'blur(18px)':'none',
+          transform:barCanHide&&barHidden&&!searchOpen?'translateY(-100%)':'none',transition:'transform 300ms cubic-bezier(.2,.9,.2,1)'}},
         /* Feed / Reels: the title with search and settings, then the tabs spread evenly; the account circles follow in the feed */
-        !legacy?h('div',{style:{display:'flex',alignItems:'center',gap:10,height:52,padding:'0 14px 0 18px'}},
-          h('div',{style:{flex:1,minWidth:0,fontSize:26,fontWeight:800,letterSpacing:'-.02em'}},'My Routine'),
+        !legacy?h('div',{style:{display:'flex',alignItems:'center',gap:10,height:52,padding:onHome?'0 14px 0 10px':'0 14px 0 18px'}},
+          /* Home lives in the header now (it used to be first in the bottom bar) */
+          onHome?h('button',{onClick:onHome,'aria-label':'Home screen',title:'Home',className:'act90',style:{width:38,height:38,borderRadius:19,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',background:lfa(.07),color:T.fg}},Icons.home(18)):null,
+          h('div',{style:{flex:1,minWidth:0,fontSize:26,fontWeight:800,letterSpacing:'-.02em',display:'flex',alignItems:'center',gap:8}},
+            favMode?h('span',{style:{display:'flex',color:'#e0245e'}},Icons.heart(22,true)):null,favMode?'Favorites':'My Routine'),
           h('button',{onClick:toggleSearch,'aria-label':searchOpen?'Close search':'Search',className:'act90',style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',background:searchOpen?T.fg:lfa(.07),color:searchOpen?T.bg:T.fg}},searchOpen?Icons.x(17):Icons.search(17)),
           onRoutineSettings?h('button',{onClick:onRoutineSettings,'aria-label':'My Routine settings',className:'act90',style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',background:lfa(.07),color:T.fg}},Icons.gear(18)):null):null,
+        favMode?h(RTX.RoutineTabBar,{T,tabs:FAVX.TABS,active:favTab,onTab:setFavTab,even:true}):
         h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:legacy?toggleSearch:null,searchOn:searchOpen,even:!legacy}),
         syncNote,
         searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
-      !legacy?h(RTX.ControlPill,{T,onHome:onHome||null,onAll:appList.length>1?toggleAll:null,allOn:allMode,onClick:()=>setCtlOpen(true),hidden:rtab==='feed'&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
-        parts:[dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
+      !legacy?h(RTX.ControlPill,{T,onFav:FAVX?()=>{vibrate(6);setFavOn(!favOn)}:null,favOn:favMode,
+        onAll:appList.length>1?()=>{if(favMode){setFavOn(false);if(!allMode)toggleAll();return}toggleAll()}:null,allOn:allMode&&!favMode,onClick:()=>setCtlOpen(true),hidden:barCanHide&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
+        parts:favMode?[(FAVX.TABS.find(x=>x[0]===favTab)||[0,''])[1],favItems.length+' account'+(favItems.length===1?'':'s')]:
+          [dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
       !legacy?null:
       /* the › tab that brings the header back */
       h('button',{onClick:()=>setHdrMin(false),'aria-label':'Show the header','aria-hidden':!hdrMin,tabIndex:hdrMin?0:-1,className:'act90',
@@ -7173,7 +7232,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       h(ARow,{T,icon:Icons.checkCircle(21,doneIds.includes(act.id)),label:doneIds.includes(act.id)?'Mark not done':'Mark done',onClick:()=>{toggle(act.id);setAct(null)}}),
       h(ARow,{T,icon:Icons.pencil(21),label:'Edit',onClick:()=>{const it=act;setAct(null);setEdit(it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId})}}),
       h(ARow,{T,icon:Icons.folder(21),label:'Move to group…',onClick:()=>{const it=act;setAct(null);setMoveIt(it)}}),
-      h(ARow,{T,icon:Icons.bell(21,false),label:'Mute',sub:'Hide it everywhere except Accounts',onClick:()=>{const id=act.id;setAct(null);onBrief(b=>({...b,items:b.items.map(x=>x.id===id?{...x,muted:true}:x)}));toastFn('Muted · unmute it in Accounts')}}),
+      h(ARow,{T,icon:Icons.bell(21,false),label:'Unsubscribe',sub:'Hide its updates; it stays in its group, dimmed',onClick:()=>{const id=act.id;setAct(null);onBrief(b=>({...b,items:b.items.map(x=>x.id===id?{...x,muted:true}:x)}));toastFn('Unsubscribed · subscribe again from its name or in Accounts')}}),
       h(ARow,{T,icon:Icons.calendar(21),label:'Snooze 1 hour',onClick:()=>{snooze(act.id,3600000);setAct(null)}}),
       h(ARow,{T,icon:Icons.moon(21),label:'Snooze until tomorrow',onClick:()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()+1);snooze(act.id,Math.max(60000,d.getTime()-Date.now()));setAct(null)}}),
       h(ARow,{T,icon:Icons.trash(21),label:'Delete',danger:true,onClick:()=>{removeItem(act.id);setAct(null)}})):null,
@@ -7222,6 +7281,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           :edit.kind==='telegram'?'Public channel only (t.me/<name> or @name). The brief shows its new posts.'
           :edit.kind==='rss'?'Any RSS/Atom feed — a news site, blog, Substack, subreddit (.../.rss), or an X/Instagram bridge URL.'
           :'A site or app shortcut — opens in your browser. Use this for accounts with no public feed (Instagram, X, WhatsApp).'),
+        /* the group is picked right here: every group in the app, search by typing, or create a new one */
+        RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
         h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null);
 }
 
