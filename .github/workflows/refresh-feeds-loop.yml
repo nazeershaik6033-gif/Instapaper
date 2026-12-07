@@ -167,17 +167,24 @@ jobs:
               gh issue close "$n" --repo "$GITHUB_REPOSITORY" || true
             done
           }
-          # "transcribe: <video id>" issues you opened (the app's "Transcribe on GitHub" without a token): start the
-          # "Transcribe video" workflow for that video; the app picks the result up from transcripts-data.
+          # "transcribe: …" issues you opened (the app's "Transcribe on GitHub" without a token, or the Favorites
+          # newspaper's "Generate transcripts", which lists up to 20 videos in one issue): start the "Transcribe video"
+          # workflow for each video; the app picks the results up from transcripts-data.
           apply_transcribe() {
             gh issue list --repo "$GITHUB_REPOSITORY" --state open --author "$GITHUB_REPOSITORY_OWNER" --limit 10 --json number,title \
                 --jq '[.[] | select(.title | ascii_downcase | startswith("transcribe"))] | sort_by(.number) | .[].number' |
             while read -r n; do
               text=$(gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json title,body --jq '.title + " " + .body')
-              vid=$(printf '%s' "$text" | grep -oE '(v=|youtu\.be/|shorts/|live/|transcribe: *)[A-Za-z0-9_-]{11}' | head -1 | grep -oE '[A-Za-z0-9_-]{11}$' || true)
-              if [ -n "$vid" ] && gh workflow run transcribe.yml --repo "$GITHUB_REPOSITORY" --ref main \
-                   -f "url=https://www.youtube.com/watch?v=$vid" -f "request_id=auto-$vid" -f runner=github -f model=base; then
-                msg="Started transcribing $vid. The app shows the transcript when it's ready (usually a few minutes)."
+              vids=$(printf '%s' "$text" | grep -oE '(v=|youtu\.be/|shorts/|live/|transcribe: *)[A-Za-z0-9_-]{11}' | grep -oE '[A-Za-z0-9_-]{11}$' | awk '!seen[$0]++' | head -20 || true)
+              ok=0; bad=0
+              for vid in $vids; do
+                if gh workflow run transcribe.yml --repo "$GITHUB_REPOSITORY" --ref main \
+                     -f "url=https://www.youtube.com/watch?v=$vid" -f "request_id=auto-$vid" -f runner=github -f model=base; then
+                  ok=$((ok + 1))
+                else bad=$((bad + 1)); fi
+              done
+              if [ "$ok" -gt 0 ]; then
+                msg="Started transcribing $ok video(s)$([ "$bad" -gt 0 ] && echo ", $bad could not start"). The app shows each transcript when it's ready (usually a few minutes)."
               else msg="Not started: no YouTube video id found, or the workflow could not start."; fi
               echo "transcribe #$n: $msg"
               gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "$msg" || true

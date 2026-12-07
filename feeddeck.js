@@ -261,14 +261,18 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const active=cols.some(c=>c.id===act)?act:(cols[0]?cols[0].id:'');
   /* phones: My Routine opens on All with a floating bar (Home · ♥ Favorites · + · ⛶ Full screen · Manage) and no column row.
      Full screen hides the floating bar and brings back the column row; ⤢ in the header (next to Home) leaves it */
-  const [fs,setFsS]=useState(()=>{try{return localStorage.getItem('insta_fd_fs')==='1'}catch(e){return false}});
+  /* where My Routine opens (Settings → My Routine → Opens on): All in full screen (default), All with the floating bar,
+     Favorites › Posts or Newspaper, or where you left it. Coming back from the deck's Manage page always returns where you were. */
+  const [openOn]=useState(()=>{let back=false;try{back=sessionStorage.getItem('insta_fd_back')==='1';sessionStorage.removeItem('insta_fd_back')}catch(e){}
+    const o=(S&&S.rtOpensOn)||'fs';return back||o==='last'?'':o});
+  const [fs,setFsS]=useState(()=>{if(openOn)return openOn==='fs';try{return localStorage.getItem('insta_fd_fs')==='1'}catch(e){return false}});
   const setFs=v=>{vibrate(6);setFsS(v);try{localStorage.setItem('insta_fd_fs',v?'1':'0')}catch(e){}};
-  useEffect(()=>{if(!fs&&allCols.some(c=>c.id==='all')&&!hidden.has('all'))setActS('all')},[]); // opens on All
+  useEffect(()=>{if((!fs||openOn==='fs')&&allCols.some(c=>c.id==='all')&&!hidden.has('all'))setActS('all')},[]); // opens on All
   /* ♥ Favorites lives inside the deck: Posts (a FeedDeck column of your favorite accounts) · Newspaper · Manage, same bar */
   const hasFav=!!(favPaper||favManage||favItems);
-  const [fav,setFavS]=useState(()=>{try{return hasFav&&localStorage.getItem('insta_fd_fav')==='1'}catch(e){return false}});
+  const [fav,setFavS]=useState(()=>{if(openOn)return hasFav&&/^fav/.test(openOn);try{return hasFav&&localStorage.getItem('insta_fd_fav')==='1'}catch(e){return false}});
   const setFav=v=>{setFavS(v);try{localStorage.setItem('insta_fd_fav',v?'1':'0')}catch(e){}};
-  const [favTab,setFavTabS]=useState(()=>{try{const v=localStorage.getItem('insta_fd_favtab');return['posts','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
+  const [favTab,setFavTabS]=useState(()=>{if(openOn==='favPosts')return'posts';if(openOn==='favPaper')return'paper';try{const v=localStorage.getItem('insta_fd_favtab');return['posts','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
   const setFavTab=v=>{setFavTabS(v);try{localStorage.setItem('insta_fd_favtab',v)}catch(e){}};
   const favCol=useMemo(()=>({id:'fav',title:'Favorites',app:'fav',items:favItems||[]}),[favItems]);
   const [menu,setMenu]=useState(null);

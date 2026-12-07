@@ -186,6 +186,9 @@ async function aiTopics(S,posts){
    the video (saved), else the GitHub server copy, else the captions, and are saved with the video. Each
    story has a "Watch video" link that plays it inside the app. Other apps' posts print as briefs. */
 const txTried={}; // url → when a transcript was last looked for without luck (no retry for 10 min)
+const autoSent={}; // video id → sent to Whisper automatically this session (once each)
+const AUTO_KEY='insta_fav_paper_auto';
+const txBusy=j=>!!j&&(j.status==='queued'||j.status==='running');
 const LANGS_KEY='insta_fav_paper_lang';
 const PAPER_LANGS=['Telugu','Hindi','English'];
 const INDIC_SERIF="'Noto Serif Telugu','Noto Serif Devanagari'";
@@ -207,6 +210,12 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
   const [trBusy,setTrBusy]=useState({}); // url → progress text while translating
   const [allBusy,setAllBusy]=useState(false);
   const [fOpen,setFOpenS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_f')==='1'}catch(e){return false}}); // filters shown, or folded into one line
+  const [only,setOnly]=useState(''); // an account ring tapped: the paper shows only that account
+  const [auto,setAutoS]=useState(()=>{try{return localStorage.getItem(AUTO_KEY)!=='0'}catch(e){return true}}); // send new videos to Whisper by itself
+  const [gen,setGen]=useState(null); // {i,n,label} while Gemini works through the list
+  const genStop=useRef(false);
+  const [,setJobTick]=useState(0); // transcript jobs changed (queued → running → done)
+  useEffect(()=>tx&&tx.subscribe?tx.subscribe(()=>setJobTick(t=>t+1)):undefined,[!!tx]);
   useEffect(()=>{const iv=setInterval(()=>setTick(t=>t+1),5*60000);return()=>clearInterval(iv)},[]);
   const alive=useRef(true);useEffect(()=>()=>{alive.current=false},[]);
   const keep=(k,v)=>{try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))}catch(e){}};
@@ -214,18 +223,27 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
   const setLang=v=>{setLangS(v);keep(LANGS_KEY,v)};
   const [from,to]=preset==='custom'?[fromLocal(custom.from),fromLocal(custom.to)]:presetRange(preset);
   const useFav=scope==='fav'&&favIds.length>0;
-  const posts=useMemo(()=>from&&to&&to>from?getPosts(from,to,useFav?favIds:null).filter(p=>!p.card):[],[from,to,useFav,favIds.join(),tick,dataKey]);
+  const postsAll=useMemo(()=>from&&to&&to>from?getPosts(from,to,useFav?favIds:null).filter(p=>!p.card):[],[from,to,useFav,favIds.join(),tick,dataKey]);
+  /* account rings: everyone who posted in this period, favorites first; a tapped ring narrows the paper to that account */
+  const rings=useMemo(()=>{const m=new Map();postsAll.forEach(p=>{const r=m.get(p.it.id);if(r)r.n++;else m.set(p.it.id,{it:p.it,n:1,last:0});const r2=m.get(p.it.id);r2.last=Math.max(r2.last,p.e.publishedMs||0)});
+    const fr=id=>{const i=favIds.indexOf(id);return i<0?1e9:i};
+    return[...m.values()].sort((a,b)=>fr(a.it.id)-fr(b.it.id)||b.n-a.n||b.last-a.last)},[postsAll]);
+  const onlyIt=only?(rings.find(r=>r.it.id===only)||{}).it:null;
+  useEffect(()=>{if(only&&!onlyIt)setOnly('')},[only,!!onlyIt]);
+  const posts=useMemo(()=>onlyIt?postsAll.filter(p=>p.it.id===only):postsAll,[postsAll,only,!!onlyIt]);
   const favRank=id=>favIds.indexOf(id);
   const gName=id=>{const g=(groups||[]).find(x=>x.id===id);return g?String(g.name||'').trim():''};
   /* transcripts */
-  const vidPosts=useMemo(()=>posts.filter(p=>ytOf(p)&&!isShortEntry(p.e)),[posts]);
+  const vidPosts=useMemo(()=>posts.filter(p=>ytOf(p)),[posts]); // Shorts too: each prints as a (short) story
+  const job=p=>tx&&tx.job?tx.job(p.e):null;
+  const allVids=useMemo(()=>postsAll.filter(p=>ytOf(p)),[postsAll]); // transcripts load for the whole period, whichever ring is on
   const saved=p=>tx&&tx.get?tx.get(p.e):null;
   const txText=p=>{const g=saved(p);return g?g.text:((txm[p.e.url]||{}).text||'')};
   const txState=p=>txText(p)?'ok':((txm[p.e.url]||{}).st||(txTried[p.e.url]&&Date.now()-txTried[p.e.url]<10*60000?'none':'loading'));
-  const vidKey=vidPosts.map(p=>p.e.url).join('|');
+  const vidKey=allVids.map(p=>p.e.url).join('|');
   useEffect(()=>{
     if(!tx||!tx.load)return;
-    const need=vidPosts.filter(p=>!txText(p)&&!(txm[p.e.url]&&txm[p.e.url].st!=='loading')&&!(txTried[p.e.url]&&Date.now()-txTried[p.e.url]<10*60000)).slice(0,40);
+    const need=allVids.filter(p=>!txText(p)&&!(txm[p.e.url]&&txm[p.e.url].st!=='loading')&&!(txTried[p.e.url]&&Date.now()-txTried[p.e.url]<10*60000)).slice(0,40);
     if(!need.length)return;
     let on=true,i=0;const fin=new Set();
     setTxm(m=>{const n={...m};need.forEach(p=>{n[p.e.url]={st:'loading'}});return n});
@@ -290,13 +308,41 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
   const rowLabel=t=>h('span',{style:{fontFamily:UIF,fontSize:11.5,fontWeight:700,color:C.meta}},t);
   const playIco=sz=>h('svg',{width:sz,height:sz,viewBox:'0 0 24 24',fill:'currentColor'},h('path',{d:'M8 5.5v13l11-6.5z'}));
   const ready=paper?paper.ready.length:0,loadingN=paper?paper.waiting.filter(p=>txState(p)==='loading').length:0;
+  /* generate transcripts for the period's videos that have none: Whisper on GitHub (token) → Gemini (key) → one GitHub issue */
+  const engine=tx&&tx.can?(tx.can.gh?'whisper':tx.can.gemini?'gemini':'issue'):'';
+  const runningN=paper?paper.waiting.filter(p=>txBusy(job(p))).length:0;
+  const missing=paper?paper.waiting.filter(p=>txState(p)!=='loading'&&!txBusy(job(p))):[];
+  const failedN=missing.filter(p=>{const j=job(p);return j&&j.status==='error'}).length;
+  const generate=async(list,quiet)=>{
+    if(!list.length||!tx||gen)return;vibrate&&vibrate(6);
+    if(engine==='whisper'){let n=0,err='';
+      for(const p of list){const vid=ytOf(p);autoSent[vid]=1;
+        try{await tx.whisper(p.e,p.it.name);n++}catch(e){err=(e&&e.message)||'Couldn’t start it';break}}
+      if(toastFn)toastFn(err?(n?'Started '+n+' · then: '+err:err):(quiet?'Sent ':'Started ')+n+' video'+(n===1?'':'s')+' to Whisper on GitHub — the paper fills in as they finish');
+      return}
+    if(engine==='gemini'){genStop.current=false;let n=0,err='';
+      for(let i=0;i<list.length;i++){const p=list[i];if(genStop.current||!alive.current)break;
+        setGen({i:i+1,n:list.length,label:titleOf(p)});
+        try{const t=await tx.gemini(p.e,p.it.name,m=>alive.current&&setGen(g=>g&&{...g,label:m}));n++;
+          if(alive.current)setTxm(m=>({...m,[p.e.url]:{st:'ok',text:t}}))}
+        catch(e){err=(e&&e.message)||'Gemini failed';if(/key|quota|429|403/i.test(err))break}}
+      if(alive.current)setGen(null);
+      if(toastFn)toastFn(n?n+' transcript'+(n===1?'':'s')+' printed'+(err?' · '+err:''):(err||'Stopped'));
+      return}
+    const n=tx.requestBatch(list.map(p=>({e:p.e,name:p.it.name})));
+    if(toastFn&&n)toastFn('Tap Submit on GitHub — the feed job transcribes '+n+' video'+(n===1?'':'s')+' (usually within 15 minutes)');
+  };
+  /* automatic: with a GitHub token, videos without captions go to Whisper by themselves (once each per session) */
+  const autoList=engine==='whisper'&&auto?missing.filter(p=>{const v=ytOf(p);return!job(p)&&!autoSent[v]&&txState(p)==='none'}):[];
+  const autoKey=autoList.map(ytOf).join();
+  useEffect(()=>{if(!autoKey)return;const t=setTimeout(()=>generate(autoList.slice(0,12),true),1500);return()=>clearTimeout(t)},[autoKey]);
   const trLeft=paper?paper.ready.filter(needsTr).length:0;
   const head=h('div',{style:{padding:'4px 16px 10px',textAlign:'center',borderBottom:'3px double '+C.rule}},
     h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:31,letterSpacing:'-.01em',lineHeight:1.05}},(brief&&brief.paperName)||'My Morning Post'),
     /* one line each, so the date never wraps into the counts */
     h('div',{style:{fontFamily:UIF,fontSize:11,fontWeight:700,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:8,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},fmtRange(from,to)),
     h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:3}},
-      ready+' transcript'+(ready===1?'':'s')+' · '+new Set(posts.map(p=>p.it.id)).size+' sources'+(loadingN?' · '+loadingN+' printing…':'')),
+      ready+' transcript'+(ready===1?'':'s')+' · '+new Set(posts.map(p=>p.it.id)).size+' source'+(new Set(posts.map(p=>p.it.id)).size===1?'':'s')+(loadingN?' · '+loadingN+' printing…':'')+(runningN?' · '+runningN+' transcribing':'')),
     /* filters: folded into one line with a side arrow; tap to open them, tap again to fold them away */
     h('button',{onClick:()=>{vibrate&&vibrate(5);const v=!fOpen;setFOpenS(v);keep('insta_fav_paper_f',v?'1':'0')},'aria-expanded':fOpen,'aria-label':fOpen?'Hide filters':'Show filters',className:'act98',
       style:{display:'flex',alignItems:'center',gap:8,width:'100%',marginTop:12,padding:'8px 10px 8px 12px',borderRadius:12,background:C.field,border:'1px solid '+C.hair,color:C.ink,fontFamily:UIF,textAlign:'left'}},
@@ -325,6 +371,46 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
     scope==='fav'&&!favIds.length?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left'}},'No favorites yet, so this paper uses all accounts.'):null):null,
     lang!=='orig'&&trLeft?h('button',{onClick:translateAll,disabled:allBusy,className:'act95',style:{display:'block',width:'100%',marginTop:10,padding:'9px 0',borderRadius:10,fontFamily:UIF,fontSize:13,fontWeight:750,
       background:C.ink,color:C.bg,opacity:allBusy?.6:1}},allBusy?'Translating into '+lang+'…':'文A Translate '+trLeft+' stor'+(trLeft===1?'y':'ies')+' into '+lang):null);
+  /* account rings: tap one to read only that account; tap it again (or Show all) for everyone */
+  const GREEN='#2e9e5b';
+  const ringsEl=rings.length>1?h('div',{style:{borderBottom:'1px solid '+C.hair}},
+    h('div',{className:'sx',role:'tablist','aria-label':'Accounts in this paper',style:{display:'flex',gap:12,overflowX:'auto',padding:'12px 16px 10px'}},
+      rings.map(r=>{const on=only===r.it.id,dim=only&&!on;
+        return h('button',{key:r.it.id,role:'tab','aria-selected':on,onClick:()=>{vibrate&&vibrate(5);setOnly(on?'':r.it.id)},className:'act95',
+          style:{flexShrink:0,width:64,display:'flex',flexDirection:'column',alignItems:'center',gap:5,opacity:dim?.45:1,transition:'opacity 160ms'}},
+          h('span',{style:{position:'relative',display:'block'}},
+            h('span',{style:{display:'block',width:58,height:58,borderRadius:'50%',padding:on?3:2.5,boxSizing:'border-box',
+              background:on?C.link:(favRank(r.it.id)>=0?'conic-gradient(from 210deg,'+C.link+',#e8a33d,'+GREEN+','+C.link+')':C.hair)}},
+              h('span',{style:{display:'flex',width:'100%',height:'100%',borderRadius:'50%',alignItems:'center',justifyContent:'center',background:C.bg}},h(Ava,{it:r.it,size:on?46:48}))),
+            h('span',{style:{position:'absolute',top:-2,right:-4,minWidth:20,height:20,padding:'0 5px',boxSizing:'border-box',borderRadius:10,background:GREEN,color:'#fff',border:'2px solid '+C.bg,
+              fontFamily:UIF,fontSize:10.5,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center'}},r.n),
+            h('span',{style:{position:'absolute',right:-2,bottom:0,display:'flex',width:18,height:18,borderRadius:9,background:C.bg,alignItems:'center',justifyContent:'center'}},appIcon(srcOf(r.it),12))),
+          h('span',{style:{maxWidth:64,fontFamily:UIF,fontSize:11,fontWeight:on?800:600,color:on?C.ink:C.meta,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},nameOf(r.it)))})),
+    onlyIt?h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'0 16px 10px',padding:'7px 8px 7px 12px',borderRadius:10,background:hexA(C.link,dk?.18:.08),fontFamily:UIF,fontSize:12.5,color:C.ink}},
+      h('span',{style:{flex:1,minWidth:0,lineHeight:1.35}},'Showing only ',h('b',null,nameOf(onlyIt)),' · '+posts.length+' stor'+(posts.length===1?'y':'ies')),
+      h('button',{onClick:()=>{vibrate&&vibrate(5);setOnly('')},className:'act95',style:{flexShrink:0,display:'flex',alignItems:'center',gap:4,padding:'4px 8px',borderRadius:8,fontWeight:750,color:C.link}},'Show all',h('span',{'aria-hidden':true,style:{fontSize:14,lineHeight:1}},'✕'))):null):null;
+  /* generate transcripts: follows the period (and ring) on screen */
+  const engLabel=engine==='whisper'?'Whisper on GitHub · keeps going if you leave':engine==='gemini'?'Gemini · keep the app open while it works':'GitHub · one tap on Submit, then it runs by itself';
+  const genEl=!paper||!tx||!engine||(!missing.length&&!runningN&&!gen)?null:h('div',{style:{margin:'12px 16px 4px',padding:'12px 12px 10px',borderRadius:12,background:C.card,border:'1px solid '+C.hair,fontFamily:UIF}},
+    gen?h(Fragment,null,
+      h('div',{style:{display:'flex',alignItems:'center',gap:10}},
+        h('span',{className:'spin',style:{width:16,height:16,borderRadius:8,border:'2px solid '+C.hair,borderTopColor:C.ink,flexShrink:0}}),
+        h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:13.5,fontWeight:750}},'Transcribing '+gen.i+' of '+gen.n+' with Gemini'),
+          h('div',{style:{fontSize:11.5,color:C.meta,marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},gen.label)),
+        h('button',{onClick:()=>{genStop.current=true},className:'act95',style:{flexShrink:0,fontSize:12.5,fontWeight:750,color:C.link,padding:'4px 6px'}},'Stop')),
+      h('div',{style:{height:4,borderRadius:2,background:C.hair,marginTop:10,overflow:'hidden'}},h('div',{style:{height:'100%',width:Math.round((gen.i-1)/gen.n*100)+'%',background:C.ink,transition:'width 300ms'}}))):
+    h(Fragment,null,
+      missing.length?h('button',{onClick:()=>generate(missing),className:'act95',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:7,width:'100%',padding:'10px 0',borderRadius:10,background:C.ink,color:C.bg,fontSize:13.5,fontWeight:750}},
+        '✦ Generate '+missing.length+' transcript'+(missing.length===1?'':'s')+(onlyIt?' for '+nameOf(onlyIt):'')):null,
+      h('div',{style:{fontSize:11.5,color:C.meta,marginTop:missing.length?7:0,lineHeight:1.45,textAlign:'center'}},
+        runningN?h('b',{style:{color:C.ink}},runningN+' transcribing on GitHub now · '):null,
+        missing.length?(failedN?failedN+' failed before · ':'')+'Uses '+engLabel+'.':'They print here as they finish.'),
+      engine==='whisper'?h('button',{onClick:()=>{const v=!auto;setAutoS(v);keep(AUTO_KEY,v?'1':'0');vibrate&&vibrate(5)},role:'switch','aria-checked':auto,className:'act98',
+        style:{display:'flex',alignItems:'center',gap:10,width:'100%',marginTop:9,paddingTop:9,borderTop:'1px solid '+C.hair,textAlign:'left',color:C.ink}},
+        h('span',{style:{flex:1,fontSize:12.5,lineHeight:1.4}},h('b',null,'Automatic'),h('span',{style:{color:C.meta}},' · videos without captions go to Whisper by themselves')),
+        h('span',{style:{width:36,height:22,borderRadius:11,background:auto?GREEN:C.hair,position:'relative',flexShrink:0,transition:'background 160ms'}},
+          h('span',{style:{position:'absolute',top:2,left:auto?16:2,width:18,height:18,borderRadius:9,background:'#fff',transition:'left 160ms'}}))):
+      h('div',{style:{fontSize:11,color:C.meta,marginTop:7,lineHeight:1.45,textAlign:'center'}},'To make it automatic, add a GitHub token in Settings → AI → Video transcripts.')));
   /* one story: headline, byline, standfirst, the transcript as paragraphs, Watch video */
   const watchLink=(p,label)=>h('button',{onClick:()=>watch(p),className:'act95',style:{display:'inline-flex',alignItems:'center',gap:5,fontFamily:UIF,fontSize:13,fontWeight:750,color:C.link,padding:'4px 0'}},
     h('span',{style:{display:'flex',width:20,height:20,borderRadius:10,background:C.link,color:C.bg,alignItems:'center',justifyContent:'center'}},playIco(11)),label||'Watch video');
@@ -365,7 +451,8 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
     const {secs,lead,leadSec,waiting,briefs}=paper;
     const leadEl=lead?story(lead,{lead:true,kicker:'Lead story'+(leadSec?' · '+leadSec.name:''),color:leadSec&&leadSec.color}):
       h('div',{style:{padding:'40px 28px 20px',textAlign:'center',fontFamily:UIF,color:C.meta,fontSize:14,lineHeight:1.55}},
-        loadingN?'Printing the transcripts of '+waiting.length+' video'+(waiting.length===1?'':'s')+'…':'No transcripts for the videos in this period yet.');
+        loadingN?'Printing the transcripts of '+waiting.length+' video'+(waiting.length===1?'':'s')+'…':runningN?'Transcribing '+runningN+' video'+(runningN===1?'':'s')+' — the stories print here as they finish.':
+        waiting.length?'No transcripts for these videos yet. Tap ✦ Generate above to make them.':'No transcripts for the videos in this period yet.');
     /* contents box: the sections and how many stories each has */
     const index=secs.length>1?h('div',{style:{margin:'4px 16px 14px',padding:'10px 12px',border:'1px solid '+C.rule,fontFamily:UIF}},
       h('div',{style:{fontSize:10.5,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',marginBottom:6}},'Inside today'),
@@ -383,9 +470,11 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
       waiting.map(p=>{const st=txState(p);return h('div',{key:p.e.url,style:{display:'flex',alignItems:'flex-start',gap:10,padding:'9px 0',borderBottom:'1px solid '+C.hair}},
         h('div',{style:{flex:1,minWidth:0}},
           h('div',{style:{fontFamily:serif,fontSize:15,lineHeight:1.28,color:C.ink}},titleOf(p)),
-          h('div',{style:{fontFamily:UIF,fontSize:11,color:C.meta,marginTop:3}},meta(p)+' · '+(st==='loading'?'getting the transcript…':'no transcript yet')),
+          (()=>{const j=job(p),busy=txBusy(j),bad=j&&j.status==='error';
+            return h('div',{style:{fontFamily:UIF,fontSize:11,color:bad?C.link:C.meta,marginTop:3}},meta(p)+(isShortEntry(p.e)?' · Short':'')+' · '+
+              (st==='loading'?'getting the transcript…':busy?'transcribing'+(j.step?' — '+String(j.step).replace(/…$/,'')+'…':'…'):bad?'failed: '+(j.error||'no transcript'):'no transcript yet'))})(),
           h('div',{style:{display:'flex',gap:14,marginTop:4}},
-            st!=='loading'&&tx&&tx.ask?h('button',{onClick:()=>tx.ask(p.e,p.it.name),className:'act95',style:{fontFamily:UIF,fontSize:12.5,fontWeight:750,color:C.ink,textDecoration:'underline',padding:'4px 0'}},'Get transcript'):null,
+            st!=='loading'&&!txBusy(job(p))&&tx&&tx.ask?h('button',{onClick:()=>tx.ask(p.e,p.it.name),className:'act95',style:{fontFamily:UIF,fontSize:12.5,fontWeight:750,color:C.ink,textDecoration:'underline',padding:'4px 0'}},'Get transcript'):null,
             watchLink(p,'Watch'))))})):null;
     /* other apps' posts: short briefs in words */
     const briefsEl=briefs.length?h('section',{style:{margin:'0 16px 18px',borderTop:'2px solid '+C.rule,paddingTop:8}},
@@ -398,7 +487,7 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
       h('div',{style:{textAlign:'center',fontFamily:UIF,fontSize:11,color:C.meta,padding:'4px 20px 10px'}},'Stories are the videos’ transcripts · ▶ plays the video in the app'));
   }
   return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',background:C.bg,color:C.ink,padding:(typeof padTop==='string'?padTop:'calc('+padTop+'px + env(safe-area-inset-top))')+' 0 '+padBottom}},
-    h('div',{style:{maxWidth:640,margin:'0 auto'}},head,body));
+    h('div',{style:{maxWidth:640,margin:'0 auto'}},head,ringsEl,genEl,body));
 }
 
 window.InstaFavorites={FavSuggest,FavManage,FavPaper,favList,toggleFav,TABS:[['posts','Posts'],['paper','Newspaper'],['manage','Manage']]};
