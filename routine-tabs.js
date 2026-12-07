@@ -1,9 +1,9 @@
 /* Instapaper — My Routine › tabs: Feed · Reels · Legacy · Accounts
    - RoutineTabBar: the underlined tab row with a search button (dark over the full-screen feed, themed on pages)
    - RoutineSearch: the search field it opens; each tab filters its own content with it
-   - ControlPill + ControlSheet: everything that used to sit on top of the feed (period, app, group, day, refresh,
+   - ControlPill + ControlSheet: ♥ Favorites, All, and everything that used to sit on top of the feed (period, app, group, day, refresh,
      playlist / paper) lives in one bottom sheet, opened from a small pill at the bottom of the screen
-   - AccountsView: every account and channel you follow — add, bulk import, edit, mute, move to a group, delete,
+   - AccountsView: every account and channel you follow — add, bulk import, edit, subscribe / unsubscribe (hide updates), move to a group, delete,
      and whether its posts are actually reaching the app (with the one tap that fixes it)
    Loaded before app.js; app.js globals (h, Icons, Sheet, ARow, SRC_DEF, SRC_ICON, srcOf, hasFeed, …) are used at call time. */
 (function(){
@@ -46,7 +46,7 @@ function RoutineSearch({T,dark,value,onChange,placeholder}){
 /* ---------- the pill at the bottom that opens the controls ---------- */
 const SLIDERS=s=>h('svg',{width:s,height:s,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round'},
   h('path',{d:'M4 7h9M17 7h3M4 17h3M11 17h9'}),h('circle',{cx:15,cy:7,r:2.2}),h('circle',{cx:9,cy:17,r:2.2}));
-function ControlPill({T,parts,busy,dot,onClick,hidden,onHome,onAll,allOn}){
+function ControlPill({T,parts,busy,dot,onClick,hidden,onHome,onAll,allOn,onFav,favOn}){
   /* glass in the app's own colours: light frosted on light themes, dark on dark */
   const dk=!T||isDarkTheme(T.id);
   const glass={background:dk?'rgba(28,28,32,.78)':hexA(T.bg,.82),backdropFilter:'blur(18px) saturate(170%)',WebkitBackdropFilter:'blur(18px) saturate(170%)',
@@ -55,6 +55,10 @@ function ControlPill({T,parts,busy,dot,onClick,hidden,onHome,onAll,allOn}){
       transform:hidden?'translate(-50%,96px)':'translate(-50%,0)',opacity:hidden?0:1,transition:'transform 460ms var(--spring), opacity 260ms ease',willChange:'transform'}},
     onHome?h('button',{onClick:onHome,'aria-label':'Home screen',title:'Home',className:'act90',
       style:Object.assign({},glass,{flexShrink:0,width:44,height:44,borderRadius:22,display:'flex',alignItems:'center',justifyContent:'center'})},Icons.home?Icons.home(19):'⌂'):null,
+    /* ♥ Favorites: the accounts you picked from every app, their newspaper and Manage; tap again to leave */
+    onFav?h('button',{onClick:onFav,'aria-label':favOn?'Leave Favorites':'Favorites','aria-pressed':!!favOn,title:'Favorites',className:'act90',
+      style:Object.assign({},glass,{flexShrink:0,width:44,height:44,borderRadius:22,display:'flex',alignItems:'center',justifyContent:'center'},
+        favOn?{background:'#e0245e',color:'#fff',border:'1px solid #e0245e'}:{})},Icons.heart(19,!!favOn)):null,
     /* All: every app's posts together, grouped by app; tap again to go back to the app you were on */
     onAll?h('button',{onClick:onAll,'aria-label':allOn?'Back to one app':'All apps','aria-pressed':!!allOn,title:'All apps',className:'act90',
       style:Object.assign({},glass,{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:44,padding:'0 14px 0 12px',borderRadius:22,fontSize:13.5,fontWeight:700},
@@ -148,7 +152,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
   /* is this account's content reaching the app? */
   const ixAcct=it=>{const p=srcOf(it),h0=bridgedHandle(it).toLowerCase();return ix&&(ix.accounts||[]).find(a=>a.platform===p&&String(a.handle||'').toLowerCase()===h0)};
   const statusOf=it=>{
-    if(it.muted)return{tone:'mute',text:'Muted · hidden from Feed, Reels and Legacy'};
+    if(it.muted)return{tone:'mute',text:'Unsubscribed · its updates are hidden (shown dimmed in its group)'};
     const p=srcOf(it);const c=feeds[it.id];const n=c&&c.entries?c.entries.length:0;
     if(BRIDGED_PLATS[p]&&!bridgedHandle(it))return{tone:'wait',text:'App shortcut · opens '+platName(p)+', no account to follow'};
     if(BRIDGED_PLATS[p]){
@@ -177,7 +181,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
     const ord=k=>k.startsWith('p:')?SRC_DEF.findIndex(x=>x[0]===k.slice(2)):(k==='g:'?1e6:groups.findIndex(g=>'g:'+g.id===k));
     return out.sort((a,b)=>ord(a.k)-ord(b.k));
   },[shown.map(x=>x.id+(x.muted?'m':'')+x.groupId).join(),pk]);
-  const setMuted=(ids,on)=>{onBrief(b=>({...b,items:(b.items||[]).map(x=>ids.includes(x.id)?{...x,muted:on||undefined}:x)}));toastFn(on?(ids.length===1?'Muted':'Muted '+ids.length):(ids.length===1?'Unmuted':'Unmuted '+ids.length));setSel(null)};
+  const setMuted=(ids,on)=>{onBrief(b=>({...b,items:(b.items||[]).map(x=>ids.includes(x.id)?{...x,muted:on||undefined}:x)}));toastFn(on?(ids.length===1?'Unsubscribed · updates hidden':'Unsubscribed '+ids.length):(ids.length===1?'Subscribed':'Subscribed '+ids.length));setSel(null)};
   const flip=id=>setSel(c=>{const x=c||[];return x.includes(id)?x.filter(y=>y!==id):x.concat([id])});
   const doSync=()=>{
     if(!hasSources(brief))return;
@@ -231,7 +235,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
     h('div',{className:'sx',style:{display:'flex',gap:7,overflowX:'auto',padding:'10px 2px 8px'}},
       pchip('all','All',all.length),
       plats.map(([k,l])=>pchip(k,k==='x'?'X':l,all.filter(it=>srcOf(it)===k).length)),
-      all.some(it=>it.muted)?pchip('muted','Muted',all.filter(it=>it.muted).length):null),
+      all.some(it=>it.muted)?pchip('muted','Unsubscribed',all.filter(it=>it.muted).length):null),
     h('div',{style:{display:'flex',gap:8,padding:'2px 2px 8px'}},
       sel?h(Fragment,null,
           tbtn(ids.length===shown.length&&ids.length?'None':'All',null,()=>setSel(ids.length===shown.length?[]:shown.map(x=>x.id))),
@@ -251,7 +255,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
     sel?toBody(h('div',{className:'fdin',style:{position:'fixed',left:12,right:12,bottom:'calc('+((typeof NAV_LIFT==='number'?NAV_LIFT:74)+8)+'px + env(safe-area-inset-bottom))',zIndex:45,background:T.sheet,border:'1px solid '+T.hair,borderRadius:18,boxShadow:'0 10px 34px rgba(0,0,0,.18)',padding:'10px',display:'flex',alignItems:'center',gap:6}},
       h('span',{style:{flex:1,minWidth:0,fontSize:14,fontWeight:650,color:T.fg,paddingLeft:4}},ids.length+' selected'),
       h('button',{disabled:!ids.length,onClick:()=>setMuted(ids,!ids.every(id=>(all.find(x=>x.id===id)||{}).muted)),className:'act95',style:{padding:'8px 11px',borderRadius:12,background:T.card,color:T.fg,fontSize:13,fontWeight:650,opacity:ids.length?1:.4}},
-        ids.length&&ids.every(id=>(all.find(x=>x.id===id)||{}).muted)?'Unmute':'Mute'),
+        ids.length&&ids.every(id=>(all.find(x=>x.id===id)||{}).muted)?'Subscribe':'Unsubscribe'),
       h('button',{disabled:!ids.length||selPlats.length!==1,onClick:()=>setMoveMany(ids),className:'act95',title:selPlats.length>1?'Pick accounts from one app to move them together':'',style:{padding:'8px 11px',borderRadius:12,background:T.card,color:T.fg,fontSize:13,fontWeight:650,opacity:ids.length&&selPlats.length===1?1:.4}},'Move'),
       h('button',{disabled:!ids.length,onClick:()=>setDelMany(ids),'aria-label':'Delete selected',className:'act95',style:{display:'flex',padding:'8px 9px',borderRadius:12,background:hexA(T.danger,.12),color:T.danger,opacity:ids.length?1:.4}},Icons.trash(17)))):null,
 
@@ -267,7 +271,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
         h(ARow,{T,icon:Icons.external(21),label:p==='youtube'?'Open channel':'Open profile',onClick:close(()=>onOpen(it))}),
         h(ARow,{T,icon:Icons.pencil(21),label:'Edit name, handle or link',onClick:close(()=>onEdit(it))}),
         h(ARow,{T,icon:Icons.folder(21),label:'Move to group…',sub:gName(it.groupId)||'Not in a group',onClick:close(()=>onMove(it))}),
-        h(ARow,{T,icon:it.muted?Icons.bell(21,true):Icons.bell(21,false),label:it.muted?'Unmute':'Mute',sub:it.muted?'Show it in Feed and Reels again':'Hide it from Feed, Reels and Legacy; it stays here',onClick:close(()=>setMuted([it.id],!it.muted))}),
+        h(ARow,{T,icon:it.muted?Icons.bell(21,true):Icons.bell(21,false),label:it.muted?'Subscribe':'Unsubscribe',sub:it.muted?'Show its updates in Feed and Reels again':'Hide its updates; it stays here and dimmed in its group',onClick:close(()=>setMuted([it.id],!it.muted))}),
         h(ARow,{T,icon:Icons.trash(21),label:'Delete',danger:true,onClick:close(()=>setDelMany([it.id]))}));
     })()):null,
 
@@ -306,7 +310,7 @@ function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,o
     /* delete */
     delMany?h(Sheet,{portal:true,T,title:'Delete '+(delMany.length===1?'this account':delMany.length+' accounts')+'?',onClose:()=>setDelMany(null),z:82},
       h('div',{style:{padding:'2px 20px calc(18px + env(safe-area-inset-bottom))'}},
-        h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5,marginBottom:14}},delMany.map(id=>(all.find(x=>x.id===id)||{}).name).filter(Boolean).slice(0,6).join(', ')+(delMany.length>6?' and '+(delMany.length-6)+' more':'')+'. Their saved posts go too. To only hide them, use Mute.'),
+        h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5,marginBottom:14}},delMany.map(id=>(all.find(x=>x.id===id)||{}).name).filter(Boolean).slice(0,6).join(', ')+(delMany.length>6?' and '+(delMany.length-6)+' more':'')+'. Their saved posts go too. To only hide their updates, use Unsubscribe.'),
         h('button',{onClick:()=>{onDelete(delMany);toastFn('Deleted '+delMany.length);setDelMany(null);setSel(null)},className:'act96',style:{width:'100%',padding:'13px',borderRadius:12,background:T.danger,color:'#fff',fontSize:15,fontWeight:700}},'Delete'))):null);
 }
 
@@ -371,5 +375,48 @@ function RoutineSearchResults({T,items,feeds,query,seen,padTop,padBottom,onOpenP
       none?h('div',{style:{textAlign:'center',padding:'60px 30px',color:T.sub,fontSize:14,lineHeight:1.5}},terms.length?'Nothing in My Routine matches “'+query.trim()+'”.':'Type to search every app, account, video and post in My Routine.'):null));
 }
 
-window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,RoutineSearchResults,TABS};
+/* ---------- group picker (Add item): every group in the app, a search box, and "Create" ----------
+   Type a letter and the groups with it show (names starting with it first). Groups of the same name in several
+   apps show once, with their apps under it; picking one files the account under that name in its own app
+   (the routine makes the app's own group if it has none yet). value: a group id; newName: a group to create */
+function GroupPicker({T,groups,value,newName,onPick,onNew}){
+  const [q,setQ]=useState('');const [open,setOpen]=useState(false);
+  const plat=k=>!k?'YouTube':k==='x'?'X':((typeof SRC_DEF!=='undefined'&&SRC_DEF.find(x=>x[0]===k))||[0,k])[1];
+  const uniq=useMemo(()=>{const m=new Map();(groups||[]).forEach(g=>{const n=String(g.name||'').trim();if(!n)return;const k=n.toLowerCase();
+    if(!m.has(k))m.set(k,{id:g.id,name:n,apps:[]});const e=m.get(k);const a=plat(g.platform);if(!e.apps.includes(a))e.apps.push(a)});
+    return[...m.values()].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'}))},[groups]);
+  const cur=value?(groups||[]).find(g=>g.id===value):null;
+  const ql=q.trim().toLowerCase();
+  const hits=ql?uniq.filter(g=>g.name.toLowerCase().indexOf(ql)>=0).sort((a,b)=>(b.name.toLowerCase().startsWith(ql)-a.name.toLowerCase().startsWith(ql))):uniq;
+  const exact=ql&&uniq.some(g=>g.name.toLowerCase()===ql);
+  const pick=g=>{onPick(g.id);setQ('');setOpen(false)};
+  const chosen=cur?cur.name:(newName||'');
+  return h('div',{style:{marginBottom:12}},
+    h('div',{style:{fontSize:12,fontWeight:700,color:T.sub,margin:'0 2px 6px',letterSpacing:'.03em',textTransform:'uppercase'}},'Group'),
+    chosen&&!open?h('div',{style:{display:'flex',alignItems:'center',gap:8}},
+      h('span',{style:{display:'flex',alignItems:'center',gap:6,padding:'8px 12px',borderRadius:16,background:T.fg,color:T.bg,fontSize:14,fontWeight:650,maxWidth:'70%',overflow:'hidden'}},
+        Icons.folder?Icons.folder(15):null,h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},chosen),newName&&!cur?h('span',{style:{opacity:.6,fontSize:12}},' · new'):null),
+      h('button',{onClick:()=>{setOpen(true)},className:'act95',style:{fontSize:13.5,fontWeight:650,color:T.accent,padding:'6px 4px'}},'Change'),
+      h('button',{onClick:()=>{onPick(null);onNew('')},'aria-label':'No group',className:'act90',style:{display:'flex',color:T.sub,padding:4}},Icons.x(16))):
+    h(Fragment,null,
+      h('div',{style:{display:'flex',alignItems:'center',gap:9,borderRadius:10,padding:'10px 12px',background:T.card,border:'1px solid '+(open?T.accent:T.hair)}},
+        h('span',{style:{display:'flex',color:T.sub,flexShrink:0}},Icons.search(16)),
+        h('input',{value:q,onChange:e=>{setQ(e.target.value);setOpen(true)},onFocus:()=>setOpen(true),placeholder:'Search or create a group ('+uniq.length+' in the app)',autoCapitalize:'words',autoCorrect:'off',spellCheck:false,
+          onKeyDown:e=>{if(e.key==='Enter'){e.preventDefault();if(hits[0]&&(exact||hits.length===1))pick(hits.find(g=>g.name.toLowerCase()===ql)||hits[0]);else if(ql){onNew(q.trim());onPick(null);setQ('');setOpen(false)}}},
+          style:{flex:1,minWidth:0,border:'none',background:'transparent',color:T.fg,fontSize:15,outline:'none'}}),
+        open?h('button',{onClick:()=>{setQ('');setOpen(false)},'aria-label':'Close',className:'act90',style:{display:'flex',color:T.sub}},Icons.x(16)):null),
+      open?h('div',{className:'sy',style:{maxHeight:220,overflowY:'auto',marginTop:6,borderRadius:10,border:'1px solid '+T.hair,background:T.card}},
+        ql&&!exact?h('button',{onClick:()=>{onNew(q.trim());onPick(null);setQ('');setOpen(false)},className:'act98',
+          style:{display:'flex',alignItems:'center',gap:8,width:'100%',padding:'11px 12px',textAlign:'left',color:T.accent,fontSize:14.5,fontWeight:650,borderBottom:hits.length?'1px solid '+T.hair:'none'}},Icons.plus(16),'Create “'+q.trim()+'”'):null,
+        hits.map(g=>{const on=chosen&&chosen.toLowerCase()===g.name.toLowerCase();
+          return h('button',{key:g.id,onClick:()=>pick(g),className:'act98',style:{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'10px 12px',textAlign:'left',color:T.fg,borderTop:'1px solid '+T.hair}},
+            h('span',{style:{display:'flex',color:T.sub}},Icons.folder?Icons.folder(16):null),
+            h('span',{style:{flex:1,minWidth:0}},
+              h('span',{style:{display:'block',fontSize:14.5,fontWeight:on?750:550}},ql?(()=>{const n=g.name,i=n.toLowerCase().indexOf(ql);return h(Fragment,null,n.slice(0,i),h('b',{style:{color:T.accent}},n.slice(i,i+ql.length)),n.slice(i+ql.length))})():g.name),
+              h('span',{style:{display:'block',fontSize:11.5,color:T.sub}},g.apps.join(' · '))),
+            on?h('span',{style:{color:T.accent,display:'flex'}},Icons.check?Icons.check(16):'✓'):null)}),
+        !hits.length&&!ql?h('div',{style:{padding:'12px',fontSize:13.5,color:T.sub}},'No groups yet. Type a name to create one.'):null):null));
+}
+
+window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,RoutineSearchResults,GroupPicker,TABS};
 })();

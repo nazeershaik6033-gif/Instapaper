@@ -15,3 +15,8 @@ and for the app's own AI settings; no code from its web server or front end is u
 
 Whisper audio handling earlier came from
 Dicklesworthstone/bulk_transcribe_youtube_videos_from_playlist.
+
+The Favorites newspaper (favorites.js) takes its page layout idea (a dark lead story,
+one card per section, section heading bands with a lead and a headline list) from
+Selfoss-Webfront by MatthK: https://github.com/MatthK/Selfoss-Webfront (GPL-3.0).
+No code from it is used; the layout is rewritten from scratch for this app.

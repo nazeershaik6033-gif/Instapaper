@@ -48,7 +48,7 @@ function buildColumns(items,groups){
     const rest=mine.filter(it=>!used.has(it.id));
     if(rest.length)cols.push({id:'a:'+k,title:used.size?l+' · other':(k==='x'?'X':l),app:k,items:rest});
   }
-  /* All: every app in one column, grouped by app (first in the bottom row, next to Home) */
+  /* All: every app in one column, grouped by app (first in the bottom row; Home is in the column header) */
   const apps=new Set(cols.map(c=>c.app));
   if(apps.size>1)cols.unshift({id:'all',title:'All',app:'all',items:items.filter(it=>apps.has(srcOf(it)))});
   return cols;
@@ -104,7 +104,7 @@ function DeckCard({T,it,e,unread,onOpen,onToggleRead}){
 }
 
 /* ---------- one column ---------- */
-function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onUnseen,onCfg,onMenu,width,fill}){
+function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onUnseen,onCfg,onMenu,width,fill,onHome}){
   const [q,setQ]=useState('');
   const [only,setOnly]=useState(null);        // one source picked in the row
   const [kind,setKind]=useState('all');       // filter: all · pictures · videos
@@ -139,6 +139,8 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
   return h('section',{'aria-label':col.title,style:{width:fill?'100%':width,flexShrink:0,height:'100%',display:'flex',flexDirection:'column',background:T.bg,minWidth:0}},
     /* header */
     h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'12px 8px 10px 12px',borderBottom:'1px solid '+T.hair}},
+      /* phones: Home sits here in the header (it used to be first in the bottom tab bar) */
+      onHome?iconBtn('Home',Icons.home(19),onHome):null,
       h(ColIcon,{col,size:40}),
       h('div',{style:{flex:1,minWidth:0}},
         h('div',{style:{fontSize:17,fontWeight:750,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},col.title),
@@ -248,7 +250,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
       width:fill?'100%':undefined,minWidth:0,
       border:wide?'1px solid '+T.hair:'none'},onClick:()=>{if(wide&&active!==c.id)setAct(c.id)}},
     h(DeckColumn,{T,col:c,feeds,seen,cfg:colCfg(c.id),refreshing,onRefresh,onOpen:open,onSeen,onUnseen,
-      onCfg:p=>setColCfg(c.id,p),onMenu:setMenu,width:Math.min(COL_W,(typeof window!=='undefined'?window.innerWidth:COL_W)-100),fill}));
+      onCfg:p=>setColCfg(c.id,p),onMenu:setMenu,width:Math.min(COL_W,(typeof window!=='undefined'?window.innerWidth:COL_W)-100),fill,onHome:!wide&&fill?onHome:null}));
 
   const empty=h('div',{style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:14,padding:30,textAlign:'center',color:T.sub}},
     h('div',{style:{fontSize:17,fontWeight:700,color:T.fg}},allCols.length?'Every column is hidden':'No sources yet'),
@@ -290,7 +292,6 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
       /* bottom tab bar */
       h('nav',{'aria-label':'Columns',className:'sx',style:{display:'flex',alignItems:'flex-end',gap:0,overflowX:'auto',borderTop:'1px solid '+T.hair,background:T.bg,
           padding:'6px 4px calc(6px + env(safe-area-inset-bottom))',flexShrink:0}},
-        railBtn('_home','Home',round(Icons.home(16)),onHome),
         cols.map(colBtn),tools)),
     menuEl,hiddenEl,
     viewer&&window.InstaRoutine&&window.InstaRoutine.Reels?ReactDOM.createPortal(h(window.InstaRoutine.Reels,{T,posts:viewer.posts,start:viewer.start,

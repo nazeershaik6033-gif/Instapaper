@@ -1,0 +1,294 @@
+/* Instapaper — My Routine › Favorites
+   The ♥ button in My Routine's bottom bar opens Favorites, which has three tabs:
+   - Posts: only the accounts you picked, from every app (YouTube, Instagram, X, Telegram…), newest first
+   - Newspaper: a newspaper-style front page for a From → To period (yesterday by default). The layout follows
+     the Selfoss-Webfront "Morning Post" (github.com/MatthK/Selfoss-Webfront): a dark lead story, one card per
+     section, then each section with its own heading band, a lead and a list of headlines. Sections are either
+     your groups or topics (AI when a key is set in Settings → AI, otherwise keywords). Only the layout idea is
+     reused; no code is copied.
+   - Manage: add accounts from every app (search), reorder, remove; with suggestions on top
+   Suggestions come from what you open and finish, how often an account posts, and which groups your favorites
+   are in. With a Gemini or OpenRouter key, ✦ Ask AI ranks them too.
+   Data lives in the routine (brief): favorites: [item ids, in order], favDismiss: [ids], favAi: {at, list:[{id, why}]}.
+   Loaded before app.js; app.js globals (h, Icons, Sheet, ARow, SRC_DEF, SRC_ICON, srcOf, AvatarPic, fmtAgo, entryThumb,
+   isShortEntry, cleanEntryTitle, hexA, isDarkTheme, vibrate, UIF, aiChat, ytIdOf) are used at call time. */
+(function(){
+'use strict';
+const {Fragment,useState,useEffect,useMemo,useRef}=React;
+
+/* ---------- small helpers ---------- */
+const appLabel=k=>k==='x'?'X':((typeof SRC_DEF!=='undefined'&&SRC_DEF.find(x=>x[0]===k))||[0,k])[1];
+const nameOf=it=>String((it&&it.name)||'Account').replace(/\s·\s(YouTube|Instagram|X|Threads|Bluesky|Mastodon|Reddit|Telegram|Substack)$/,'');
+const stripHtml=s=>String(s||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/\s+/g,' ').trim();
+const titleOf=p=>{const t=stripHtml(p.e.title||'');const c=typeof cleanEntryTitle==='function'?cleanEntryTitle(t,p.it&&p.it.name):t;
+  return(c||stripHtml(p.e.caption||p.e.excerpt||'').slice(0,110)||'Post').trim()};
+const snippetOf=p=>{const t=titleOf(p);let s=stripHtml(p.e.excerpt||p.e.caption||p.e.description||'');if(s.startsWith(t))s=s.slice(t.length).replace(/^[\s—–\-:|·.,]+/,'').trim();return s};
+const thumbOf=p=>(typeof entryThumb==='function'?entryThumb(p.e):p.e.thumb)||'';
+const ago=ms=>ms?(typeof fmtAgo==='function'?fmtAgo(ms):new Date(ms).toLocaleString()):'';
+const aiKeyed=S=>!!S&&(S.aiProvider==='gemini'?!!S.geminiKey:!!S.aiKey);
+const pad2=n=>String(n).padStart(2,'0');
+const toLocal=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+'T'+pad2(d.getHours())+':'+pad2(d.getMinutes())};
+const fromLocal=s=>{const t=new Date(s).getTime();return isNaN(t)?0:t};
+const dayStart=(d,off)=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()+(off||0));return x.getTime()};
+const PRESETS=[['yesterday','Yesterday'],['today','Today'],['week','Last 7 days'],['custom','Custom']];
+const presetRange=k=>{const n=Date.now();
+  if(k==='today')return[dayStart(n,0),n];
+  if(k==='week')return[dayStart(n,-7),n];
+  return[dayStart(n,-1),dayStart(n,0)-60000]}; // yesterday 00:00 → 23:59
+const fmtRange=(a,b)=>{const o={weekday:'short',day:'numeric',month:'short'},t={hour:'2-digit',minute:'2-digit'};const A=new Date(a),B=new Date(b);
+  const same=A.toDateString()===B.toDateString();
+  return A.toLocaleDateString(undefined,o)+' '+A.toLocaleTimeString(undefined,t)+' → '+(same?'':B.toLocaleDateString(undefined,o)+' ')+B.toLocaleTimeString(undefined,t)};
+const favList=brief=>{const ids=(brief&&brief.favorites)||[];const have=new Set(((brief&&brief.items)||[]).map(x=>x.id));return ids.filter(id=>have.has(id))};
+const toggleFav=(onBrief,id)=>onBrief(b=>{const f=(b.favorites||[]).slice();const i=f.indexOf(id);if(i>=0)f.splice(i,1);else f.push(id);return{...b,favorites:f}});
+const Ava=({it,size})=>h('span',{style:{display:'flex',width:size,height:size,borderRadius:'50%',overflow:'hidden',flexShrink:0,background:'#888',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:size*.4}},
+  typeof AvatarPic==='function'?h(AvatarPic,{it,fallback:nameOf(it).replace(/^@/,'').charAt(0).toUpperCase()}):nameOf(it).charAt(0));
+const appIcon=(k,s)=>typeof SRC_ICON!=='undefined'&&SRC_ICON[k]?SRC_ICON[k](s):null;
+function parseJson(t){const s=String(t||'');const m=s.match(/\[[\s\S]*\]|\{[\s\S]*\}/);if(!m)return null;try{return JSON.parse(m[0])}catch(e){return null}}
+
+/* ---------- suggestions ---------- */
+/* each account that isn't a favorite gets a score from: posts of it you finished (Done) · how often it posted this
+   week · how many favorites share its group. The reason shown is the strongest of the three */
+function localSuggest({items,feeds,seen,briefLog,brief,groups}){
+  const fav=new Set(favList(brief)),skip=new Set((brief&&brief.favDismiss)||[]);
+  const gName=id=>{const g=(groups||[]).find(x=>x.id===id);return g?String(g.name||'').trim().toLowerCase():''};
+  const favGroups={};(items||[]).filter(it=>fav.has(it.id)).forEach(it=>{const g=gName(it.groupId);if(g)(favGroups[g]=favGroups[g]||[]).push(nameOf(it))});
+  const urls={};const add=(id,e)=>{if(!e||!e.url)return;(urls[id]=urls[id]||new Map()).set(e.url,e)};
+  (items||[]).forEach(it=>((feeds[it.id]||{}).entries||[]).forEach(e=>add(it.id,e)));
+  (briefLog||[]).slice(0,60).forEach(en=>(en.items||[]).forEach(i=>(i.entries||[]).forEach(e=>add(i.id,e))));
+  const wk=Date.now()-7*86400000;
+  return(items||[]).filter(it=>!fav.has(it.id)&&!skip.has(it.id)&&!it.muted).map(it=>{
+    const es=[...((urls[it.id]||new Map()).values())];
+    const done=es.filter(e=>seen[e.url]).length,recent=es.filter(e=>(e.publishedMs||0)>=wk).length;
+    const g=gName(it.groupId),mates=g&&favGroups[g]?favGroups[g]:[];
+    const score=done*3+Math.min(recent,10)+mates.length*2;
+    const why=done>=2?'You finished '+done+' of its posts':mates.length?'In “'+((groups||[]).find(x=>x.id===it.groupId)||{}).name+'” with '+mates.slice(0,2).join(', '):recent?recent+' post'+(recent===1?'':'s')+' this week':'';
+    return{it,score,why}}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,12);
+}
+async function aiSuggest(S,{items,feeds,brief,groups}){
+  const fav=new Set(favList(brief)),skip=new Set((brief&&brief.favDismiss)||[]);
+  const gn=id=>((groups||[]).find(x=>x.id===id)||{}).name||'';
+  const favs=(items||[]).filter(it=>fav.has(it.id)).map(it=>'- '+nameOf(it)+' ('+appLabel(srcOf(it))+(gn(it.groupId)?', '+gn(it.groupId):'')+')');
+  const cands=(items||[]).filter(it=>!fav.has(it.id)&&!skip.has(it.id)&&!it.muted).slice(0,80);
+  if(!cands.length)return[];
+  const lines=cands.map((it,i)=>{const es=((feeds[it.id]||{}).entries||[]).slice(0,2).map(e=>stripHtml(e.title||e.caption||'').slice(0,80)).filter(Boolean);
+    return i+'. '+nameOf(it)+' | '+appLabel(srcOf(it))+(gn(it.groupId)?' | group: '+gn(it.groupId):'')+(es.length?' | recent: '+es.join(' / '):'')});
+  const out=await aiChat(S,[{role:'system',content:'You help a person choose which social media accounts belong in their Favorites. Reply with JSON only.'},
+    {role:'user',content:'My favorites now:\n'+(favs.join('\n')||'(none yet)')+'\n\nOther accounts I follow:\n'+lines.join('\n')+
+      '\n\nPick up to 8 of the other accounts that I would most likely want in Favorites, best first. Reply ONLY with a JSON array like [{"i":3,"why":"short reason, max 9 words"}].'}],700);
+  const arr=parseJson(out);if(!Array.isArray(arr))throw new Error('The AI reply could not be read');
+  return arr.map(x=>({id:(cands[Number(x.i)]||{}).id,why:String(x.why||'').slice(0,80)})).filter(x=>x.id);
+}
+
+function FavSuggest({T,S,brief,onBrief,items,feeds,seen,briefLog,groups,toastFn,title}){
+  const [busy,setBusy]=useState(false);
+  const local=useMemo(()=>localSuggest({items,feeds,seen,briefLog,brief,groups}),[items,feeds,seen,briefLog,brief.favorites,brief.favDismiss,groups]);
+  const fav=new Set(favList(brief)),skip=new Set(brief.favDismiss||[]);
+  const ai=((brief.favAi&&brief.favAi.list)||[]).map(x=>({it:(items||[]).find(i=>i.id===x.id),why:x.why,ai:true})).filter(x=>x.it&&!fav.has(x.it.id)&&!skip.has(x.it.id)&&!x.it.muted);
+  const seenIds=new Set(ai.map(x=>x.it.id));
+  const list=ai.concat(local.filter(x=>!seenIds.has(x.it.id))).slice(0,12);
+  const askAi=async()=>{if(!aiKeyed(S)){toastFn&&toastFn('Add a Gemini or OpenRouter key in Settings → AI to ask AI');return}
+    setBusy(true);try{const l=await aiSuggest(S,{items,feeds,brief,groups});onBrief(b=>({...b,favAi:{at:Date.now(),list:l}}));toastFn&&toastFn(l.length?'AI picked '+l.length+' accounts':'AI had no suggestions')}
+    catch(e){toastFn&&toastFn('AI suggestions failed: '+(e&&e.message||'try again'))}finally{setBusy(false)}};
+  const dk=isDarkTheme(T.id);
+  return h('div',{style:{margin:'2px 0 14px'}},
+    h('div',{style:{display:'flex',alignItems:'center',gap:8,padding:'0 16px 8px'}},
+      h('span',{style:{flex:1,fontSize:13,fontWeight:800,letterSpacing:'.04em',textTransform:'uppercase',color:T.sub}},title||'Suggested for Favorites'),
+      h('button',{onClick:askAi,disabled:busy,className:'act95',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,
+        background:aiKeyed(S)?(dk?'#fff':T.fg):hexA(T.fg,.07),color:aiKeyed(S)?(dk?'#111':T.bg):T.fg,opacity:busy?.6:1}},busy?'Thinking…':'✦ Ask AI')),
+    list.length?h('div',{className:'sx',style:{display:'flex',gap:10,overflowX:'auto',padding:'0 16px 4px'}},
+      list.map(({it,why,ai})=>h('div',{key:it.id,style:{flexShrink:0,width:150,borderRadius:16,padding:'12px 10px 10px',background:T.card,position:'relative',display:'flex',flexDirection:'column',alignItems:'center',gap:6,textAlign:'center'}},
+        h('button',{onClick:()=>onBrief(b=>({...b,favDismiss:(b.favDismiss||[]).concat([it.id])})),'aria-label':'Not interested',className:'act90',style:{position:'absolute',top:6,right:6,display:'flex',padding:3,color:T.sub}},Icons.x(14)),
+        h(Ava,{it,size:48}),
+        h('div',{style:{fontSize:13.5,fontWeight:700,color:T.fg,maxWidth:'100%',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},nameOf(it)),
+        h('div',{style:{display:'flex',alignItems:'center',gap:4,fontSize:11,color:T.sub}},appIcon(srcOf(it),11),appLabel(srcOf(it))),
+        h('div',{style:{fontSize:11.5,lineHeight:1.3,color:T.meta||T.sub,minHeight:30,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},(ai?'✦ ':'')+(why||'')),
+        h('button',{onClick:()=>{vibrate&&vibrate(6);toggleFav(onBrief,it.id);toastFn&&toastFn('Added '+nameOf(it)+' to Favorites')},className:'act95',
+          style:{width:'100%',padding:'7px 0',borderRadius:11,background:T.fg,color:T.bg,fontSize:13,fontWeight:700,display:'flex',alignItems:'center',justifyContent:'center',gap:5}},Icons.plus(14),'Add'))))
+    :h('div',{style:{padding:'0 16px',fontSize:13,color:T.sub,lineHeight:1.5}},'No suggestions yet. They appear as you open and finish posts'+(aiKeyed(S)?', or tap ✦ Ask AI.':'.')));
+}
+
+/* ---------- Manage: add from every app, reorder, remove ---------- */
+function FavManage({T,S,brief,onBrief,items,feeds,seen,briefLog,groups,toastFn,padTop,padBottom}){
+  const [q,setQ]=useState('');const [app,setApp]=useState('all');
+  const favIds=favList(brief);const fav=new Set(favIds);
+  const byId=id=>(items||[]).find(x=>x.id===id);
+  const gName=id=>((groups||[]).find(g=>g.id===id)||{}).name||'';
+  const move=(id,d)=>onBrief(b=>{const f=favList(b).slice();const i=f.indexOf(id),j=i+d;if(i<0||j<0||j>=f.length)return b;[f[i],f[j]]=[f[j],f[i]];return{...b,favorites:f}});
+  const apps=[...new Set((items||[]).map(it=>srcOf(it)))].filter(k=>k!=='web');
+  const ql=q.trim().toLowerCase();
+  const cands=(items||[]).filter(it=>!fav.has(it.id)&&srcOf(it)!=='web'&&(app==='all'||srcOf(it)===app)&&
+    (!ql||(nameOf(it)+' '+(it.socialHandle||it.handle||'')+' '+appLabel(srcOf(it))+' '+gName(it.groupId)).toLowerCase().indexOf(ql)>=0))
+    .sort((a,b)=>nameOf(a).localeCompare(nameOf(b),undefined,{sensitivity:'base'})).slice(0,ql?200:60);
+  const row=(it,right)=>h('div',{key:it.id,style:{display:'flex',alignItems:'center',gap:12,padding:'9px 16px',opacity:it.muted?.5:1}},
+    h(Ava,{it,size:40}),
+    h('div',{style:{flex:1,minWidth:0}},
+      h('div',{style:{fontSize:15,fontWeight:650,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},nameOf(it)),
+      h('div',{style:{display:'flex',alignItems:'center',gap:5,fontSize:12,color:T.sub,marginTop:1,whiteSpace:'nowrap',overflow:'hidden'}},appIcon(srcOf(it),12),
+        [appLabel(srcOf(it)),gName(it.groupId),it.muted?'Unsubscribed':''].filter(Boolean).join(' · '))),
+    right);
+  const ib=(icon,label,fn,dis,color)=>h('button',{onClick:fn,disabled:dis,'aria-label':label,className:'act90',style:{display:'flex',padding:6,color:color||T.fg,opacity:dis?.25:1}},icon);
+  const chip=(k,l)=>h('button',{key:k,onClick:()=>setApp(k),className:'act95',style:{flexShrink:0,display:'flex',alignItems:'center',gap:5,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,
+    background:app===k?T.fg:T.card,color:app===k?T.bg:T.fg}},k==='all'?null:appIcon(k,13),l);
+  return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:'calc('+padTop+'px + env(safe-area-inset-top)) 0 '+padBottom,background:T.bg,color:T.fg}},
+    h('div',{style:{maxWidth:560,margin:'0 auto'}},
+      h(FavSuggest,{T,S,brief,onBrief,items,feeds,seen,briefLog,groups,toastFn}),
+      h('div',{style:{fontSize:13,fontWeight:800,letterSpacing:'.04em',textTransform:'uppercase',color:T.sub,padding:'8px 16px 4px'}},'Your favorites · '+favIds.length),
+      favIds.length?favIds.map((id,i)=>{const it=byId(id);return it?row(it,h('span',{style:{display:'flex',alignItems:'center'}},
+          ib(Icons.chevR?h('span',{style:{display:'flex',transform:'rotate(-90deg)'}},Icons.chevR(17)):'↑','Move up',()=>move(id,-1),i===0),
+          ib(Icons.chevR?h('span',{style:{display:'flex',transform:'rotate(90deg)'}},Icons.chevR(17)):'↓','Move down',()=>move(id,1),i===favIds.length-1),
+          ib(Icons.x(17),'Remove from Favorites',()=>{toggleFav(onBrief,id);toastFn&&toastFn('Removed from Favorites')},false,T.danger))):null})
+      :h('div',{style:{padding:'4px 16px 10px',fontSize:13.5,color:T.sub,lineHeight:1.5}},'No favorites yet. Add accounts from any app below, or take a suggestion above.'),
+      h('div',{style:{fontSize:13,fontWeight:800,letterSpacing:'.04em',textTransform:'uppercase',color:T.sub,padding:'18px 16px 8px'}},'Add accounts'),
+      h('div',{style:{padding:'0 16px 8px'}},
+        h('div',{style:{display:'flex',alignItems:'center',gap:9,borderRadius:12,padding:'9px 12px',background:T.search,border:'1px solid '+(q?T.accent:T.hair)}},
+          h('span',{style:{display:'flex',color:T.sub}},Icons.search(16)),
+          h('input',{value:q,onChange:e=>setQ(e.target.value),placeholder:'Search accounts in every app',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+            style:{flex:1,minWidth:0,border:'none',background:'transparent',color:T.fg,fontSize:15.5,outline:'none'}}),
+          q?h('button',{onClick:()=>setQ(''),'aria-label':'Clear search',className:'act90',style:{display:'flex',color:T.sub}},Icons.x(16)):null)),
+      h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',padding:'0 16px 6px'}},chip('all','All apps'),apps.map(k=>chip(k,appLabel(k)))),
+      cands.length?cands.map(it=>row(it,h('button',{onClick:()=>{vibrate&&vibrate(6);toggleFav(onBrief,it.id)},'aria-label':'Add '+nameOf(it)+' to Favorites',className:'act95',
+          style:{display:'flex',alignItems:'center',gap:4,padding:'6px 12px',borderRadius:14,background:T.fg,color:T.bg,fontSize:13,fontWeight:700}},Icons.plus(14),'Add')))
+        :h('div',{style:{padding:'8px 16px',fontSize:13.5,color:T.sub}},ql?'No account matches “'+q+'”.':'Every account is already a favorite.')));
+}
+
+/* ---------- Newspaper ---------- */
+const TOPICS=['World','India','Politics','Business','Technology','Science','Health','Sports','Entertainment','Lifestyle','Education','Other'];
+const KW={World:/\b(war|ukraine|russia|china|gaza|israel|iran|un\b|nato|global|world|foreign|trump|biden|europe|pakistan|taiwan|ceasefire)/i,
+  India:/\b(india|indian|delhi|mumbai|modi|telangana|andhra|hyderabad|bengaluru|kerala|tamil|lok sabha|rupee)/i,
+  Politics:/\b(election|vote|parliament|minister|government|policy|party|congress|bjp|senate|president|law|court|supreme court)/i,
+  Business:/\b(market|stock|shares|invest|econom|bank|rate cut|inflation|startup|company|business|finance|money|crypto|bitcoin|gdp|tax|nifty|sensex)/i,
+  Technology:/\b(ai\b|tech|iphone|android|apple|google|microsoft|chip|software|app\b|gadget|laptop|robot|openai|claude|gemini|coding|programming|samsung|tesla)/i,
+  Science:/\b(science|space|nasa|isro|research|study|physics|biology|climate|planet|quantum|discovery)/i,
+  Health:/\b(health|fitness|diet|sleep|doctor|disease|mental|workout|nutrition|yoga|medical|cancer|heart)/i,
+  Sports:/\b(cricket|football|ipl|match|goal|tennis|olympic|fifa|nba|f1\b|world cup|kohli|score)/i,
+  Entertainment:/\b(movie|film|trailer|music|song|album|series|netflix|actor|actress|bollywood|tollywood|celebrity|show\b|review)/i,
+  Lifestyle:/\b(travel|food|recipe|fashion|style|home|routine|vlog|life|habit|productiv|morning)/i,
+  Education:/\b(learn|course|exam|student|lesson|tutorial|explained|how to|guide|upsc|study tips)/i};
+const kwTopic=p=>{const t=titleOf(p)+' '+snippetOf(p).slice(0,300);for(const k of TOPICS)if(KW[k]&&KW[k].test(t))return k;return'Other'};
+const SEC_C=['#c0392b','#1e8449','#2471a3','#7d3c98','#b9770e','#117a65','#a93226','#2e4053','#ca6f1e','#1a5276'];
+const leadScore=(p,favRank)=>(/youtu/.test(p.e.url||'')&&!isShortEntry(p.e)?3:0)+(thumbOf(p)?1:0)+(titleOf(p).length>28?1:0)+(favRank>=0?Math.max(0,2-favRank*.2):0)+((p.e.publishedMs||0)/1e13);
+const AI_CACHE='insta_fav_paper_ai';
+const loadAiCache=()=>{try{return JSON.parse(localStorage.getItem(AI_CACHE)||'{}')||{}}catch(e){return{}}};
+const saveAiCache=c=>{try{const ks=Object.keys(c);if(ks.length>12)ks.sort((a,b)=>(c[a].at||0)-(c[b].at||0)).slice(0,ks.length-12).forEach(k=>delete c[k]);localStorage.setItem(AI_CACHE,JSON.stringify(c))}catch(e){}};
+async function aiTopics(S,posts){
+  const lines=posts.slice(0,120).map((p,i)=>i+'. '+titleOf(p).slice(0,140)+' — '+nameOf(p.it)+(snippetOf(p)?' — '+snippetOf(p).slice(0,120):''));
+  const out=await aiChat(S,[{role:'system',content:'You are the editor of a personal morning newspaper. Reply with JSON only.'},
+    {role:'user',content:'Sort these posts into newspaper sections. Use only these sections: '+TOPICS.join(', ')+'.\nAlso pick the single most important post as the lead story.\n\n'+lines.join('\n')+
+      '\n\nReply ONLY with JSON like {"lead":4,"t":{"0":"World","1":"Technology"}} with a section for every number.'}],1800);
+  const j=parseJson(out);if(!j||typeof j!=='object'||!j.t)throw new Error('The AI reply could not be read');
+  const topics={};Object.keys(j.t).forEach(k=>{const p=posts[Number(k)];const v=String(j.t[k]||'');if(p)topics[p.e.url]=TOPICS.find(x=>x.toLowerCase()===v.toLowerCase())||'Other'});
+  const lp=posts[Number(j.lead)];return{topics,lead:lp?lp.e.url:'',at:Date.now()};
+}
+
+function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,padTop,padBottom,toastFn}){
+  const [preset,setPresetS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_p')||'yesterday'}catch(e){return'yesterday'}});
+  const [custom,setCustom]=useState(()=>{const r=presetRange('yesterday');try{const c=JSON.parse(localStorage.getItem('insta_fav_paper_c')||'null');if(c&&c.from&&c.to)return c}catch(e){}return{from:toLocal(r[0]),to:toLocal(r[1])}});
+  const [scope,setScopeS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_s')||'fav'}catch(e){return'fav'}});
+  const [mode,setModeS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_m')||'groups'}catch(e){return'groups'}});
+  const [aiC,setAiC]=useState(loadAiCache);const [aiBusy,setAiBusy]=useState(false);const [aiErr,setAiErr]=useState('');
+  const [tick,setTick]=useState(0); // the paper rolls over to the new "yesterday" at midnight
+  useEffect(()=>{const iv=setInterval(()=>setTick(t=>t+1),5*60000);return()=>clearInterval(iv)},[]);
+  const keep=(k,v)=>{try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))}catch(e){}};
+  const setPreset=v=>{setPresetS(v);keep('insta_fav_paper_p',v)};const setScope=v=>{setScopeS(v);keep('insta_fav_paper_s',v)};const setMode=v=>{setModeS(v);keep('insta_fav_paper_m',v)};
+  const [from,to]=preset==='custom'?[fromLocal(custom.from),fromLocal(custom.to)]:presetRange(preset);
+  const useFav=scope==='fav'&&favIds.length>0;
+  const posts=useMemo(()=>from&&to&&to>from?getPosts(from,to,useFav?favIds:null).filter(p=>!p.card):[],[from,to,useFav,favIds.join(),tick,dataKey]);
+  const favRank=id=>favIds.indexOf(id);
+  const gName=id=>{const g=(groups||[]).find(x=>x.id===id);return g?String(g.name||'').trim():''};
+  const ck=mode==='ai'?posts.map(p=>p.e.url).join('|').length+':'+from+':'+to+':'+(useFav?'f':'a')+':'+posts.length:'';
+  const aiHit=mode==='ai'?aiC[ck]:null;
+  const runAi=async()=>{if(!posts.length)return;setAiBusy(true);setAiErr('');
+    try{const r=await aiTopics(S,posts);const c=Object.assign({},loadAiCache(),{[ck]:r});saveAiCache(c);setAiC(c)}
+    catch(e){setAiErr((e&&e.message)||'AI failed')}finally{setAiBusy(false)}};
+  useEffect(()=>{if(mode==='ai'&&aiKeyed(S)&&posts.length&&!aiHit&&!aiBusy&&!aiErr)runAi()},[mode,ck]);
+  /* sections */
+  const paper=useMemo(()=>{
+    if(!posts.length)return null;
+    const secOf=p=>mode==='ai'?((aiHit&&aiHit.topics[p.e.url])||kwTopic(p)):(gName(p.it.groupId)||'More');
+    const m=new Map();posts.forEach(p=>{const k=secOf(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p)});
+    m.forEach(l=>l.sort((a,b)=>leadScore(b,favRank(b.it.id))-leadScore(a,favRank(a.it.id))));
+    let secs=[...m.entries()].map(([name,list],i)=>({name,list}));
+    secs.sort((a,b)=>(a.name==='More'||a.name==='Other')-(b.name==='More'||b.name==='Other')||b.list.length-a.list.length);
+    secs.forEach((s,i)=>s.color=SEC_C[i%SEC_C.length]);
+    let lead=aiHit&&aiHit.lead?posts.find(p=>p.e.url===aiHit.lead):null;
+    if(!lead)lead=posts.slice().sort((a,b)=>leadScore(b,favRank(b.it.id))-leadScore(a,favRank(a.it.id)))[0];
+    const leadSec=secs.find(s=>s.list.includes(lead));
+    return{secs,lead,leadSec};
+  },[posts,mode,aiHit,groups]);
+  /* paper colours: cream newsprint on light themes, dark newsprint on dark */
+  const dk=isDarkTheme(T.id);
+  const C=dk?{bg:'#0d0d0f',ink:'#ececee',card:'#17171a',hair:'#2a2a2e',meta:'#8c8c92',rule:'#ececee',field:'#17171a'}
+    :{bg:'#f6f3ec',ink:'#1b1b1b',card:'#ffffff',hair:'#e2ddd0',meta:'#857f73',rule:'#1b1b1b',field:'#ffffff'};
+  const serif='Georgia,"Times New Roman",serif';
+  const meta=p=>[nameOf(p.it),appLabel(srcOf(p.it)),ago(p.e.publishedMs)].filter(Boolean).join(' · ');
+  const tap=p=>()=>{vibrate&&vibrate(5);onOpen(p)};
+  const done=p=>!!(isDone&&isDone(p));
+  const pill=(on,label,fn,key)=>h('button',{key:key||label,onClick:fn,'aria-pressed':on,className:'act95',style:{flexShrink:0,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,fontFamily:UIF,
+    background:on?C.ink:C.field,color:on?C.bg:C.ink,border:'1px solid '+(on?C.ink:C.hair)}},label);
+  const inp={width:'100%',minWidth:0,boxSizing:'border-box',border:'1px solid '+C.hair,background:C.field,color:C.ink,borderRadius:10,padding:'8px 8px',fontSize:13.5,fontFamily:UIF,colorScheme:dk?'dark':'light'};
+  const img=(src,st)=>src?h('img',{src,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.target.style.display='none'},style:Object.assign({display:'block',objectFit:'cover',background:C.hair},st)}):null;
+  const label=(s,dot)=>h('div',{style:{display:'flex',alignItems:'center',gap:5,fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.07em',textTransform:'uppercase',color:s.color}},s.name);
+  const head=h('div',{style:{padding:'4px 16px 10px',textAlign:'center',borderBottom:'3px double '+C.rule}},
+    h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:31,letterSpacing:'-.01em',lineHeight:1.05}},(brief&&brief.paperName)||'My Morning Post'),
+    h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,fontFamily:UIF,fontSize:10.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:C.meta,marginTop:8}},
+      h('span',null,fmtRange(from,to)),h('span',{style:{flexShrink:0}},posts.length+' stories · '+new Set(posts.map(p=>p.it.id)).size+' sources')),
+    h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginTop:12,justifyContent:'flex-start'}},PRESETS.map(([k,l])=>pill(preset===k,l,()=>setPreset(k),k))),
+    preset==='custom'?h('div',{style:{display:'grid',gridTemplateColumns:'auto 1fr',alignItems:'center',gap:'6px 10px',marginTop:10,fontFamily:UIF,fontSize:12,fontWeight:700,color:C.meta,textAlign:'left'}},
+      'From',h('input',{type:'datetime-local',value:custom.from,max:custom.to,onChange:e=>{const c={...custom,from:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp}),
+      'To',h('input',{type:'datetime-local',value:custom.to,min:custom.from,onChange:e=>{const c={...custom,to:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp})):null,
+    h('div',{style:{display:'grid',gridTemplateColumns:'auto 1fr',alignItems:'center',gap:'8px 10px',marginTop:10,textAlign:'left'}},
+      h('span',{style:{fontFamily:UIF,fontSize:11.5,fontWeight:700,color:C.meta}},'Sections'),
+      h('div',{style:{display:'flex',gap:6}},pill(mode==='groups','My groups',()=>setMode('groups')),pill(mode==='ai','✦ AI topics',()=>setMode('ai'))),
+      h('span',{style:{fontFamily:UIF,fontSize:11.5,fontWeight:700,color:C.meta}},'Accounts'),
+      h('div',{style:{display:'flex',gap:6}},pill(scope==='fav','♥ Favorites',()=>setScope('fav')),pill(scope==='all','All accounts',()=>setScope('all')))),
+    mode==='ai'?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left',lineHeight:1.4}},
+      aiBusy?'✦ The AI is sorting '+posts.length+' stories into topics…':
+      aiErr?h(Fragment,null,'AI topics failed ('+aiErr+') · sorted by keywords for now · ',h('button',{onClick:()=>{setAiErr('');runAi()},style:{color:C.ink,fontWeight:700,textDecoration:'underline',fontSize:11.5}},'Try again')):
+      aiHit?h(Fragment,null,'✦ Sorted by AI · ',h('button',{onClick:runAi,style:{color:C.ink,fontWeight:700,textDecoration:'underline',fontSize:11.5}},'Sort again')):
+      !aiKeyed(S)?'Sorted by keywords. For AI topics, add a Gemini or OpenRouter key in Settings → AI.':null):null,
+    scope==='fav'&&!favIds.length?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left'}},'No favorites yet, so this paper uses all accounts.'):null);
+  let body;
+  if(!paper)body=h('div',{style:{padding:'50px 28px',textAlign:'center',fontFamily:UIF,color:C.meta,fontSize:14,lineHeight:1.55}},
+    to<=from?'“To” has to be after “From”.':'Nothing was posted in this period'+(useFav?' by your favorites':'')+'. Try another period'+(useFav?' or All accounts':'')+'.');
+  else{
+    const {secs,lead,leadSec}=paper;
+    const leadEl=h('div',{role:'button',tabIndex:0,onClick:tap(lead),className:'act98',style:{background:'#1d1d22',color:'#fff',borderRadius:12,overflow:'hidden',margin:'14px 14px 14px',cursor:'pointer',border:dk?'1px solid #2a2a2e':'none',opacity:done(lead)?.7:1}},
+      img(thumbOf(lead),{width:'100%',aspectRatio:'16 / 9'}),
+      h('div',{style:{padding:'12px 14px 14px'}},
+        h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',color:'#ff7b7b'}},'Lead'+(leadSec?' · '+leadSec.name:'')),
+        h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:24,lineHeight:1.12,margin:'6px 0 8px'}},titleOf(lead)),
+        snippetOf(lead)?h('div',{style:{fontFamily:serif,fontSize:14,lineHeight:1.45,color:'#c9c9cf',display:'-webkit-box',WebkitLineClamp:4,WebkitBoxOrient:'vertical',overflow:'hidden'}},snippetOf(lead)):null,
+        h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:10,fontFamily:UIF,fontSize:11.5,color:'#9a9aa2'}},h('span',null,meta(lead)),h('span',{style:{fontWeight:700,color:'#fff'}},'Continue reading ›'))));
+    /* one card per section (its own lead), two across */
+    const cardSecs=secs.map(s=>({s,p:s.list.find(p=>p!==lead)})).filter(x=>x.p).slice(0,8);
+    const cards=h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,padding:'0 14px 16px'}},
+      cardSecs.map(({s,p})=>h('div',{key:s.name,role:'button',tabIndex:0,onClick:tap(p),className:'act98',style:{background:C.card,border:'1px solid '+C.hair,borderRadius:10,padding:10,cursor:'pointer',minWidth:0,opacity:done(p)?.6:1,boxShadow:dk?'none':'0 1px 2px rgba(0,0,0,.05)'}},
+        label(s),
+        thumbOf(p)?img(thumbOf(p),{width:'100%',height:70,borderRadius:6,margin:'7px 0'}):h('div',{style:{height:7}}),
+        h('div',{style:{fontFamily:serif,fontWeight:700,fontSize:14,lineHeight:1.2,display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}},titleOf(p)),
+        h('div',{style:{fontFamily:UIF,fontSize:10.5,color:C.meta,marginTop:5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},meta(p)))));
+    /* every section: heading band, its lead story, then the headlines */
+    const sections=secs.map(s=>{const rest=s.list.filter(p=>p!==lead);if(!rest.length)return null;const top=rest[0],more=rest.slice(1);
+      return h('section',{key:s.name,style:{margin:'0 14px 18px',borderTop:'2px solid '+C.rule,paddingTop:8}},
+        h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:19,padding:'6px 10px',borderRadius:6,background:hexA(s.color,dk?.22:.1),color:dk?'#fff':s.color,display:'flex',justifyContent:'space-between',alignItems:'baseline'}},
+          s.name,h('span',{style:{fontFamily:UIF,fontStyle:'normal',fontSize:11,fontWeight:700,color:C.meta}},s.list.length+' stor'+(s.list.length===1?'y':'ies'))),
+        h('div',{role:'button',tabIndex:0,onClick:tap(top),className:'act98',style:{display:'flex',gap:12,padding:'10px 0',borderBottom:'1px solid '+C.hair,cursor:'pointer',opacity:done(top)?.6:1}},
+          h('div',{style:{flex:1,minWidth:0}},
+            h('div',{style:{fontFamily:serif,fontWeight:700,fontSize:17,lineHeight:1.18}},titleOf(top)),
+            snippetOf(top)?h('div',{style:{fontFamily:serif,fontSize:13.5,lineHeight:1.42,color:dk?'#bdbdc3':'#4a463f',marginTop:5,display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}},snippetOf(top)):null,
+            h('div',{style:{fontFamily:UIF,fontSize:11,color:C.meta,marginTop:5}},meta(top))),
+          thumbOf(top)?img(thumbOf(top),{width:104,height:78,borderRadius:6,flexShrink:0}):null),
+        more.map(p=>h('div',{key:p.e.url,role:'button',tabIndex:0,onClick:tap(p),className:'act98',style:{display:'flex',alignItems:'flex-start',gap:8,padding:'8px 0',borderBottom:'1px solid '+C.hair,cursor:'pointer',opacity:done(p)?.55:1}},
+          h('div',{style:{flex:1,minWidth:0}},
+            h('div',{style:{fontFamily:serif,fontSize:14.5,lineHeight:1.28}},titleOf(p)),
+            h('div',{style:{fontFamily:UIF,fontSize:10.5,color:C.meta,marginTop:3}},meta(p))),
+          done(p)?h('span',{style:{fontFamily:UIF,fontSize:11,fontWeight:700,color:'#2f9e44',flexShrink:0}},'✓'):null)))});
+    body=h(Fragment,null,leadEl,cards,sections,
+      h('div',{style:{textAlign:'center',fontFamily:UIF,fontSize:11,color:C.meta,padding:'4px 20px 10px'}},'Layout after the Selfoss-Webfront “Morning Post”'));
+  }
+  return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',background:C.bg,color:C.ink,padding:'calc('+padTop+'px + env(safe-area-inset-top)) 0 '+padBottom}},
+    h('div',{style:{maxWidth:640,margin:'0 auto'}},head,body));
+}
+
+window.InstaFavorites={FavSuggest,FavManage,FavPaper,favList,toggleFav,TABS:[['posts','Posts'],['paper','Newspaper'],['manage','Manage']]};
+})();

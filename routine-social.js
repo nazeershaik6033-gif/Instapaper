@@ -140,11 +140,11 @@ function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn,onSha
 }
 
 /* ---------- Reels viewer (video posts) ----------
-   One fixed dark gradient behind every video. On top, like a music player's now-playing screen: ⌄ to close,
+   One flat black behind every video. On top, like a music player's now-playing screen: ⌄ to close,
    two tabs in the middle — ▶ the video (this view) and 📄 the article (the app's reader for the video: title,
    player, transcript, AI, everything) — then Done and ⋯ More. More holds the rest (share, caption & notes,
    AI about this post, open, save, copy link), so nothing sits twice on screen. */
-const REEL_BG='linear-gradient(180deg,#2a2a2e 0%,#141416 45%,#000 100%)';
+const REEL_BG='#000'; // flat black behind everything: page, top bar and bottom bar are one colour
 const CHEV_DOWN=s=>Svg({size:s},P('M6 9.5l6 6 6-6'));
 const DOC_ICON=s=>Svg({size:s},h('rect',{x:5,y:3.5,width:14,height:17,rx:2.6,stroke:'currentColor',strokeWidth:1.8,fill:'none'}),P('M9 8.5h6M9 12h6M9 15.5h4'));
 function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUrl}){
@@ -170,11 +170,11 @@ function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUr
     :h('svg',{width:25,height:25,viewBox:'0 0 24 24','aria-hidden':true},h('circle',{cx:12,cy:12,r:9.2,fill:'none',stroke:'currentColor',strokeWidth:1.7}),h('path',{d:'M7.8 12.3l2.9 2.9 5.5-5.7',fill:'none',stroke:'currentColor',strokeWidth:1.9,strokeLinecap:'round',strokeLinejoin:'round'}));
   const moreIcon=h('svg',{width:24,height:24,viewBox:'0 0 24 24','aria-hidden':true},[5,12,19].map(y=>h('circle',{key:y,cx:12,cy:y,r:1.9,fill:'currentColor'})));
   /* the top bar sits on <body> above the reader, so it stays put when the 📄 tab raises the article over the video.
-     It has no strip of its own: it floats on the page's gradient, and over the article only a soft fade of the same
-     colour keeps it readable while the text scrolls under it */
+     Over the video it has no strip of its own; over the article it is the same flat black as the page, so the
+     text scrolls under it with no visible band */
   const topBar=cur?toBody(h('div',{role:'toolbar','aria-label':'Video',style:{position:'fixed',left:0,right:0,top:0,zIndex:63,padding:'calc(6px + env(safe-area-inset-top)) 8px '+(artOn?'16px':'6px'),
       display:'flex',alignItems:'center',gap:4,color:'#fff',fontFamily:UIF,pointerEvents:'none',
-      background:artOn?'linear-gradient(to bottom,#2a2a2e 0%,#2a2a2e 74%,rgba(42,42,46,0) 100%)':'transparent',transition:'background 220ms'}},
+      background:artOn?'#000':'transparent'}},
     h('button',{onClick:close,'aria-label':'Close',className:'act90',style:Object.assign({},iconBtn,{pointerEvents:'auto'})},CHEV_DOWN(26)),
     h('div',{style:{flex:1,display:'flex',justifyContent:'center',minWidth:0}},
       isYt&&onArticle?h('div',{role:'tablist',style:{display:'flex',gap:6,pointerEvents:'auto'}},
@@ -247,19 +247,48 @@ function FeedSetup({T,platform,accounts,onAutoFeed,onSetFeed,onProfile,onClose,t
 }
 
 /* ---------- the feed ---------- */
-function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,onSave,onOpen,onProfile,onSetFeed,onAutoFeed,notesOf,onNote,toastFn,padTop,padBottom,hidden,emptyHint,look,scrollRef,noReelsBanner,onFixFeeds,sectionOf,sectionHead,onArticle,articleUrl}){
+function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,onSave,onOpen,onProfile,onSetFeed,onAutoFeed,notesOf,onNote,toastFn,padTop,padBottom,hidden,emptyHint,look,scrollRef,noReelsBanner,onFixFeeds,sectionOf,sectionHead,onArticle,articleUrl,onSubscribe,isFav,onFav,topSlot}){
   const [open,setOpen]=useState({});const [sheet,setSheet]=useState(null);const [reels,setReels]=useState(null);const [acct,setAcct]=useState(null);const [setup,setSetup]=useState(false);
+  const [subSheet,setSubSheet]=useState(null); // the account whose name was tapped: Subscribe / Unsubscribe sheet
   accounts=accounts||[];const P=useQ(T);
   const posts=acct?allPosts.filter(p=>p.it.id===acct):allPosts;
   const videos=useMemo(()=>posts.filter(p=>!p.card&&isVideoPost(p)),[posts]);
-  const needFeed=accounts.filter(a=>!a.feed||!a.entries);
+  const needFeed=accounts.filter(a=>!a.unsub&&(!a.feed||!a.entries));
+  const liveN=accounts.filter(a=>!a.unsub).length;
   /* story-style account circles: gradient ring = new posts · tap to show only that account (or its live profile if it has no feed yet) */
-  const tile=a=>{const on=acct===a.it.id;const handle=displayName(a.it).replace(/^@/,'');
-    return h('button',{key:a.it.id,onClick:()=>{if(a.posts){setAcct(on?null:a.it.id)}else if(onProfile)onProfile(a.it)},className:'act95','aria-pressed':on,
-      style:{display:'flex',flexDirection:'column',alignItems:'center',gap:5,width:66,flexShrink:0,color:P.fg,opacity:acct&&!on?.45:1}},
-      h(Avatar,{it:a.it,size:52,ring:true,seen:!a.newN}),
-      h('span',{style:{fontSize:11,maxWidth:66,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:on?700:500}},handle),
+  /* tap the picture = only that account's posts · tap the NAME (or long-press) = Subscribe / Unsubscribe.
+     Unsubscribed accounts stay in their group's row, dimmed, with their updates hidden */
+  const lp=useRef({t:0,fired:false});
+  const tile=a=>{const on=acct===a.it.id;const handle=displayName(a.it).replace(/^@/,'');const off=!!a.unsub;
+    const openSub=ev=>{if(ev)ev.stopPropagation();if(onSubscribe){vibrate&&vibrate(6);setSubSheet(a.it)}};
+    return h('div',{key:a.it.id,role:'button',tabIndex:0,'aria-pressed':on,'aria-label':handle+(off?', unsubscribed':''),className:'act95',
+      onClick:()=>{if(lp.current.fired){lp.current.fired=false;return}if(off){openSub();return}if(a.posts){setAcct(on?null:a.it.id)}else if(onProfile)onProfile(a.it)},
+      onTouchStart:()=>{clearTimeout(lp.current.t);lp.current.fired=false;lp.current.t=setTimeout(()=>{lp.current.fired=true;openSub()},520)},
+      onTouchEnd:()=>clearTimeout(lp.current.t),onTouchMove:()=>clearTimeout(lp.current.t),
+      style:{display:'flex',flexDirection:'column',alignItems:'center',gap:5,width:66,flexShrink:0,color:P.fg,cursor:'pointer',opacity:off?.38:(acct&&!on?.45:1),filter:off?'grayscale(1)':'none'}},
+      h(Avatar,{it:a.it,size:52,ring:!off,seen:!a.newN}),
+      h('button',{onClick:openSub,'aria-label':'Subscription for '+handle,style:{fontSize:11,maxWidth:66,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:on?700:500,color:P.fg,textDecoration:onSubscribe?'underline dotted rgba(127,127,127,.6)':'none',textUnderlineOffset:3}},handle),
+      off?h('span',{style:{fontSize:9.5,opacity:.8,marginTop:-3}},'Unsubscribed'):
       !a.feed||!a.entries?h('span',{style:{fontSize:9.5,opacity:.55,marginTop:-3}},'profile'):null)};
+  const acctOn=acct?accounts.find(a=>a.it.id===acct):null;
+  /* the picked account's name on top of its posts: tap it for Subscribe / Unsubscribe */
+  const acctHead=acctOn&&onSubscribe?h('div',{style:{display:'flex',alignItems:'center',gap:10,margin:'0 12px 14px',padding:'8px 10px',borderRadius:14,background:P.card}},
+    h(Avatar,{it:acctOn.it,size:34}),
+    h('button',{onClick:()=>setSubSheet(acctOn.it),className:'act98',style:{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:6,color:P.fg,textAlign:'left'}},
+      h('span',{style:{fontSize:15.5,fontWeight:750,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(acctOn.it)),
+      h('svg',{width:14,height:14,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2.2,strokeLinecap:'round',strokeLinejoin:'round',style:{flexShrink:0,opacity:.6}},h('path',{d:'M6 9.5l6 6 6-6'}))),
+    h('span',{style:{fontSize:12,fontWeight:700,color:P.ok}},'Subscribed'),
+    h('button',{onClick:()=>setAcct(null),'aria-label':'Show every account',className:'act90',style:{display:'flex',padding:4,color:P.a(.6)}},Icons.x(16))):null;
+  const subEl=subSheet&&onSubscribe&&typeof Sheet==='function'?(()=>{const it=subSheet;const off=!!it.muted;const fav=isFav?isFav(it):false;
+    const close=fn=>()=>{setSubSheet(null);fn()};
+    return toBody(h(Sheet,{portal:true,T,title:displayName(it),onClose:()=>setSubSheet(null),z:90},
+      h('div',{style:{padding:'2px 20px 12px',fontSize:13,color:T.sub,lineHeight:1.45}},off?'Unsubscribed · its updates are hidden. It stays in its group, dimmed.':'Subscribed · its new posts show in Feed, Reels and Favorites.'),
+      h(ARow,{T,icon:Icons.bell(21,false),label:'Subscribe',sub:off?'Show its updates again':'You get its updates',onClick:off?close(()=>onSubscribe(it,true)):()=>setSubSheet(null),
+        right:!off?h('span',{style:{color:T.accent,display:'flex'}},Icons.check?Icons.check(18):'✓'):null}),
+      h(ARow,{T,icon:Icons.bell(21,true),label:'Unsubscribe',danger:!off,sub:off?'Its updates are hidden now':'Hide its updates · the account is kept',onClick:!off?close(()=>{if(acct===it.id)setAcct(null);onSubscribe(it,false)}):()=>setSubSheet(null),
+        right:off?h('span',{style:{color:T.accent,display:'flex'}},Icons.check?Icons.check(18):'✓'):null}),
+      onFav?h(ARow,{T,icon:Icons.heart(21,fav),label:fav?'Remove from Favorites':'Add to Favorites',onClick:close(()=>onFav(it))}):null,
+      onProfile?h(ARow,{T,icon:Icons.link?Icons.link(21):Icons.chevR(21),label:'Open profile',onClick:close(()=>onProfile(it))}):null))})():null;
   const act=(k,p)=>{if(k==='share')shareText(displayName(p.it)+' on '+((PLAT[platformOf(p.it)]||{}).label||''),'',p.e.url);else if(k==='open')onOpen(p);else setSheet({k,p})};
   const ib=(icon,label,fn,color)=>h('button',{onClick:fn,'aria-label':label,className:'act90',style:{display:'flex',padding:6,color:color||P.fg}},icon);
   /* the Feed tab's look: a rounded card per post, the account on a glass chip over the picture (like a story),
@@ -331,9 +360,11 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
   return h('div',{style:{position:'absolute',inset:0,background:P.bg,color:P.fg,display:hidden?'none':'block'}},
     h('div',{ref:scrollRef,className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:'calc('+(padTop||96)+'px + env(safe-area-inset-top)) 0 '+(padBottom||'90px')}},
       h('div',{style:{maxWidth:520,margin:'0 auto'}},
+        topSlot||null,
         accounts.length?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',padding:'4px 10px 8px'}},accounts.map(tile)):null,
+        acctHead,
         needFeed.length&&onSetFeed?h('button',{onClick:()=>onFixFeeds?onFixFeeds():setSetup(true),style:{display:'block',margin:'0 14px 14px',fontSize:12.5,color:P.a(.6),textAlign:'left'}},
-          needFeed.length+' of '+accounts.length+' account'+(accounts.length>1?'s':'')+' show'+(needFeed.length===1?'s':'')+' only a live profile · ',h('span',{style:{color:P.fg,fontWeight:650,textDecoration:'underline'}},'Get new posts')):null,
+          needFeed.length+' of '+liveN+' account'+(liveN>1?'s':'')+' show'+(needFeed.length===1?'s':'')+' only a live profile · ',h('span',{style:{color:P.fg,fontWeight:650,textDecoration:'underline'}},'Get new posts')):null,
         videos.length&&!noReelsBanner?h('button',{onClick:()=>setReels(0),className:'act98',style:{display:'flex',alignItems:'center',gap:10,margin:'2px 12px 16px',padding:'10px 14px',borderRadius:14,background:P.card,color:P.fg,width:'calc(100% - 24px)',textAlign:'left'}},
           h('span',{style:{display:'flex',width:34,height:34,borderRadius:10,background:IG_RING,alignItems:'center',justifyContent:'center'}},SI.reel(19)),
           h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:700}},platform==='youtube'?'Videos':'Reels'),h('span',{style:{display:'block',fontSize:12,color:P.a(.55)}},videos.length+' video'+(videos.length>1?'s':'')+' · swipe through full screen')),
@@ -342,12 +373,13 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
         sectionOf&&sectionHead?(()=>{const out=[];let cur=null;const cnt={};posts.forEach(p=>{const k=sectionOf(p);cnt[k]=(cnt[k]||0)+1});
           posts.forEach((p,i)=>{const k=sectionOf(p);if(k!==cur){cur=k;out.push(sectionHead(k,cnt[k]))}out.push(card(p,i))});return out})():posts.map(card),
         !posts.length?h('div',{style:{textAlign:'center',padding:accounts.length?'36px 30px':'60px 30px',color:P.a(.6),fontSize:14,lineHeight:1.55}},
-          accounts.length?(needFeed.length===accounts.length?'Tap an account above to see its latest posts, or connect feeds to get them here with New counts.':(emptyHint||'No new posts.')):(emptyHint||'No accounts here yet — add them in Accounts.')):null)),
+          accounts.length?(needFeed.length&&needFeed.length===liveN?'Tap an account above to see its latest posts, or connect feeds to get them here with New counts.':(emptyHint||'No new posts.')):(emptyHint||'No accounts here yet — add them in Accounts.')):null)),
     reels!=null&&videos.length?toBody(h(Reels,{T,posts:videos,start:reels,isDone,onDone,onAction:act,onClose:()=>setReels(null),onArticle,articleUrl})):null,
     setup?toBody(h(FeedSetup,{T,platform,accounts:needFeed.length?needFeed:accounts,onAutoFeed,onSetFeed,onProfile:it=>{setSetup(false);onProfile(it)},onClose:()=>setSetup(false),toastFn})):null,
     sheet&&sheet.k==='caption'?toBody(h(CaptionSheet,{T,p:sheet.p,note:notesOf(sheet.p.e.url),onNote,onOpen:p=>{setSheet(null);onOpen(p)},onClose:()=>setSheet(null)})):null,
     sheet&&sheet.k==='about'?toBody(h(AboutSheet,{T,S,p:sheet.p,done:isDone(sheet.p),saved:isSaved(sheet.p.e),onDone,onSave,onOpen,onClose:()=>setSheet(null),toastFn,
-      onShare:p=>act('share',p),onCaption:p=>setSheet({k:'caption',p})})):null);
+      onShare:p=>act('share',p),onCaption:p=>setSheet({k:'caption',p})})):null,
+    subEl);
 }
 
 /* its own name: window.InstaSocial belongs to social.js (the browser's YouTube / Instagram / X viewer) */
