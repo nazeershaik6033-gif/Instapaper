@@ -5956,6 +5956,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   /* FeedDeck mode (Settings → My Routine → Layout): columns instead of the tabs; "Accounts" in the deck opens the
      normal Accounts tab for a moment (deckPeek), with a button back to the deck */
   const [deckPeek,setDeckPeek]=useState(false);
+  const [mgTab,setMgTab]=useState('accounts'); // FeedDeck › Manage: Accounts · Groups
+  const [bulkReq,setBulkReq]=useState(0);      // FeedDeck › + › Bulk import opens the Accounts bulk sheet
   const deckOn=!!(S&&S.feedDeckMode)&&!!window.InstaFeedDeck&&!deckPeek;
   useEffect(()=>{if(!(S&&S.feedDeckMode))setDeckPeek(false)},[S&&S.feedDeckMode]);
   useEffect(()=>{onView&&onView(fullScr||deckOn?'today':'manage')},[fullScr,deckOn]); // the app hides its floating bar on full-screen tabs
@@ -6832,17 +6834,57 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setFavOn(false);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
     style:{position:'fixed',right:16,bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:45,display:'flex',alignItems:'center',gap:8,height:44,padding:'0 18px',borderRadius:22,
       background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
+  /* Add / Edit item: also opens over FeedDeck (its + menu) */
+  const editSheetEl=
+    edit?h(Sheet,{portal:true,T,title:edit.id?'Edit item':'Add item',onClose:()=>setEdit(null)},
+      h('div',{style:{padding:'4px 18px 18px'}},
+        h('div',{style:{display:'flex',flexWrap:'wrap',gap:6,marginBottom:12}},
+          [['youtube','YouTube'],['social','Social'],['telegram','Telegram']].map(([k,lbl])=>h('button',{key:k,onClick:()=>setEdit({...edit,kind:k}),className:'act95',style:{flex:'1 0 auto',padding:'9px 10px',borderRadius:10,fontSize:13,fontWeight:600,border:'1px solid '+(edit.kind===k?T.accent:T.hair),color:edit.kind===k?T.accent:T.sub,background:edit.kind===k?T.card:'transparent'}},lbl))),
+        edit.kind==='social'?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginBottom:12}},
+          Object.keys(SOCIAL).map(p=>{const on=(edit.platform||'instagram')===p;return h('button',{key:p,onClick:()=>setEdit({...edit,platform:p}),className:'act95',
+            style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,padding:'7px 12px',borderRadius:16,fontSize:13,fontWeight:600,background:on?SOCIAL[p].c:'transparent',color:on?'#fff':T.fg,border:'1px solid '+(on?SOCIAL[p].c:T.hair)}},SOCIAL[p].label)})):null,
+        h('input',{value:edit.name,onChange:e=>setEdit({...edit,name:e.target.value}),placeholder:'Name (optional)',
+          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:10}}),
+        edit.kind==='social'?h(Fragment,null,
+          h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value}),placeholder:(edit.platform||'instagram')==='reddit'?'r/india or u/name':(edit.platform==='mastodon'?'name@mastodon.social':'@handle or profile link'),autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+            style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:8}}),
+          /instagram|x|threads/.test(edit.platform||'instagram')&&!/bluesky|mastodon|reddit/.test(edit.platform||'')?h(Fragment,null,
+            h('input',{value:edit.bridge||'',onChange:e=>setEdit({...edit,bridge:e.target.value}),placeholder:'Bridge feed link (optional) — https://rss.app/feeds/…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+              style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:14,marginBottom:6}}),
+            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},
+              SOCIAL[edit.platform||'instagram'].label+' has no public feed. For new posts with “New” counts and Done, make a free feed: open ',
+              h('button',{onClick:()=>openExternalUrl('https://rss.app/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'RSS.app'),' or ',
+              h('button',{onClick:()=>openExternalUrl('https://fetchrss.com/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'FetchRSS'),
+              ', paste the profile link, copy the feed link they give you, and paste it above. ',
+              h('button',{onClick:()=>{const hh=socialHandle(edit.platform||'instagram',edit.url);if(hh)setEdit({...edit,bridge:SOCIAL[edit.platform||'instagram'].bridge(hh)})},style:{color:T.accent,fontWeight:600,fontSize:11.5}},'Try RSSHub'),
+              ' (free, sometimes blocked). Without a link it shows in Today as a live profile card.')):
+            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},SOCIAL[edit.platform].label+' publishes a public feed — new posts arrive like videos do.')):null,
+        edit.kind==='social'?null:h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value,channelId:'',handle:'',feedUrl:''}),placeholder:edit.kind==='youtube'?'@handle, channel link, or name':edit.kind==='telegram'?'t.me/durov or @durov':edit.kind==='rss'?'https://…/feed.xml':'https://…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:6}}),
+        edit.kind==='social'?null:h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.45}},
+          edit.kind==='youtube'?'Paste a channel URL, an @handle, or just the handle name (youtube.com/@handle, @handle, or /channel/…). The brief shows its new videos.'
+          :edit.kind==='telegram'?'Public channel only (t.me/<name> or @name). The brief shows its new posts.'
+          :edit.kind==='rss'?'Any RSS/Atom feed — a news site, blog, Substack, subreddit (.../.rss), or an X/Instagram bridge URL.'
+          :'A site or app shortcut — opens in your browser. Use this for accounts with no public feed (Instagram, X, WhatsApp).'),
+        /* the group is picked right here: every group in the app, search by typing, or create a new one */
+        RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
+        h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null;
   if(deckOn){
     const deck=h('div',{style:{display:overlayOpen||browserOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
       onRefresh:manualRefresh,onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
-      onManage:()=>{setDeckPeek(true);setRtab('accounts')},
+      onManage:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts')},
+      onAddAccount:()=>setEdit({groupId:null,kind:'youtube',name:'',url:''}),
+      onBulkImport:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts');setBulkReq(n=>n+1)},
+      onNewGroup:(name,app)=>{const p=app==='youtube'||app==='web'?null:app;
+        if(groups.some(g=>(g.platform||null)===p&&String(g.name||'').trim().toLowerCase()===name.toLowerCase())){toastFn('“'+name+'” already exists');return}
+        onBrief(b=>({...b,groups:(b.groups||[]).concat([p?{id:uid(),name,platform:p}:{id:uid(),name}])}));toastFn('Group “'+name+'” created · add accounts to it with +')},
       /* ♥ Favorites opens over the deck (Posts · Newspaper · Manage); leaving it (♥ or Back to FeedDeck) returns here */
       onFavorites:FAVX?()=>{vibrate(6);setFavOn(true);setRtab('feed');setDeckPeek(true)}:null,
       favN:FAVX?(()=>{const ids=new Set(FAVX.favList(brief));return recentPosts(visAll.filter(it=>ids.has(it.id)),todayStart).filter(p=>p.isNew).length})():0,
       onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}));
-    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl);
+    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl,editSheetEl);
   }
   if(fullScr){
     /* the full-screen tabs follow the app theme */
@@ -6994,7 +7036,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
       !legacy?h(RTX.ControlPill,{T,onFav:FAVX?()=>{vibrate(6);if(favOn&&S&&S.feedDeckMode&&deckPeek){setFavOn(false);setDeckPeek(false);return}setFavOn(!favOn)}:null,favOn:favMode,
         onAll:appList.length>1?()=>{if(favMode){setFavOn(false);if(!allMode)toggleAll();return}toggleAll()}:null,allOn:allMode&&!favMode,onClick:()=>setCtlOpen(true),hidden:barCanHide&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
-        parts:favMode?[(FAVX.TABS.find(x=>x[0]===favTab)||[0,''])[1],favItems.length+' account'+(favItems.length===1?'':'s')]:
+        parts:favMode?[(FAVX.TABS.find(x=>x[0]===favTab)||[0,''])[1],favItems.length?favItems.length+' favorite'+(favItems.length===1?'':'s'):'No favorites yet']:
           [dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
       !legacy?null:
       /* the › tab that brings the header back */
@@ -7114,7 +7156,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       ytPlEl?ReactDOM.createPortal(ytPlEl,document.body):null);
   }
   const editOf=it=>it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId};
-  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,toastFn,
+  const deckMg=!!(S&&S.feedDeckMode&&deckPeek&&rtab==='accounts'); // Manage opened from FeedDeck's floating bar
+  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||(deckMg&&mgTab==='groups'&&RTX.GroupsManage?h(RTX.GroupsManage,{T,S,brief,groups,items,onBrief,onSetting,toastFn}):null)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,toastFn,bulkReq,
     onAdd:(p,f)=>{if(f){saveItem(f);return}setEdit({groupId:null,kind:p==='youtube'?'youtube':p==='telegram'?'telegram':'social',platform:p==='youtube'||p==='telegram'?undefined:p,name:'',url:''})},
     onEdit:it=>setEdit(editOf(it)),onMove:it=>setMoveIt(it),onOpen:it=>open(it),
     onDelete:ids=>onBrief(b=>{const fd=Object.assign({},b.feeds);ids.forEach(id=>delete fd[id]);return{...b,items:b.items.filter(x=>!ids.includes(x.id)),feeds:fd}}),
@@ -7126,6 +7169,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
     RTX?h('div',{style:{background:T.bg,paddingTop:2}},
+      deckMg?h(RTX.RoutineTabBar,{T,tabs:[['accounts','Accounts'],['groups','Groups']],active:mgTab,onTab:setMgTab,onSearch:mgTab==='accounts'?toggleSearch:null,searchOn:searchOpen,even:true}):
       h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen,even:true}),
       rtab==='accounts'&&searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
     accountsEl?h('div',{key:'rt-accounts',className:tabDir?'rt-tab'+tabDir:''},accountsEl):h(Fragment,null,
@@ -7254,39 +7298,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           else{const ng=mPlat?{id:uid(),name:nm,platform:mPlat}:{id:uid(),name:nm};onBrief(b=>({...b,groups:b.groups.concat([ng])}));setTabP(ng.id)}
           setGrp(null)},className:'act96',style:{width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600}},grp.rename?'Rename':'Create'))):null,
 
-    edit?h(Sheet,{portal:true,T,title:edit.id?'Edit item':'Add item',onClose:()=>setEdit(null)},
-      h('div',{style:{padding:'4px 18px 18px'}},
-        h('div',{style:{display:'flex',flexWrap:'wrap',gap:6,marginBottom:12}},
-          [['youtube','YouTube'],['social','Social'],['telegram','Telegram']].map(([k,lbl])=>h('button',{key:k,onClick:()=>setEdit({...edit,kind:k}),className:'act95',style:{flex:'1 0 auto',padding:'9px 10px',borderRadius:10,fontSize:13,fontWeight:600,border:'1px solid '+(edit.kind===k?T.accent:T.hair),color:edit.kind===k?T.accent:T.sub,background:edit.kind===k?T.card:'transparent'}},lbl))),
-        edit.kind==='social'?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginBottom:12}},
-          Object.keys(SOCIAL).map(p=>{const on=(edit.platform||'instagram')===p;return h('button',{key:p,onClick:()=>setEdit({...edit,platform:p}),className:'act95',
-            style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,padding:'7px 12px',borderRadius:16,fontSize:13,fontWeight:600,background:on?SOCIAL[p].c:'transparent',color:on?'#fff':T.fg,border:'1px solid '+(on?SOCIAL[p].c:T.hair)}},SOCIAL[p].label)})):null,
-        h('input',{value:edit.name,onChange:e=>setEdit({...edit,name:e.target.value}),placeholder:'Name (optional)',
-          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:10}}),
-        edit.kind==='social'?h(Fragment,null,
-          h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value}),placeholder:(edit.platform||'instagram')==='reddit'?'r/india or u/name':(edit.platform==='mastodon'?'name@mastodon.social':'@handle or profile link'),autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-            style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:8}}),
-          /instagram|x|threads/.test(edit.platform||'instagram')&&!/bluesky|mastodon|reddit/.test(edit.platform||'')?h(Fragment,null,
-            h('input',{value:edit.bridge||'',onChange:e=>setEdit({...edit,bridge:e.target.value}),placeholder:'Bridge feed link (optional) — https://rss.app/feeds/…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-              style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:14,marginBottom:6}}),
-            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},
-              SOCIAL[edit.platform||'instagram'].label+' has no public feed. For new posts with “New” counts and Done, make a free feed: open ',
-              h('button',{onClick:()=>openExternalUrl('https://rss.app/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'RSS.app'),' or ',
-              h('button',{onClick:()=>openExternalUrl('https://fetchrss.com/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'FetchRSS'),
-              ', paste the profile link, copy the feed link they give you, and paste it above. ',
-              h('button',{onClick:()=>{const hh=socialHandle(edit.platform||'instagram',edit.url);if(hh)setEdit({...edit,bridge:SOCIAL[edit.platform||'instagram'].bridge(hh)})},style:{color:T.accent,fontWeight:600,fontSize:11.5}},'Try RSSHub'),
-              ' (free, sometimes blocked). Without a link it shows in Today as a live profile card.')):
-            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},SOCIAL[edit.platform].label+' publishes a public feed — new posts arrive like videos do.')):null,
-        edit.kind==='social'?null:h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value,channelId:'',handle:'',feedUrl:''}),placeholder:edit.kind==='youtube'?'@handle, channel link, or name':edit.kind==='telegram'?'t.me/durov or @durov':edit.kind==='rss'?'https://…/feed.xml':'https://…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:6}}),
-        edit.kind==='social'?null:h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.45}},
-          edit.kind==='youtube'?'Paste a channel URL, an @handle, or just the handle name (youtube.com/@handle, @handle, or /channel/…). The brief shows its new videos.'
-          :edit.kind==='telegram'?'Public channel only (t.me/<name> or @name). The brief shows its new posts.'
-          :edit.kind==='rss'?'Any RSS/Atom feed — a news site, blog, Substack, subreddit (.../.rss), or an X/Instagram bridge URL.'
-          :'A site or app shortcut — opens in your browser. Use this for accounts with no public feed (Instagram, X, WhatsApp).'),
-        /* the group is picked right here: every group in the app, search by typing, or create a new one */
-        RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
-        h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null);
+    editSheetEl);
 }
 
 function NotesList({T,articles,onOpenArticle,onOpenHighlight}){

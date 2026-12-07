@@ -35,7 +35,7 @@ const presetRange=k=>{const n=Date.now();
   if(k==='today')return[dayStart(n,0),n];
   if(k==='week')return[dayStart(n,-7),n];
   return[dayStart(n,-1),dayStart(n,0)-60000]}; // yesterday 00:00 → 23:59
-const fmtRange=(a,b)=>{const o={weekday:'short',day:'numeric',month:'short'},t={hour:'2-digit',minute:'2-digit'};const A=new Date(a),B=new Date(b);
+const fmtRange=(a,b)=>{const o={weekday:'short',day:'numeric',month:'short'},t={hour:'numeric',minute:'2-digit'};const A=new Date(a),B=new Date(b);
   const same=A.toDateString()===B.toDateString();
   return A.toLocaleDateString(undefined,o)+' '+A.toLocaleTimeString(undefined,t)+' → '+(same?'':B.toLocaleDateString(undefined,o)+' ')+B.toLocaleTimeString(undefined,t)};
 const favList=brief=>{const ids=(brief&&brief.favorites)||[];const have=new Set(((brief&&brief.items)||[]).map(x=>x.id));return ids.filter(id=>have.has(id))};
@@ -230,8 +230,9 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
   const label=(s,dot)=>h('div',{style:{display:'flex',alignItems:'center',gap:5,fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.07em',textTransform:'uppercase',color:s.color}},s.name);
   const head=h('div',{style:{padding:'4px 16px 10px',textAlign:'center',borderBottom:'3px double '+C.rule}},
     h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:31,letterSpacing:'-.01em',lineHeight:1.05}},(brief&&brief.paperName)||'My Morning Post'),
-    h('div',{style:{display:'flex',justifyContent:'space-between',gap:8,fontFamily:UIF,fontSize:10.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:C.meta,marginTop:8}},
-      h('span',null,fmtRange(from,to)),h('span',{style:{flexShrink:0}},posts.length+' stories · '+new Set(posts.map(p=>p.it.id)).size+' sources')),
+    /* one line each, so the date never wraps into the counts */
+    h('div',{style:{fontFamily:UIF,fontSize:11,fontWeight:700,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:8,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},fmtRange(from,to)),
+    h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:3}},posts.length+' stories · '+new Set(posts.map(p=>p.it.id)).size+' sources'),
     h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginTop:12,justifyContent:'flex-start'}},PRESETS.map(([k,l])=>pill(preset===k,l,()=>setPreset(k),k))),
     preset==='custom'?h('div',{style:{display:'grid',gridTemplateColumns:'auto 1fr',alignItems:'center',gap:'6px 10px',marginTop:10,fontFamily:UIF,fontSize:12,fontWeight:700,color:C.meta,textAlign:'left'}},
       'From',h('input',{type:'datetime-local',value:custom.from,max:custom.to,onChange:e=>{const c={...custom,from:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp}),
