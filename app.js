@@ -3767,7 +3767,9 @@ function Reader({a,T:T0,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onR
       tb(Icons.dots(23),()=>onAction('sheet'))),
     aaOpen?h(AaPopover,{T,S,update:onAction.update,onClose:()=>setAaOpen(false)}):null,
     txOpen&&a.isVideo?h(TranscriptSheet,{T,S,a,patch,update:onAction.update,toastFn,onClose:()=>setTxOpen(false),onMaximize:tab=>{setTxOpen(false);setTxFull({tab})},onNewspaper:()=>{setTxOpen(false);onAction('edition')}}):null,
-    txFull&&a.isVideo?h(TranscriptView,{T,S,a,patch,addHighlight,onHighlightTap,toastFn,initialTab:txFull.tab,onClose:()=>setTxFull(null)}):null
+    /* opened from a video's 📄 tab, the full-screen transcript goes above the video's top bar (else its Back button is hidden) */
+    txFull&&a.isVideo?(stack?ReactDOM.createPortal(h(TranscriptView,{T,S,a,patch,addHighlight,onHighlightTap,toastFn,z:70,initialTab:txFull.tab,onClose:()=>setTxFull(null)}),document.body)
+      :h(TranscriptView,{T,S,a,patch,addHighlight,onHighlightTap,toastFn,initialTab:txFull.tab,onClose:()=>setTxFull(null)})):null
   );
 }
 
@@ -5910,7 +5912,7 @@ function AutoPaperSheet({T,brief,onBrief,toastFn,onClose}){
       !GH_TOKEN_NOW?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',style:{width:'100%',padding:12,borderRadius:12,background:pending?T.accent:T.card,color:pending?'#fff':T.fg,fontSize:15,fontWeight:650}},pending?'Send to GitHub':'Send again'):null,
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:12}},'Needs Whisper on your Mac set up once (Settings → AI → Whisper on my Mac). Each transcript also stays on the video, so Read in the ⌄ list opens it straight away.')));
 }
-function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
+function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,paperTx,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
   const groups=brief.groups||[],items=brief.items||[],feeds=brief.feeds||{};
   useEffect(()=>{if(!brief.platGroupsV1)onBrief(b=>b.platGroupsV1?b:migratePlatGroups(b))},[brief.platGroupsV1]);
   useAvatars(); // channel logos / profile pictures (re-renders once they arrive)
@@ -6974,7 +6976,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     const favPadB='calc(84px + env(safe-area-inset-bottom))';
     const favSuggestEl=favMode?h(FAVX.FavSuggest,{T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn}):null;
     const favEl=!favMode?null:favTab==='paper'?h(FAVX.FavPaper,{key:'fav-paper',T,S,brief,items,groups,favIds:favIdsNow.filter(id=>favLive.some(it=>it.id===id)),getPosts:rangePosts,
-        dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop,padBottom:favPadB,toastFn})
+        dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop,padBottom:favPadB,toastFn,
+        tx:paperTx,onWatch:(list,i)=>setSearchReels({list,i})})
       :favTab==='manage'?h(FAVX.FavManage,{key:'fav-manage',T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn,padTop,padBottom:favPadB})
       :SOC?h(SOC.SocialFeed,{key:'fav-posts',T,S,posts:favPostsAll,accounts:favAcct,toastFn,hidden:!!overlayOpen,padTop,padBottom:favPadB,look:'cards',noReelsBanner:true,scrollRef:feedScrollRef,
         platform:'all',isDone:p=>!!seenMap[p.e.url],onDone:p=>shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
@@ -7397,6 +7400,44 @@ function translateEngine(S){
   if(S.aiKey)return{...S,aiProvider:'openrouter'};
   return null;
 }
+/* Free translation, no key: Google Translate's web endpoint, read straight into the app in small parts. */
+const GT_CODE={Telugu:'te',Hindi:'hi',English:'en',Tamil:'ta',Kannada:'kn',Malayalam:'ml',Marathi:'mr',Bengali:'bn',Gujarati:'gu',Urdu:'ur',Arabic:'ar',
+  Spanish:'es',French:'fr',German:'de',Japanese:'ja',Chinese:'zh-CN'};
+async function googleTranslate(text,lang,onProg){
+  const tl=GT_CODE[lang]||'en';
+  const chunks=transcriptChunks(text,1500);const out=[];
+  for(let i=0;i<chunks.length;i++){
+    onProg&&onProg('Translating into '+lang+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
+    let j=null,err='';
+    for(let k=0;k<2&&!j;k++){
+      try{const r=await fetchWithTimeout('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='+encodeURIComponent(tl)+'&dt=t&q='+encodeURIComponent(chunks[i]),{},20000);
+        if(r.ok)j=await r.json();else err='Google Translate said '+r.status}catch(e){err=(e&&e.message)||'network error'}
+      if(!j&&k===0)await sleep(1500);
+    }
+    if(!j||!Array.isArray(j[0]))throw new Error('Free Google translation failed ('+(err||'no reply')+')');
+    out.push(j[0].map(x=>x&&x[0]||'').join('').trim());
+    if(i<chunks.length-1)await sleep(250);
+  }
+  return out.join('\n\n');
+}
+/* Translate a long transcript: the AI with a key (Settings → AI) first, else — or if it fails — free Google Translate. */
+async function translateLong(S,text,lang,onProg){
+  const eng=translateEngine(S);
+  if(eng){
+    try{
+      const chunks=transcriptChunks(text,eng.aiProvider==='gemini'?6000:2400);const out=[];
+      for(let i=0;i<chunks.length;i++){
+        onProg&&onProg('Translating into '+lang+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
+        out.push(await aiChat(eng,[
+          {role:'system',content:'You are a professional translator. Translate the user text into '+lang+'. It is a transcript of spoken words, so use natural, everyday '+lang+' as people actually speak it'+(lang==='Telugu'||lang==='Hindi'?', in '+lang+' script; keep common English technical terms and names where speakers would':'')+'. Keep the same paragraphs and line breaks. Output ONLY the translation, no commentary.'},
+          {role:'user',content:chunks[i]}],8000,m=>onProg&&onProg(m)));
+        if(i<chunks.length-1)await sleep(1200);
+      }
+      return{text:out.join('\n\n'),via:aiModelLabel(eng)};
+    }catch(e){onProg&&onProg('The AI failed — using free Google Translate…')}
+  }
+  return{text:await googleTranslate(text,lang,onProg),via:'Google Translate'};
+}
 /* Split a transcript into request-sized chunks without cutting sentences. */
 function transcriptChunks(text,max){
   const paras=[];
@@ -7521,23 +7562,12 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
     setShowLangs(false);
     const src=draft.trim();
     if(!src){setError('Add a transcript first.');return}
-    const eng=translateEngine(S);
-    if(!eng){setError('Translation uses online AI — add a free Gemini or OpenRouter key in Settings → AI.');return}
-    setError('');
-    const chunks=transcriptChunks(src,eng.aiProvider==='gemini'?6000:2400);
-    const out=[];
+    setError('');setBusy('Translating into '+lang+'…');
     try{
-      for(let i=0;i<chunks.length;i++){
-        if(alive.current)setBusy('Translating into '+lang+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
-        out.push(await aiChat(eng,[
-          {role:'system',content:'You are a professional translator. Translate the user text into '+lang+'. It is a transcript of spoken words, so use natural, everyday '+lang+' as people actually speak it'+(lang==='Telugu'||lang==='Hindi'?', in '+lang+' script; keep common English technical terms and names where speakers would':'')+'. Keep the same paragraphs and line breaks. Output ONLY the translation, no commentary.'},
-          {role:'user',content:chunks[i]}],8000,m=>alive.current&&setBusy(m)));
-        if(i<chunks.length-1)await sleep(1200); // stay under free-tier per-minute limits
-      }
-      const text=out.join('\n\n');
-      patch(x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:text}}));
+      const r=await translateLong(S,src,lang,m=>alive.current&&setBusy(m));
+      patch(x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));
       if(alive.current)setTab(lang);
-      toastFn('Translated into '+lang+' — saved');
+      toastFn('Translated into '+lang+' with '+r.via+' — saved');
     }catch(e){if(alive.current)setError((e&&e.message)||'Translation failed')}
     if(alive.current)setBusy('');
   };
@@ -7567,7 +7597,7 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
       tool(Icons.download(20),'Paste',doPaste),
       tool(Icons.copy(20),'Copy',()=>{copyText(shown);toastFn('Copied')},!shown.trim()),
       tool(Icons.share(20),'Share',()=>shareText(a.title+(tab?' — '+tab:'')+' — transcript',shown,a.url),!shown.trim()),
-      tool(Icons.globe(20),'2nd language',()=>{setClearPick(null);setShowLangs(v=>!v)},!has),
+      tool(Icons.globe(20),'Translate',()=>{setClearPick(null);setShowLangs(v=>!v)},!has),
       tool(Icons.trash(20),'Clear',doClear,!has&&!trLangs.length)),
     clearPick?(()=>{
       const oLang=scriptLang(draft);
@@ -7588,16 +7618,17 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
       const main=TX_MAIN_LANGS.filter(l=>l!==from);
       const E=window.InstaEdition;
       return h('div',{style:{marginTop:12,padding:'12px',borderRadius:12,background:T.card}},
-        /* your own second transcript (paste or upload); English stays the default */
-        E&&E.SecondTranscriptForm?h(E.SecondTranscriptForm,{C:{fg:T.fg,bg:T.bg,card:T.bg,hair:T.hair,accent:T.accent},have:Object.keys(trs).filter(k=>String(trs[k]||'').trim()),
-          onSave:(n,t)=>{patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[n]:t})}));setTab(n);toastFn(n+' transcript added · it’s a tab here and 文A in the newspaper')}}):null,
-        h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'18px 0 8px'}},'Or translate with AI (optional)'),
+        h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'0 0 8px'}},'Translate'),
         h('div',{style:{fontSize:12,color:T.sub,marginBottom:10,lineHeight:1.45}},
-          (from?'Transcript is in '+from+'. ':'')+'Translate with online AI ('+(eng?aiModelLabel(eng):'needs a Gemini or OpenRouter key')+'); each language is saved as a tab.'),
+          (from?'Transcript is in '+from+'. ':'')+'Translated right here with '+(eng?aiModelLabel(eng)+' (free Google Translate if it fails)':'free Google Translate — no key needed')+'; each language is saved as a tab.'),
         h('div',{style:{display:'flex',gap:8}},main.map(big)),
         h('button',{onClick:()=>setMoreLangs(v=>!v),style:{marginTop:10,fontSize:12.5,color:T.accent}},moreLangs?'Fewer languages':'More languages'),
         moreLangs?h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,marginTop:8}},
-          AI_LANGS.filter(l=>!TX_MAIN_LANGS.includes(l)&&l!==from).map(l=>chip(l+(trs[l]?' ✓':''),false,()=>doTranslate(l),l))):null);
+          AI_LANGS.filter(l=>!TX_MAIN_LANGS.includes(l)&&l!==from).map(l=>chip(l+(trs[l]?' ✓':''),false,()=>doTranslate(l),l))):null,
+        h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'20px 0 8px',paddingTop:14,borderTop:'1px solid '+T.hair}},'Or add your own'),
+        /* your own second transcript (paste or upload); English stays the default */
+        E&&E.SecondTranscriptForm?h(E.SecondTranscriptForm,{C:{fg:T.fg,bg:T.bg,card:T.bg,hair:T.hair,accent:T.accent},have:Object.keys(trs).filter(k=>String(trs[k]||'').trim()),
+          onSave:(n,t)=>{patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[n]:t})}));setTab(n);toastFn(n+' transcript added · it’s a tab here and 文A in the newspaper')}}):null);
     })():null);
 
   let jobBox=null;
@@ -7683,7 +7714,7 @@ function joinUnits(units){
 /* Full-screen transcript: read at reader size, highlight or note any passage
    (stored with the video's other highlights, so they also show on the Notes
    page), view only the highlights, and keep free-form notes on the video. */
-function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose,initialTab}){
+function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose,initialTab,z}){
   const trs=a.transcriptTr||{};
   const langs=Object.keys(trs).filter(l=>trs[l]);
   const [tab,setTab]=useState(initialTab&&trs[initialTab]?initialTab:'');
@@ -7694,6 +7725,9 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
   const [editIdx,setEditIdx]=useState(-1);
   const [editDraft,setEditDraft]=useState('');
   const [prog,setProg]=useState(0); // 0..1 of the current tab, from scroll
+  const [trOpen,setTrOpen]=useState(false); // 文A: translate into a language, right here
+  const [trBusy,setTrBusy]=useState('');const [trErr,setTrErr]=useState('');
+  const trAlive=useRef(true);useEffect(()=>()=>{trAlive.current=false},[]);
   const contentRef=useRef(null),scrollRef=useRef(null);
   const posTimer=useRef(null),resumed=useRef({});
   const jumpRef=useRef(null);
@@ -7809,6 +7843,17 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
   const startEdit=i=>{setEditIdx(i);setEditDraft(units[i].text)};
   const toggleEditing=()=>{clearSel();setEditIdx(-1);setEditDraft('');setEditing(v=>!v)};
 
+  const doTranslate=async lang=>{
+    const src=String(a.transcript||'').trim();if(!src)return;
+    setTrOpen(false);setTrErr('');setTrBusy('Translating into '+lang+'…');
+    try{
+      const r=await translateLong(S,src,lang,m=>trAlive.current&&setTrBusy(m));
+      patch(x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));
+      if(trAlive.current){clearSel();setEditIdx(-1);setTab(lang)}
+      toastFn('Translated into '+lang+' with '+r.via+' — saved');
+    }catch(e){if(trAlive.current)setTrErr((e&&e.message)||'Translation failed')}
+    if(trAlive.current)setTrBusy('');
+  };
   const jumpTo=hl=>{jumpRef.current=hl.id;setEditing(false);setTab(hl.lang||'');setMode('text')};
   const copyHighlights=()=>{
     const out=allHl.map(x=>'• '+x.text+(x.lang?' ['+x.lang+']':'')+(x.note?'\n  Note: '+x.note:'')).join('\n\n');
@@ -7845,9 +7890,19 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
         h('span',null,notes.trim()?'Saved · also on your Notes page':'Saved automatically as you type'),
         notes.trim()?h('button',{onClick:()=>{copyText(notes);toastFn('Notes copied')},style:{fontSize:13,color:T.accent}},'Copy'):null));
   }else{
+    const fromL=scriptLang(a.transcript||'');
+    const trPanel=trOpen&&!editing?h('div',{style:{marginBottom:14,padding:12,borderRadius:12,background:T.card}},
+      h('div',{style:{fontSize:12,color:T.sub,marginBottom:10,lineHeight:1.45}},(fromL?'Transcript is in '+fromL+'. ':'')+'Translated right here with '+(translateEngine(S)?aiModelLabel(translateEngine(S))+' (free Google Translate if it fails)':'free Google Translate — no key needed')+'. Each language is saved as a tab.'),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},AI_LANGS.filter(l=>l!==fromL).map(l=>h('button',{key:l,onClick:()=>doTranslate(l),className:'act95 trc',
+        style:{padding:'8px 13px',borderRadius:16,fontSize:13.5,fontWeight:650,background:TX_MAIN_LANGS.includes(l)?T.fg:T.bg,color:TX_MAIN_LANGS.includes(l)?T.bg:T.fg,border:'1px solid '+T.hair}},(trs[l]?'✓ ':'')+l)))):null;
     body=h(Fragment,null,
-      langs.length?h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:14}},
-        chip('Original',tab==='',()=>{clearSel();setEditIdx(-1);setTab('')},'_o'),langs.map(l=>chip(l,tab===l,()=>{clearSel();setEditIdx(-1);setTab(l)}))):null,
+      trBusy?h('div',{style:{marginBottom:12,padding:'11px 14px',borderRadius:10,background:T.card,display:'flex',alignItems:'center',gap:10,fontSize:13.5,color:T.meta}},h(Spinner,{T,size:15}),trBusy):null,
+      trErr?h('div',{style:{marginBottom:12,padding:'11px 14px',borderRadius:10,background:T.card,fontSize:13,color:T.danger,lineHeight:1.45}},trErr):null,
+      trPanel,
+      (langs.length||(a.transcript||'').trim())&&!editing?h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:14}},
+        langs.length?chip('Original',tab==='',()=>{clearSel();setEditIdx(-1);setTab('')},'_o'):null,langs.map(l=>chip(l,tab===l,()=>{clearSel();setEditIdx(-1);setTab(l)})),
+        h('button',{key:'_tr',onClick:()=>{setTrErr('');setTrOpen(v=>!v)},disabled:!!trBusy,className:'act95 trc',
+          style:{padding:'6px 12px',borderRadius:15,fontSize:12.5,fontWeight:700,flexShrink:0,background:trOpen?T.fg:'transparent',color:trOpen?T.bg:T.accent,border:'1px solid '+(trOpen?T.fg:T.accent),opacity:trBusy?.5:1}},'文A Translate')):null,
       editing&&text.trim()
         ?h('div',null,
             h('div',{style:{fontSize:12.5,color:T.sub,margin:'0 0 12px',lineHeight:1.45}},'Tap a part to edit it. Clearing a part and saving deletes it. Highlights on text you change may no longer show.'),
@@ -7878,7 +7933,7 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
       text.trim()&&!editing?h('div',{style:{marginTop:24,fontSize:12,color:T.sub,textAlign:'center'}},totalWords.toLocaleString()+' words · select text to highlight or add a note · ✎ to edit a part'):null);
   }
 
-  return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:60,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'}},
+  return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:z||60,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'}},
     h('div',{style:{flexShrink:0,paddingTop:'calc(6px + '+SAFE_T+')',borderBottom:'1px solid '+T.hair,background:T.bg}},
       h('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'4px 10px 6px'}},
         h('button',{onClick:closeAll,'aria-label':'Close full screen',className:'act90',style:{display:'flex',color:T.fg,padding:8}},Icons.back(20)),
@@ -10725,6 +10780,28 @@ function App(){
   };
   const rtReaderOn=!!(rtReader&&readingId&&readingId===rtReader.id);
   const txOfEntry=e=>{const vid=ytIdOf(e&&e.url);if(!vid)return false;const a=data.articles.find(x=>!x.isEdition&&x.videoId===vid);return!!(a&&a.transcript&&String(a.transcript).trim())};
+  /* the Favorites newspaper prints transcripts: the saved one, else the server copy, else the video's captions (saved with the video) */
+  const paperTx={
+    get:e=>{const vid=ytIdOf(e&&e.url);if(!vid)return null;const a=findVideo(vid);
+      return a&&String(a.transcript||'').trim()?{text:String(a.transcript),tr:a.transcriptTr||{},src:a.transcriptSrc||'',id:a.id}:null},
+    load:async(e,name)=>{const vid=ytIdOf(e&&e.url);if(!vid)return'';
+      const a0=findVideo(vid);if(a0&&String(a0.transcript||'').trim())return String(a0.transcript);
+      let text='',src='';
+      const j=await txServerCopy(vid);
+      if(j&&j.status==='done'&&String(j.text||'').trim().length>80){text=String(j.text);src=txSrcLabel(j)}
+      else{try{const r=await fetchYouTubeTranscript(vid);if(r&&String(r.text||'').trim().length>80){text=String(r.text);src=r.src}}catch(err){}}
+      if(!text)return'';
+      const id=ensureVideoArticle(e,name);
+      if(id)patchArticle(id,x=>String(x.transcript||'').trim()?{}:{transcript:text.trim(),transcriptSrc:src,transcriptAt:Date.now(),transcriptTr:{}});
+      return text},
+    translate:async(e,name,lang,onProg)=>{const vid=ytIdOf(e&&e.url);const a=vid?findVideo(vid):null;
+      if(!a||!String(a.transcript||'').trim())throw new Error('No transcript yet');
+      const r=await translateLong(S,String(a.transcript),lang,onProg);
+      patchArticle(a.id,x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));return r},
+    /* no automatic transcript: the transcript window (Whisper, Gemini, a website, paste) */
+    ask:(e,name)=>{const id=ensureVideoArticle(e,name);if(id)setVidTool({id})},
+    key:data.articles.reduce((n,a)=>n+(a.isVideo&&a.transcript?String(a.transcript).length+Object.keys(a.transcriptTr||{}).length:0),0)
+  };
   const onVideoTool=(e,sourceName,kind)=>{
     const id=ensureVideoArticle(e,sourceName);if(!id){if(e&&e.url)openExternalUrl(e.url);return}
     const a=findVideo(ytIdOf(e.url));const has=!!(a&&a.transcript&&String(a.transcript).trim());
@@ -11114,7 +11191,7 @@ function App(){
     onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
     onAskClaude:()=>setAiOpen({routine:true}),
     isSaved:isEntrySaved,onSaveEntry:saveRoutineEntry,
-    onVideoTool,txOf:txOfEntry,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
+    onVideoTool,txOf:txOfEntry,paperTx,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
   else if(scope.type==='headlines')body=h(DailyBrief,{T,regionId:'IN',showRegion:false,
     headlinesCategories:S.headlinesCategories||null,headlinesSources:S.headlinesSources||null,
     starred:S.briefStarred||[],muted:S.briefMuted||[],
@@ -11379,7 +11456,9 @@ function App(){
     paperOpen&&window.InstaEdition&&allPapers.some(p=>p.id===paperOpen)?h(window.InstaEdition.PaperReader,{key:paperOpen,T,S,paper:allPapers.find(p=>p.id===paperOpen),articles:data.articles,toastFn,
       onPostToBlogs:postPaperToBlogs,onPublish:publishPaper,onFinished:()=>{markPaper([paperOpen],true);toastFn('Read ✓ · moved to Editions → Read')},
       onClose:()=>setPaperOpen(null),onDelete:allPapers.find(p=>p.id===paperOpen).virtual?null:()=>{const id=paperOpen;setPaperOpen(null);update(d=>({...d,papers:(d.papers||[]).filter(p=>p.id!==id)}));toastFn('Paper deleted')},
-      onOpenEdition:id=>setEdition({id}),onSaveToLibrary:c=>saveEditionCopy(null,Object.assign({},c,{url:'paper:'+paperOpen}))}):null,
+      onOpenEdition:id=>setEdition({id}),onSaveToLibrary:c=>saveEditionCopy(null,Object.assign({},c,{url:'paper:'+paperOpen})),
+      /* ▶ Watch plays the video in the app (its reader, with the player), not on YouTube */
+      onOpenVideo:id=>{if(!byId(id))return;setPaperOpen(null);setReadingId(id)}}):null,
     edition&&byId(edition.id)&&window.InstaEdition?h(window.InstaEdition.EditionReader,{key:edition.id,T,S,a:byId(edition.id),patch:p=>patchArticle(edition.id,p),toastFn,initialPanel:edition.panel,
       onClose:()=>setEdition(null),onSaveToLibrary:c=>saveEditionCopy(edition.id,c),onFinished:()=>{markEd([edition.id],true);toastFn('Read ✓ · moved to Editions → Read')},onOpenVideo:()=>{const id=edition.id;setEdition(null);setReadingId(id)}}):null,
     aiOpen?h(AISheet,{T,S,article:aiOpen.articleId?byId(aiOpen.articleId):null,

@@ -293,6 +293,7 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
   const [find,setFind]=useState(null); // {q, idx}
   const [nh,setNh]=useState(initialPanel==='notes'?'notes':null); // notes & highlights page: 'notes' | 'hl'
   const [gt,setGt]=useState(null); // Google Translate hand-off: {lang,code,parts:[{src,out}]}
+  const [trLast,setTrLast]=useState(''); // the language last asked for, for the Google Translate app fallback
   const [focusIdx,setFocusIdx]=useState(0);
   const scRef=useRef(null);const alive=useRef(true);
   useEffect(()=>()=>{alive.current=false},[]);
@@ -394,19 +395,13 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
   /* translate here too */
   const translate=async target=>{
     setPanel(null);
-    const eng=typeof translateEngine==='function'?translateEngine(S):null;
-    if(!eng){setErr('Translation uses online AI — add a free Gemini or OpenRouter key in Settings → AI.');return}
     const src=a.transcript||'';if(!src.trim())return;
-    setErr('');
+    setErr('');setBusy('Translating into '+target+'…');
     try{
-      const chunks=transcriptChunks(src,eng.aiProvider==='gemini'?6000:2400);const out=[];
-      for(let i=0;i<chunks.length;i++){
-        if(alive.current)setBusy('Translating into '+target+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
-        out.push(await aiChat(eng,[{role:'system',content:'You are a professional translator. Translate the user text into '+target+'. It is a transcript of spoken words, so use natural, everyday '+target+' as people actually speak it. Keep paragraph breaks. Output only the translation.'},{role:'user',content:chunks[i]}],8000,m=>alive.current&&setBusy(m)));
-        if(i<chunks.length-1)await new Promise(r=>setTimeout(r,1200));
-      }
-      patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[target]:out.join('\n\n')})}));
-      if(alive.current){setLang(target);toastFn(target+' edition ready')}
+      /* the AI with a key, else free Google Translate (app.js translateLong) */
+      const r=await translateLong(S,src,target,m=>alive.current&&setBusy(m));
+      patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[target]:r.text})}));
+      if(alive.current){setLang(target);toastFn(target+' edition ready · '+r.via)}
     }catch(e){if(alive.current)setErr((e&&e.message)||'Translation failed')}
     if(alive.current)setBusy('');
   };
@@ -468,7 +463,9 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
       tbtn(Icons.x(17),'Close find',()=>setFind(null))):null,
     pdfBusy?h('div',{style:{flexShrink:0,display:'flex',alignItems:'center',gap:9,padding:'8px 14px',fontSize:12.5,fontFamily:"'Inter',system-ui,sans-serif",borderBottom:'1px solid '+rule}},h(Spinner,{T,size:13}),pdfBusy):null,
     busy||err?h('div',{style:{flexShrink:0,display:'flex',alignItems:'center',gap:9,padding:'8px 14px',fontSize:12.5,fontFamily:"'Inter',system-ui,sans-serif",background:err?'rgba(179,38,30,.1)':'transparent',color:err?accent:ink,borderBottom:'1px solid '+rule}},
-      busy?h(Spinner,{T,size:13}):null,busy||err,err?h('button',{onClick:()=>setErr(''),style:{marginLeft:'auto',color:ink,display:'flex'}},Icons.x(14)):null):null,
+      busy?h(Spinner,{T,size:13}):null,busy||err,
+      err&&trLast&&/translat/i.test(err)?h('button',{onClick:()=>{setErr('');const c=(GT_LANGS.find(x=>x[0]===trLast)||[trLast,'en'])[1];startGt(trLast,c)},style:{marginLeft:'auto',color:ink,fontWeight:700,textDecoration:'underline',whiteSpace:'nowrap'}},'Use Google Translate app'):null,
+      err?h('button',{onClick:()=>setErr(''),style:{marginLeft:err&&trLast&&/translat/i.test(err)?6:'auto',color:ink,display:'flex'}},Icons.x(14)):null):null,
     /* the paper */
     h('div',{ref:scRef,onScroll,className:'ed-paper',style:{flex:1,overflowY:'auto',WebkitOverflowScrolling:'touch',fontFamily:font,WebkitUserSelect:'text',userSelect:'text'}},
       !paras.length?h('div',{style:{padding:40,textAlign:'center',fontFamily:"'Inter',system-ui",opacity:.7}},'No transcript yet — paste one first.'):
@@ -544,6 +541,11 @@ function EditionReader({T,S,a,patch,toastFn,onClose,onSaveToLibrary,initialLang,
     panel==='lang'?sheet('Language',h(Fragment,null,
       langs.map(k=>row(k==='orig'?origName+' (default)':k,k===lang?'Reading now':null,()=>{setLang(k);setPanel(null)},k===lang?Icons.check(18):h('span',{style:{width:18}}))),
       langs.length>1?h('div',{style:{fontSize:12,opacity:.6,margin:'4px 0 0'}},'Tip: with two languages, tap 文A at the top to switch in one tap.'):null,
+      /* translate here: the AI with a key, else free Google Translate — no key needed */
+      h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.08em',textTransform:'uppercase',opacity:.6,margin:'18px 0 8px'}},'Translate'),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:7}},GT_LANGS.filter(([n])=>n!==origName).map(([n])=>h('button',{key:n,onClick:()=>{setTrLast(n);translate(n)},className:'act95',
+        style:{padding:'8px 13px',borderRadius:16,fontSize:14,fontWeight:650,border:'1px solid '+(tr[n]?accent:rule),background:'transparent',color:ink}},(tr[n]?'✓ ':'')+n))),
+      h('div',{style:{fontSize:12,opacity:.6,margin:'8px 0 0',lineHeight:1.45}},'Translated inside the app'+(typeof translateEngine==='function'&&translateEngine(S)?' with your AI (free Google Translate if it fails)':' with free Google Translate')+'. Each language is saved and 文A switches.'),
       h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.08em',textTransform:'uppercase',opacity:.6,margin:'18px 0 8px'}},'Add a transcript in another language'),
       h(SecondTranscriptForm,{C:{fg:ink,bg,card:'rgba(127,127,127,.12)',hair:rule,accent},have:langs.filter(k=>k!=='orig'),
         onSave:(n,t)=>{patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[n]:t})}));setLang(n);setPanel(null);toastFn(n+' transcript added · 文A switches')}}))):null,
@@ -863,7 +865,7 @@ function paperHtml(paper,articles,prefs,withFull){
     '<style>'+editionCss(th,font,prefs.size||18,prefs.cols||1)+'.toc{border:1px solid '+th[4]+';padding:12px 14px;margin:0 0 20px}.tc{margin:8px 0}.tch{font:700 11px Inter,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;opacity:.6;margin-bottom:4px}.toc a{display:flex;gap:8px;color:inherit;text-decoration:none;padding:3px 0;font-weight:600}.toc a span{opacity:.5;min-width:18px}.story{border-top:3px double '+th[3]+';padding-top:14px;margin-top:22px;break-inside:avoid-page}.story h2{font-size:'+Math.round((prefs.size||18)*1.5)+'px;border:0;padding:0;margin:4px 0 8px;font-weight:900}details{margin-top:10px}summary{font:600 13px Inter,system-ui,sans-serif;cursor:pointer;opacity:.75}@media print{details{display:none}}</style></head><body><article class="paper">'+
     '<header class="mast"><div class="dl"><span>'+esc(dateLine(paper.at))+'</span><span>Made '+esc(timeOf(paper.at))+' · '+paper.stories.length+' stories</span></div><div class="mt">The Daily Transcript</div><div class="rule"></div></header>'+toc+body+'<div class="end">— End of today’s paper —</div></article></body></html>';
 }
-function PaperReader({T,S,paper,articles,toastFn,onClose,onDelete,onOpenEdition,onSaveToLibrary,onPostToBlogs,onPublish,onFinished}){
+function PaperReader({T,S,paper,articles,toastFn,onClose,onDelete,onOpenEdition,onSaveToLibrary,onPostToBlogs,onPublish,onFinished,onOpenVideo}){
   const finRef=useRef(false);
   const [prefs,setPrefs]=useState(loadPrefs);const [panel,setPanel]=useState(null);const [prog,setProg]=useState(0);const [open,setOpen]=useState({});
   const scRef=useRef(null);
@@ -915,7 +917,7 @@ function PaperReader({T,S,paper,articles,toastFn,onClose,onDelete,onOpenEdition,
             h('h2',{style:{fontFamily:HEAD,fontWeight:900,fontSize:Math.round(size*1.5),lineHeight:1.15,letterSpacing:'-.01em',margin:'6px 0 8px'}},s.headline),
             s.standfirst?h('p',{style:{fontStyle:'italic',fontSize:Math.round(size*1.05),lineHeight:1.5,margin:'0 0 12px',opacity:.9}},s.standfirst):null,
             s.videoId?h('figure',{style:{margin:'0 0 12px'}},h('img',{src:ytThumb(s.videoId),alt:'',style:{width:'100%',display:'block',filter:'saturate(.92)'}}),
-              h('figcaption',{style:{fontStyle:'italic',fontSize:12.5,opacity:.75,marginTop:5}},s.title,' ',h('button',{onClick:()=>openExternalUrl('https://www.youtube.com/watch?v='+s.videoId),style:{color:accent,fontStyle:'normal',fontWeight:600,fontSize:12.5}},'▶ Watch'))):null,
+              h('figcaption',{style:{fontStyle:'italic',fontSize:12.5,opacity:.75,marginTop:5}},s.title,' ',h('button',{onClick:()=>{if(onOpenVideo&&s.articleId)onOpenVideo(s.articleId);else openExternalUrl('https://www.youtube.com/watch?v='+s.videoId)},style:{color:accent,fontStyle:'normal',fontWeight:600,fontSize:12.5}},'▶ Watch'))):null,
             h('div',{style:{columnCount:prefs.cols,columnGap:24,columnRule:prefs.cols>1?'1px solid '+rule:'none'}},
               String(s.story||'').split(/\n{2,}/).filter(Boolean).map((p,k)=>h('p',{key:k,className:i===0&&k===0?'pp-drop':undefined,style:{fontSize:size,lineHeight:1.62,margin:'0 0 .9em',textAlign:prefs.cols>1?'justify':'left',hyphens:'auto',WebkitHyphens:'auto'}},p))),
             (s.keyPoints||[]).length?h('aside',{style:{border:'1px solid '+rule,borderLeft:'4px solid '+accent,padding:'10px 13px',margin:'6px 0 12px'}},

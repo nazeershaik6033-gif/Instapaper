@@ -180,112 +180,212 @@ async function aiTopics(S,posts){
   const lp=posts[Number(j.lead)];return{topics,lead:lp?lp.e.url:'',at:Date.now()};
 }
 
-function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,padTop,padBottom,toastFn}){
+/* ---- the transcript newspaper ----
+   Every YouTube video in the window is printed as a story made of its transcript: headline, byline,
+   standfirst and the spoken words as paragraphs (the full transcript one tap away). Transcripts come from
+   the video (saved), else the GitHub server copy, else the captions, and are saved with the video. Each
+   story has a "Watch video" link that plays it inside the app. Other apps' posts print as briefs. */
+const txTried={}; // url → when a transcript was last looked for without luck (no retry for 10 min)
+const LANGS_KEY='insta_fav_paper_lang';
+const PAPER_LANGS=['Telugu','Hindi','English'];
+const INDIC_SERIF="'Noto Serif Telugu','Noto Serif Devanagari'";
+const paras=t=>{const E=window.InstaEdition;return E&&E.paragraphsOf?E.paragraphsOf(t):String(t||'').split(/\n{2,}/).map(x=>x.trim()).filter(Boolean)};
+const wordsOf=t=>(String(t||'').match(/\S+/g)||[]).length;
+const ytOf=p=>typeof ytIdOf==='function'?ytIdOf(p.e.url):null;
+const scriptName=t=>{const s=String(t||'').slice(0,3000);return /[ఀ-౿]/.test(s)?'Telugu':/[ऀ-ॿ]/.test(s)?'Hindi':'English'};
+
+function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,padTop,padBottom,toastFn,tx,onWatch}){
   const [preset,setPresetS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_p')||'yesterday'}catch(e){return'yesterday'}});
   const [custom,setCustom]=useState(()=>{const r=presetRange('yesterday');try{const c=JSON.parse(localStorage.getItem('insta_fav_paper_c')||'null');if(c&&c.from&&c.to)return c}catch(e){}return{from:toLocal(r[0]),to:toLocal(r[1])}});
   const [scope,setScopeS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_s')||'fav'}catch(e){return'fav'}});
   const [mode,setModeS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_m')||'groups'}catch(e){return'groups'}});
+  const [lang,setLangS]=useState(()=>{try{return localStorage.getItem(LANGS_KEY)||'orig'}catch(e){return'orig'}});
   const [aiC,setAiC]=useState(loadAiCache);const [aiBusy,setAiBusy]=useState(false);const [aiErr,setAiErr]=useState('');
   const [tick,setTick]=useState(0); // the paper rolls over to the new "yesterday" at midnight
+  const [txm,setTxm]=useState({}); // url → {st:'loading'|'ok'|'none', text}
+  const [open,setOpen]=useState({}); // url → whole transcript shown
+  const [trBusy,setTrBusy]=useState({}); // url → progress text while translating
+  const [allBusy,setAllBusy]=useState(false);
   useEffect(()=>{const iv=setInterval(()=>setTick(t=>t+1),5*60000);return()=>clearInterval(iv)},[]);
+  const alive=useRef(true);useEffect(()=>()=>{alive.current=false},[]);
   const keep=(k,v)=>{try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))}catch(e){}};
   const setPreset=v=>{setPresetS(v);keep('insta_fav_paper_p',v)};const setScope=v=>{setScopeS(v);keep('insta_fav_paper_s',v)};const setMode=v=>{setModeS(v);keep('insta_fav_paper_m',v)};
+  const setLang=v=>{setLangS(v);keep(LANGS_KEY,v)};
   const [from,to]=preset==='custom'?[fromLocal(custom.from),fromLocal(custom.to)]:presetRange(preset);
   const useFav=scope==='fav'&&favIds.length>0;
   const posts=useMemo(()=>from&&to&&to>from?getPosts(from,to,useFav?favIds:null).filter(p=>!p.card):[],[from,to,useFav,favIds.join(),tick,dataKey]);
   const favRank=id=>favIds.indexOf(id);
   const gName=id=>{const g=(groups||[]).find(x=>x.id===id);return g?String(g.name||'').trim():''};
+  /* transcripts */
+  const vidPosts=useMemo(()=>posts.filter(p=>ytOf(p)&&!isShortEntry(p.e)),[posts]);
+  const saved=p=>tx&&tx.get?tx.get(p.e):null;
+  const txText=p=>{const g=saved(p);return g?g.text:((txm[p.e.url]||{}).text||'')};
+  const txState=p=>txText(p)?'ok':((txm[p.e.url]||{}).st||(txTried[p.e.url]&&Date.now()-txTried[p.e.url]<10*60000?'none':'loading'));
+  const vidKey=vidPosts.map(p=>p.e.url).join('|');
+  useEffect(()=>{
+    if(!tx||!tx.load)return;
+    const need=vidPosts.filter(p=>!txText(p)&&!(txm[p.e.url]&&txm[p.e.url].st!=='loading')&&!(txTried[p.e.url]&&Date.now()-txTried[p.e.url]<10*60000)).slice(0,40);
+    if(!need.length)return;
+    let on=true,i=0;const fin=new Set();
+    setTxm(m=>{const n={...m};need.forEach(p=>{n[p.e.url]={st:'loading'}});return n});
+    const worker=async()=>{while(on&&i<need.length){const p=need[i++];let t='';try{t=await tx.load(p.e,p.it.name)}catch(e){}
+      fin.add(p.e.url);if(!t)txTried[p.e.url]=Date.now();
+      if(on&&alive.current)setTxm(m=>({...m,[p.e.url]:t?{st:'ok',text:t}:{st:'none'}}))}};
+    worker();worker();
+    return()=>{on=false;if(alive.current)setTxm(m=>{const n={...m};need.forEach(p=>{if(!fin.has(p.e.url)&&n[p.e.url]&&n[p.e.url].st==='loading')delete n[p.e.url]});return n})};
+  },[vidKey,!!tx]);
+  /* sections (AI topics or your groups) */
   const ck=mode==='ai'?posts.map(p=>p.e.url).join('|').length+':'+from+':'+to+':'+(useFav?'f':'a')+':'+posts.length:'';
   const aiHit=mode==='ai'?aiC[ck]:null;
   const runAi=async()=>{if(!posts.length)return;setAiBusy(true);setAiErr('');
     try{const r=await aiTopics(S,posts);const c=Object.assign({},loadAiCache(),{[ck]:r});saveAiCache(c);setAiC(c)}
     catch(e){setAiErr((e&&e.message)||'AI failed')}finally{setAiBusy(false)}};
   useEffect(()=>{if(mode==='ai'&&aiKeyed(S)&&posts.length&&!aiHit&&!aiBusy&&!aiErr)runAi()},[mode,ck]);
-  /* sections */
+  const secOf=p=>mode==='ai'?((aiHit&&aiHit.topics[p.e.url])||kwTopic(p)):(gName(p.it.groupId)||'More');
+  const txKey=vidPosts.map(p=>txText(p).length).join(',')+(tx&&tx.key||'');
   const paper=useMemo(()=>{
     if(!posts.length)return null;
-    const secOf=p=>mode==='ai'?((aiHit&&aiHit.topics[p.e.url])||kwTopic(p)):(gName(p.it.groupId)||'More');
-    const m=new Map();posts.forEach(p=>{const k=secOf(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p)});
-    m.forEach(l=>l.sort((a,b)=>leadScore(b,favRank(b.it.id))-leadScore(a,favRank(a.it.id))));
-    let secs=[...m.entries()].map(([name,list],i)=>({name,list}));
+    const ready=vidPosts.filter(p=>txText(p));
+    const waiting=vidPosts.filter(p=>!txText(p));
+    const briefs=posts.filter(p=>!vidPosts.includes(p));
+    const m=new Map();ready.forEach(p=>{const k=secOf(p);if(!m.has(k))m.set(k,[]);m.get(k).push(p)});
+    const score=p=>leadScore(p,favRank(p.it.id))+Math.min(3,wordsOf(txText(p))/1500);
+    m.forEach(l=>l.sort((a,b)=>score(b)-score(a)));
+    let secs=[...m.entries()].map(([name,list])=>({name,list}));
     secs.sort((a,b)=>(a.name==='More'||a.name==='Other')-(b.name==='More'||b.name==='Other')||b.list.length-a.list.length);
     secs.forEach((s,i)=>s.color=SEC_C[i%SEC_C.length]);
-    let lead=aiHit&&aiHit.lead?posts.find(p=>p.e.url===aiHit.lead):null;
-    if(!lead)lead=posts.slice().sort((a,b)=>leadScore(b,favRank(b.it.id))-leadScore(a,favRank(a.it.id)))[0];
-    const leadSec=secs.find(s=>s.list.includes(lead));
-    return{secs,lead,leadSec};
-  },[posts,mode,aiHit,groups]);
+    let lead=aiHit&&aiHit.lead?ready.find(p=>p.e.url===aiHit.lead):null;
+    if(!lead)lead=ready.slice().sort((a,b)=>score(b)-score(a))[0]||null;
+    const leadSec=lead?secs.find(s=>s.list.includes(lead)):null;
+    return{secs,lead,leadSec,ready,waiting,briefs};
+  },[posts,mode,aiHit,groups,txKey]);
+  /* reading language: the original, or a translation saved with each video */
+  const trOf=p=>{const g=saved(p);return g&&g.tr?g.tr:{}};
+  const textIn=p=>lang!=='orig'&&String(trOf(p)[lang]||'').trim()?trOf(p)[lang]:txText(p);
+  const needsTr=p=>lang!=='orig'&&txText(p)&&!String(trOf(p)[lang]||'').trim()&&scriptName(txText(p))!==lang;
+  const translateOne=async p=>{
+    if(!tx||!tx.translate)return false;const u=p.e.url;
+    setTrBusy(b=>({...b,[u]:'Translating…'}));
+    try{await tx.translate(p.e,p.it.name,lang,msg=>alive.current&&setTrBusy(b=>({...b,[u]:msg})));return true}
+    catch(e){toastFn&&toastFn((e&&e.message)||'Translation failed');return false}
+    finally{if(alive.current)setTrBusy(b=>{const n={...b};delete n[u];return n})}
+  };
+  const translateAll=async()=>{if(!paper||allBusy)return;setAllBusy(true);
+    let n=0;for(const p of paper.ready){if(!alive.current)break;if(needsTr(p)&&await translateOne(p))n++}
+    if(alive.current){setAllBusy(false);toastFn&&toastFn(n?n+' stor'+(n===1?'y':'ies')+' translated into '+lang:'Nothing left to translate')}};
   /* paper colours: cream newsprint on light themes, dark newsprint on dark */
   const dk=isDarkTheme(T.id);
-  const C=dk?{bg:'#0d0d0f',ink:'#ececee',card:'#17171a',hair:'#2a2a2e',meta:'#8c8c92',rule:'#ececee',field:'#17171a'}
-    :{bg:'#f6f3ec',ink:'#1b1b1b',card:'#ffffff',hair:'#e2ddd0',meta:'#857f73',rule:'#1b1b1b',field:'#ffffff'};
-  const serif='Georgia,"Times New Roman",serif';
+  const C=dk?{bg:'#0d0d0f',ink:'#ececee',card:'#17171a',hair:'#2a2a2e',meta:'#8c8c92',rule:'#ececee',field:'#17171a',body:'#d6d6da',link:'#ff8a7a'}
+    :{bg:'#f6f3ec',ink:'#1b1b1b',card:'#ffffff',hair:'#e2ddd0',meta:'#857f73',rule:'#1b1b1b',field:'#ffffff',body:'#2b2925',link:'#a5281b'};
+  const serif='Georgia,"Times New Roman",'+INDIC_SERIF+',serif';
   const meta=p=>[nameOf(p.it),appLabel(srcOf(p.it)),ago(p.e.publishedMs)].filter(Boolean).join(' · ');
-  const tap=p=>()=>{vibrate&&vibrate(5);onOpen(p)};
   const done=p=>!!(isDone&&isDone(p));
+  const watchList=paper?paper.ready.concat(paper.waiting):[];
+  const watch=p=>{vibrate&&vibrate(5);const i=watchList.indexOf(p);if(onWatch&&i>=0)onWatch(watchList,i);else if(onWatch)onWatch([p],0);else onOpen(p)};
   const pill=(on,label,fn,key)=>h('button',{key:key||label,onClick:fn,'aria-pressed':on,className:'act95',style:{flexShrink:0,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,fontFamily:UIF,
     background:on?C.ink:C.field,color:on?C.bg:C.ink,border:'1px solid '+(on?C.ink:C.hair)}},label);
   const inp={width:'100%',minWidth:0,boxSizing:'border-box',border:'1px solid '+C.hair,background:C.field,color:C.ink,borderRadius:10,padding:'8px 8px',fontSize:13.5,fontFamily:UIF,colorScheme:dk?'dark':'light'};
   const img=(src,st)=>src?h('img',{src,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.target.style.display='none'},style:Object.assign({display:'block',objectFit:'cover',background:C.hair},st)}):null;
-  const label=(s,dot)=>h('div',{style:{display:'flex',alignItems:'center',gap:5,fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.07em',textTransform:'uppercase',color:s.color}},s.name);
+  const rowLabel=t=>h('span',{style:{fontFamily:UIF,fontSize:11.5,fontWeight:700,color:C.meta}},t);
+  const playIco=sz=>h('svg',{width:sz,height:sz,viewBox:'0 0 24 24',fill:'currentColor'},h('path',{d:'M8 5.5v13l11-6.5z'}));
+  const ready=paper?paper.ready.length:0,loadingN=paper?paper.waiting.filter(p=>txState(p)==='loading').length:0;
+  const trLeft=paper?paper.ready.filter(needsTr).length:0;
   const head=h('div',{style:{padding:'4px 16px 10px',textAlign:'center',borderBottom:'3px double '+C.rule}},
     h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:31,letterSpacing:'-.01em',lineHeight:1.05}},(brief&&brief.paperName)||'My Morning Post'),
     /* one line each, so the date never wraps into the counts */
     h('div',{style:{fontFamily:UIF,fontSize:11,fontWeight:700,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:8,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},fmtRange(from,to)),
-    h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:3}},posts.length+' stories · '+new Set(posts.map(p=>p.it.id)).size+' sources'),
+    h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:3}},
+      ready+' transcript'+(ready===1?'':'s')+' · '+new Set(posts.map(p=>p.it.id)).size+' sources'+(loadingN?' · '+loadingN+' printing…':'')),
     h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginTop:12,justifyContent:'flex-start'}},PRESETS.map(([k,l])=>pill(preset===k,l,()=>setPreset(k),k))),
     preset==='custom'?h('div',{style:{display:'grid',gridTemplateColumns:'auto 1fr',alignItems:'center',gap:'6px 10px',marginTop:10,fontFamily:UIF,fontSize:12,fontWeight:700,color:C.meta,textAlign:'left'}},
       'From',h('input',{type:'datetime-local',value:custom.from,max:custom.to,onChange:e=>{const c={...custom,from:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp}),
       'To',h('input',{type:'datetime-local',value:custom.to,min:custom.from,onChange:e=>{const c={...custom,to:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp})):null,
     h('div',{style:{display:'grid',gridTemplateColumns:'auto 1fr',alignItems:'center',gap:'8px 10px',marginTop:10,textAlign:'left'}},
-      h('span',{style:{fontFamily:UIF,fontSize:11.5,fontWeight:700,color:C.meta}},'Sections'),
+      rowLabel('Sections'),
       h('div',{style:{display:'flex',gap:6}},pill(mode==='groups','My groups',()=>setMode('groups')),pill(mode==='ai','✦ AI topics',()=>setMode('ai'))),
-      h('span',{style:{fontFamily:UIF,fontSize:11.5,fontWeight:700,color:C.meta}},'Accounts'),
-      h('div',{style:{display:'flex',gap:6}},pill(scope==='fav','♥ Favorites',()=>setScope('fav')),pill(scope==='all','All accounts',()=>setScope('all')))),
+      rowLabel('Accounts'),
+      h('div',{style:{display:'flex',gap:6}},pill(scope==='fav','♥ Favorites',()=>setScope('fav')),pill(scope==='all','All accounts',()=>setScope('all'))),
+      rowLabel('Read in'),
+      h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto'}},pill(lang==='orig','Original',()=>setLang('orig'),'orig'),PAPER_LANGS.map(l=>pill(lang===l,'文A '+l,()=>setLang(l),l)))),
+    lang!=='orig'&&trLeft?h('button',{onClick:translateAll,disabled:allBusy,className:'act95',style:{display:'block',width:'100%',marginTop:10,padding:'9px 0',borderRadius:10,fontFamily:UIF,fontSize:13,fontWeight:750,
+      background:C.ink,color:C.bg,opacity:allBusy?.6:1}},allBusy?'Translating into '+lang+'…':'文A Translate '+trLeft+' stor'+(trLeft===1?'y':'ies')+' into '+lang):null,
     mode==='ai'?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left',lineHeight:1.4}},
       aiBusy?'✦ The AI is sorting '+posts.length+' stories into topics…':
       aiErr?h(Fragment,null,'AI topics failed ('+aiErr+') · sorted by keywords for now · ',h('button',{onClick:()=>{setAiErr('');runAi()},style:{color:C.ink,fontWeight:700,textDecoration:'underline',fontSize:11.5}},'Try again')):
       aiHit?h(Fragment,null,'✦ Sorted by AI · ',h('button',{onClick:runAi,style:{color:C.ink,fontWeight:700,textDecoration:'underline',fontSize:11.5}},'Sort again')):
       !aiKeyed(S)?'Sorted by keywords. For AI topics, add a Gemini or OpenRouter key in Settings → AI.':null):null,
     scope==='fav'&&!favIds.length?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left'}},'No favorites yet, so this paper uses all accounts.'):null);
+  /* one story: headline, byline, standfirst, the transcript as paragraphs, Watch video */
+  const watchLink=(p,label)=>h('button',{onClick:()=>watch(p),className:'act95',style:{display:'inline-flex',alignItems:'center',gap:5,fontFamily:UIF,fontSize:13,fontWeight:750,color:C.link,padding:'4px 0'}},
+    h('span',{style:{display:'flex',width:20,height:20,borderRadius:10,background:C.link,color:C.bg,alignItems:'center',justifyContent:'center'}},playIco(11)),label||'Watch video');
+  const story=(p,o)=>{
+    const u=p.e.url,full=textIn(p),ps=paras(full),isOpen=!!open[u];
+    const show=isOpen?ps:ps.slice(0,o.lead?5:2);
+    const stand=lang==='orig'?snippetOf(p):''; // the video's own description, as the standfirst
+    const w=wordsOf(full),mins=Math.max(1,Math.round(w/230));
+    const trNow=lang!=='orig'&&String(trOf(p)[lang]||'').trim();
+    const bodyP=(t,i)=>h('p',{key:i,style:{margin:'0 0 .8em',fontFamily:serif,fontSize:o.lead?16.5:15.5,lineHeight:1.62,color:C.body,textAlign:'justify',hyphens:'auto',WebkitHyphens:'auto'}},
+      i===0&&o.lead?h(Fragment,null,h('span',{style:{float:'left',fontFamily:serif,fontWeight:700,fontSize:52,lineHeight:.82,padding:'6px 7px 0 0',color:C.ink}},t.charAt(0)),t.slice(1)):t);
+    return h('article',{key:u,style:{padding:o.lead?'16px 16px 8px':'12px 0 10px',borderBottom:o.lead?'none':'1px solid '+C.hair,opacity:done(p)&&!o.lead?.85:1}},
+      o.kicker?h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',color:o.color||C.link,marginBottom:6}},o.kicker):null,
+      h('h2',{style:{margin:0,fontFamily:serif,fontWeight:700,fontStyle:o.lead?'italic':'normal',fontSize:o.lead?27:19,lineHeight:1.14,color:C.ink,letterSpacing:'-.005em'}},titleOf(p)),
+      h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,margin:'7px 0 9px',display:'flex',flexWrap:'wrap',gap:'2px 8px'}},
+        h('span',{style:{fontWeight:700,color:C.ink}},'By '+nameOf(p.it)),h('span',null,appLabel(srcOf(p.it))+' · '+ago(p.e.publishedMs)),h('span',null,mins+' min read'),
+        trNow?h('span',{style:{fontWeight:700}},'文A '+lang):null),
+      o.lead&&thumbOf(p)?h('figure',{style:{margin:'0 0 10px'}},
+        h('div',{role:'button',tabIndex:0,onClick:()=>watch(p),className:'act98',style:{position:'relative',cursor:'pointer'}},img(thumbOf(p),{width:'100%',aspectRatio:'16 / 9',borderRadius:4}),
+          h('span',{style:{position:'absolute',left:10,bottom:10,display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:16,background:'rgba(0,0,0,.66)',color:'#fff',fontFamily:UIF,fontSize:12.5,fontWeight:700}},playIco(12),'Watch in app')),
+        h('figcaption',{style:{fontFamily:UIF,fontSize:11,color:C.meta,marginTop:5}},'From the video by '+nameOf(p.it)+'. The story below is its transcript.')):null,
+      stand&&o.lead?h('div',{style:{fontFamily:serif,fontStyle:'italic',fontSize:17,display:'-webkit-box',WebkitLineClamp:4,WebkitBoxOrient:'vertical',overflow:'hidden',lineHeight:1.45,color:C.ink,margin:'0 0 12px',paddingBottom:10,borderBottom:'1px solid '+C.hair}},stand):null,
+      !o.lead&&thumbOf(p)&&o.pic?h('div',{role:'button',tabIndex:0,onClick:()=>watch(p),className:'act98',style:{float:'right',position:'relative',margin:'2px 0 6px 12px',cursor:'pointer'}},
+        img(thumbOf(p),{width:112,height:63,borderRadius:4}),h('span',{style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}},h('span',{style:{display:'flex',width:26,height:26,borderRadius:13,background:'rgba(0,0,0,.55)',alignItems:'center',justifyContent:'center'}},playIco(13)))):null,
+      show.map(bodyP),
+      h('div',{style:{clear:'both'}}),
+      trBusy[u]?h('div',{style:{fontFamily:UIF,fontSize:12.5,color:C.meta,margin:'2px 0 6px'}},trBusy[u]):
+        needsTr(p)?h('button',{onClick:()=>translateOne(p),className:'act95',style:{fontFamily:UIF,fontSize:12.5,fontWeight:700,color:C.ink,textDecoration:'underline',margin:'0 0 6px'}},'文A Translate this story into '+lang):null,
+      h('div',{style:{display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}},
+        ps.length>show.length||isOpen&&ps.length>(o.lead?5:2)?h('button',{onClick:()=>setOpen(x=>({...x,[u]:!isOpen})),className:'act95',style:{fontFamily:UIF,fontSize:13,fontWeight:750,color:C.ink,padding:'4px 0'}},
+          isOpen?'Show less ▴':'Continue reading · '+(ps.length-show.length)+' more paragraph'+(ps.length-show.length===1?'':'s')+' ▾'):null,
+        watchLink(p)));
+  };
   let body;
   if(!paper)body=h('div',{style:{padding:'50px 28px',textAlign:'center',fontFamily:UIF,color:C.meta,fontSize:14,lineHeight:1.55}},
     to<=from?'“To” has to be after “From”.':'Nothing was posted in this period'+(useFav?' by your favorites':'')+'. Try another period'+(useFav?' or All accounts':'')+'.');
   else{
-    const {secs,lead,leadSec}=paper;
-    const leadEl=h('div',{role:'button',tabIndex:0,onClick:tap(lead),className:'act98',style:{background:'#1d1d22',color:'#fff',borderRadius:12,overflow:'hidden',margin:'14px 14px 14px',cursor:'pointer',border:dk?'1px solid #2a2a2e':'none',opacity:done(lead)?.7:1}},
-      img(thumbOf(lead),{width:'100%',aspectRatio:'16 / 9'}),
-      h('div',{style:{padding:'12px 14px 14px'}},
-        h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',color:'#ff7b7b'}},'Lead'+(leadSec?' · '+leadSec.name:'')),
-        h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:24,lineHeight:1.12,margin:'6px 0 8px'}},titleOf(lead)),
-        snippetOf(lead)?h('div',{style:{fontFamily:serif,fontSize:14,lineHeight:1.45,color:'#c9c9cf',display:'-webkit-box',WebkitLineClamp:4,WebkitBoxOrient:'vertical',overflow:'hidden'}},snippetOf(lead)):null,
-        h('div',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:10,fontFamily:UIF,fontSize:11.5,color:'#9a9aa2'}},h('span',null,meta(lead)),h('span',{style:{fontWeight:700,color:'#fff'}},'Continue reading ›'))));
-    /* one card per section (its own lead), two across */
-    const cardSecs=secs.map(s=>({s,p:s.list.find(p=>p!==lead)})).filter(x=>x.p).slice(0,8);
-    const cards=h('div',{style:{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,padding:'0 14px 16px'}},
-      cardSecs.map(({s,p})=>h('div',{key:s.name,role:'button',tabIndex:0,onClick:tap(p),className:'act98',style:{background:C.card,border:'1px solid '+C.hair,borderRadius:10,padding:10,cursor:'pointer',minWidth:0,opacity:done(p)?.6:1,boxShadow:dk?'none':'0 1px 2px rgba(0,0,0,.05)'}},
-        label(s),
-        thumbOf(p)?img(thumbOf(p),{width:'100%',height:70,borderRadius:6,margin:'7px 0'}):h('div',{style:{height:7}}),
-        h('div',{style:{fontFamily:serif,fontWeight:700,fontSize:14,lineHeight:1.2,display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}},titleOf(p)),
-        h('div',{style:{fontFamily:UIF,fontSize:10.5,color:C.meta,marginTop:5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},meta(p)))));
-    /* every section: heading band, its lead story, then the headlines */
-    const sections=secs.map(s=>{const rest=s.list.filter(p=>p!==lead);if(!rest.length)return null;const top=rest[0],more=rest.slice(1);
-      return h('section',{key:s.name,style:{margin:'0 14px 18px',borderTop:'2px solid '+C.rule,paddingTop:8}},
+    const {secs,lead,leadSec,waiting,briefs}=paper;
+    const leadEl=lead?story(lead,{lead:true,kicker:'Lead story'+(leadSec?' · '+leadSec.name:''),color:leadSec&&leadSec.color}):
+      h('div',{style:{padding:'40px 28px 20px',textAlign:'center',fontFamily:UIF,color:C.meta,fontSize:14,lineHeight:1.55}},
+        loadingN?'Printing the transcripts of '+waiting.length+' video'+(waiting.length===1?'':'s')+'…':'No transcripts for the videos in this period yet.');
+    /* contents box: the sections and how many stories each has */
+    const index=secs.length>1?h('div',{style:{margin:'4px 16px 14px',padding:'10px 12px',border:'1px solid '+C.rule,fontFamily:UIF}},
+      h('div',{style:{fontSize:10.5,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',marginBottom:6}},'Inside today'),
+      secs.map(s=>h('button',{key:s.name,onClick:()=>{const el=document.getElementById('fp-sec-'+s.name.replace(/\W+/g,'_'));if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},
+        style:{display:'flex',width:'100%',justifyContent:'space-between',padding:'4px 0',fontSize:13,color:C.ink,borderTop:'1px dotted '+C.hair}},
+        h('span',{style:{fontWeight:700,color:dk?C.ink:s.color}},s.name),h('span',{style:{color:C.meta}},s.list.length+' stor'+(s.list.length===1?'y':'ies'))))):null;
+    const sections=secs.map(s=>{const rest=s.list.filter(p=>p!==lead);if(!rest.length)return null;
+      return h('section',{key:s.name,id:'fp-sec-'+s.name.replace(/\W+/g,'_'),style:{margin:'0 16px 18px',borderTop:'2px solid '+C.rule,paddingTop:8,scrollMarginTop:padTop}},
         h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:19,padding:'6px 10px',borderRadius:6,background:hexA(s.color,dk?.22:.1),color:dk?'#fff':s.color,display:'flex',justifyContent:'space-between',alignItems:'baseline'}},
           s.name,h('span',{style:{fontFamily:UIF,fontStyle:'normal',fontSize:11,fontWeight:700,color:C.meta}},s.list.length+' stor'+(s.list.length===1?'y':'ies'))),
-        h('div',{role:'button',tabIndex:0,onClick:tap(top),className:'act98',style:{display:'flex',gap:12,padding:'10px 0',borderBottom:'1px solid '+C.hair,cursor:'pointer',opacity:done(top)?.6:1}},
-          h('div',{style:{flex:1,minWidth:0}},
-            h('div',{style:{fontFamily:serif,fontWeight:700,fontSize:17,lineHeight:1.18}},titleOf(top)),
-            snippetOf(top)?h('div',{style:{fontFamily:serif,fontSize:13.5,lineHeight:1.42,color:dk?'#bdbdc3':'#4a463f',marginTop:5,display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}},snippetOf(top)):null,
-            h('div',{style:{fontFamily:UIF,fontSize:11,color:C.meta,marginTop:5}},meta(top))),
-          thumbOf(top)?img(thumbOf(top),{width:104,height:78,borderRadius:6,flexShrink:0}):null),
-        more.map(p=>h('div',{key:p.e.url,role:'button',tabIndex:0,onClick:tap(p),className:'act98',style:{display:'flex',alignItems:'flex-start',gap:8,padding:'8px 0',borderBottom:'1px solid '+C.hair,cursor:'pointer',opacity:done(p)?.55:1}},
-          h('div',{style:{flex:1,minWidth:0}},
-            h('div',{style:{fontFamily:serif,fontSize:14.5,lineHeight:1.28}},titleOf(p)),
-            h('div',{style:{fontFamily:UIF,fontSize:10.5,color:C.meta,marginTop:3}},meta(p))),
-          done(p)?h('span',{style:{fontFamily:UIF,fontSize:11,fontWeight:700,color:'#2f9e44',flexShrink:0}},'✓'):null)))});
-    body=h(Fragment,null,leadEl,cards,sections,
-      h('div',{style:{textAlign:'center',fontFamily:UIF,fontSize:11,color:C.meta,padding:'4px 20px 10px'}},'Layout after the Selfoss-Webfront “Morning Post”'));
+        rest.map((p,i)=>story(p,{pic:true})))});
+    /* videos whose transcript isn't here yet */
+    const waitEl=waiting.length?h('section',{style:{margin:'0 16px 18px',borderTop:'2px solid '+C.rule,paddingTop:8}},
+      h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',color:C.meta,padding:'4px 0 2px'}},'Still to print · '+waiting.length),
+      waiting.map(p=>{const st=txState(p);return h('div',{key:p.e.url,style:{display:'flex',alignItems:'flex-start',gap:10,padding:'9px 0',borderBottom:'1px solid '+C.hair}},
+        h('div',{style:{flex:1,minWidth:0}},
+          h('div',{style:{fontFamily:serif,fontSize:15,lineHeight:1.28,color:C.ink}},titleOf(p)),
+          h('div',{style:{fontFamily:UIF,fontSize:11,color:C.meta,marginTop:3}},meta(p)+' · '+(st==='loading'?'getting the transcript…':'no transcript yet')),
+          h('div',{style:{display:'flex',gap:14,marginTop:4}},
+            st!=='loading'&&tx&&tx.ask?h('button',{onClick:()=>tx.ask(p.e,p.it.name),className:'act95',style:{fontFamily:UIF,fontSize:12.5,fontWeight:750,color:C.ink,textDecoration:'underline',padding:'4px 0'}},'Get transcript'):null,
+            watchLink(p,'Watch'))))})):null;
+    /* other apps' posts: short briefs in words */
+    const briefsEl=briefs.length?h('section',{style:{margin:'0 16px 18px',borderTop:'2px solid '+C.rule,paddingTop:8}},
+      h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:19,padding:'4px 0 2px'}},'In brief'),
+      briefs.slice(0,60).map(p=>{const t=titleOf(p),sn=snippetOf(p);return h('div',{key:p.e.url,role:'button',tabIndex:0,onClick:()=>{vibrate&&vibrate(5);onOpen(p)},className:'act98',style:{padding:'8px 0',borderBottom:'1px solid '+C.hair,cursor:'pointer'}},
+        h('div',{style:{fontFamily:serif,fontSize:15,fontWeight:700,lineHeight:1.28,color:C.ink}},t),
+        sn&&sn!==t?h('div',{style:{fontFamily:serif,fontSize:14,lineHeight:1.45,color:C.body,marginTop:3,display:'-webkit-box',WebkitLineClamp:4,WebkitBoxOrient:'vertical',overflow:'hidden'}},sn):null,
+        h('div',{style:{fontFamily:UIF,fontSize:10.5,color:C.meta,marginTop:3}},meta(p)))})):null;
+    body=h(Fragment,null,leadEl,index,sections,waitEl,briefsEl,
+      h('div',{style:{textAlign:'center',fontFamily:UIF,fontSize:11,color:C.meta,padding:'4px 20px 10px'}},'Stories are the videos’ transcripts · ▶ plays the video in the app'));
   }
   return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',background:C.bg,color:C.ink,padding:'calc('+padTop+'px + env(safe-area-inset-top)) 0 '+padBottom}},
     h('div',{style:{maxWidth:640,margin:'0 auto'}},head,body));
