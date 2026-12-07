@@ -124,11 +124,12 @@ function loadIndex(force){
   return ixCache.p;
 }
 
-function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,onMove,onDelete,onOpen,onConnect,onAutoFeed,toastFn,padBottom}){
+function AccountsView({T,S,brief,items,groups,feeds,query,onBrief,onAdd,onEdit,onMove,onDelete,onOpen,onConnect,onAutoFeed,toastFn,padBottom,bulkReq}){
   const [plat,setPlat]=useState('all');
   const [sel,setSel]=useState(null);           // ids ticked in Select mode
   const [act,setAct]=useState(null);           // account whose actions are open
   const [bulk,setBulk]=useState(null);         // bulk import: {plat, text, groupId}
+  useEffect(()=>{if(bulkReq)setBulk({plat:'youtube',text:'',groupId:''})},[bulkReq]); // FeedDeck › + › Bulk import
   const [moveMany,setMoveMany]=useState(null); // ids to move
   const [delMany,setDelMany]=useState(null);   // ids to delete
   const [ix,setIx]=useState(ixCache.j);
@@ -418,5 +419,47 @@ function GroupPicker({T,groups,value,newName,onPick,onNew}){
         !hits.length&&!ql?h('div',{style:{padding:'12px',fontSize:13.5,color:T.sub}},'No groups yet. Type a name to create one.'):null):null));
 }
 
-window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,RoutineSearchResults,GroupPicker,TABS};
+/* ---------- Manage › Groups (FeedDeck): every group by app — rename, reorder, show / hide its column, delete ----------
+   A group is a FeedDeck column ('g:'+id). Hiding it here is the same as Hide column in the deck. Deleting a group
+   keeps its accounts (they move to "other" for their app). */
+function GroupsManage({T,S,brief,groups,items,onBrief,onSetting,toastFn}){
+  const [ren,setRen]=useState(null);const [del,setDel]=useState(null);
+  const fd=(S&&S.feedDeck)||{};const hidden=new Set(Array.isArray(fd.hidden)?fd.hidden:[]);
+  const setHidden=(id,on)=>{const hs=new Set(hidden);on?hs.add(id):hs.delete(id);onSetting&&onSetting({feedDeck:Object.assign({},fd,{hidden:[...hs]})})};
+  const apps=(typeof SRC_DEF!=='undefined'?SRC_DEF:[]).filter(([k])=>k!=='web');
+  const platOf=k=>k==='youtube'?null:k;
+  const inApp=k=>(groups||[]).filter(g=>(g.platform||null)===platOf(k));
+  const count=g=>(items||[]).filter(it=>it.groupId===g.id).length;
+  const move=(g,d,list)=>onBrief(b=>{const gs=(b.groups||[]).slice();const ids=list.map(x=>x.id),k=ids.indexOf(g.id),nb=ids[k+d];if(k<0||!nb)return b;
+    const i=gs.findIndex(x=>x.id===g.id),j=gs.findIndex(x=>x.id===nb);[gs[i],gs[j]]=[gs[j],gs[i]];return{...b,groups:gs}});
+  const ib=(icon,label,fn,dis,color)=>h('button',{onClick:fn,disabled:dis,'aria-label':label,title:label,className:'act90',style:{display:'flex',padding:7,color:color||T.fg,opacity:dis?.25:1}},icon);
+  const sections=apps.map(([k,l])=>[k,l,inApp(k)]).filter(x=>x[2].length);
+  return h('div',{style:{padding:'6px 0 calc(110px + env(safe-area-inset-bottom))',maxWidth:620,margin:'0 auto'}},
+    h('div',{style:{padding:'4px 18px 10px',fontSize:13,color:T.sub,lineHeight:1.45}},'Each group is a column in FeedDeck. Rename, reorder, hide or show its column, or delete it (its accounts stay).'),
+    !sections.length?h('div',{style:{padding:'30px 20px',textAlign:'center',color:T.sub,fontSize:14}},'No groups yet. Use + → New group.'):null,
+    sections.map(([k,l,list])=>h('div',{key:k,style:{marginBottom:14}},
+      h('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'6px 18px',fontSize:12.5,fontWeight:800,letterSpacing:'.04em',textTransform:'uppercase',color:T.sub}},
+        (SRC_ICON[k]||SRC_ICON.web)(13),k==='x'?'X':l,h('span',{style:{fontWeight:600}},'· '+list.length)),
+      list.map((g,i)=>{const cid='g:'+g.id,off=hidden.has(cid),n=count(g);
+        return h('div',{key:g.id,style:{display:'flex',alignItems:'center',gap:6,padding:'6px 8px 6px 18px',opacity:off?.5:1}},
+          h('span',{style:{display:'flex',color:T.sub,flexShrink:0}},Icons.folder(18)),
+          ren&&ren.id===g.id?h('input',{value:ren.name,autoFocus:true,onChange:e=>setRen({...ren,name:e.target.value}),
+              onKeyDown:e=>{if(e.key==='Enter')e.target.blur();if(e.key==='Escape')setRen(null)},
+              onBlur:()=>{const nm=ren.name.trim();if(nm&&nm!==g.name){onBrief(b=>({...b,groups:(b.groups||[]).map(x=>x.id===g.id?{...x,name:nm}:x)}));toastFn&&toastFn('Renamed to '+nm)}setRen(null)},
+              style:{flex:1,minWidth:0,border:'1px solid '+T.accent,background:T.card,color:T.fg,borderRadius:8,padding:'7px 9px',fontSize:15}}):
+          h('button',{onClick:()=>setRen({id:g.id,name:g.name||''}),className:'act98',style:{flex:1,minWidth:0,textAlign:'left',color:T.fg}},
+            h('span',{style:{display:'block',fontSize:15,fontWeight:650,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},g.name||'Untitled'),
+            h('span',{style:{display:'block',fontSize:12,color:T.sub}},n+' account'+(n===1?'':'s')+(off?' · column hidden':'')+' · tap to rename')),
+          ib(h('span',{style:{display:'flex',transform:'rotate(-90deg)'}},Icons.chevR(16)),'Move up',()=>move(g,-1,list),i===0),
+          ib(h('span',{style:{display:'flex',transform:'rotate(90deg)'}},Icons.chevR(16)),'Move down',()=>move(g,1,list),i===list.length-1),
+          ib(Svg({size:19},P('M2.8 12S6.2 5.6 12 5.6 21.2 12 21.2 12 17.8 18.4 12 18.4 2.8 12 2.8 12Z'),h('circle',{cx:12,cy:12,r:2.9,stroke:'currentColor',strokeWidth:1.7,fill:'none'}),off?P('M4 4l16 16'):null),
+            off?'Show column':'Hide column',()=>{setHidden(cid,!off);toastFn&&toastFn(off?'Column shown':'Column hidden')}),
+          ib(Icons.trash(17),'Delete group',()=>setDel(g),false,T.danger))}))),
+    del?toBody(h(Sheet,{portal:true,T,title:'Delete “'+(del.name||'group')+'”?',onClose:()=>setDel(null),z:90},
+      h('div',{style:{padding:'0 20px 12px',fontSize:13.5,color:T.sub,lineHeight:1.5}},count(del)?'Its '+count(del)+' account'+(count(del)===1?'':'s')+' stay, without a group.':'It has no accounts.'),
+      h(ARow,{T,icon:Icons.trash(21),label:'Delete group',danger:true,onClick:()=>{const id=del.id;setDel(null);
+        onBrief(b=>({...b,groups:(b.groups||[]).filter(x=>x.id!==id),items:(b.items||[]).map(x=>x.groupId===id?{...x,groupId:null}:x)}));toastFn&&toastFn('Group deleted')}}))):null);
+}
+
+window.InstaRoutineTabs={RoutineTabBar,RoutineSearch,ControlPill,ControlSheet,AccountsView,RoutineSearchResults,GroupPicker,GroupsManage,TABS};
 })();

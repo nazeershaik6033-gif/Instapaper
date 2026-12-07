@@ -3767,7 +3767,9 @@ function Reader({a,T:T0,S,patch,onAction,toastFn,addHighlight,onHighlightTap,onR
       tb(Icons.dots(23),()=>onAction('sheet'))),
     aaOpen?h(AaPopover,{T,S,update:onAction.update,onClose:()=>setAaOpen(false)}):null,
     txOpen&&a.isVideo?h(TranscriptSheet,{T,S,a,patch,update:onAction.update,toastFn,onClose:()=>setTxOpen(false),onMaximize:tab=>{setTxOpen(false);setTxFull({tab})},onNewspaper:()=>{setTxOpen(false);onAction('edition')}}):null,
-    txFull&&a.isVideo?h(TranscriptView,{T,S,a,patch,addHighlight,onHighlightTap,toastFn,initialTab:txFull.tab,onClose:()=>setTxFull(null)}):null
+    /* opened from a video's 📄 tab, the full-screen transcript goes above the video's top bar (else its Back button is hidden) */
+    txFull&&a.isVideo?(stack?ReactDOM.createPortal(h(TranscriptView,{T,S,a,patch,addHighlight,onHighlightTap,toastFn,z:70,initialTab:txFull.tab,onClose:()=>setTxFull(null)}),document.body)
+      :h(TranscriptView,{T,S,a,patch,addHighlight,onHighlightTap,toastFn,initialTab:txFull.tab,onClose:()=>setTxFull(null)})):null
   );
 }
 
@@ -5910,7 +5912,7 @@ function AutoPaperSheet({T,brief,onBrief,toastFn,onClose}){
       !GH_TOKEN_NOW?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',style:{width:'100%',padding:12,borderRadius:12,background:pending?T.accent:T.card,color:pending?'#fff':T.fg,fontSize:15,fontWeight:650}},pending?'Send to GitHub':'Send again'):null,
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:12}},'Needs Whisper on your Mac set up once (Settings → AI → Whisper on my Mac). Each transcript also stays on the video, so Read in the ⌄ list opens it straight away.')));
 }
-function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
+function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,paperTx,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
   const groups=brief.groups||[],items=brief.items||[],feeds=brief.feeds||{};
   useEffect(()=>{if(!brief.platGroupsV1)onBrief(b=>b.platGroupsV1?b:migratePlatGroups(b))},[brief.platGroupsV1]);
   useAvatars(); // channel logos / profile pictures (re-renders once they arrive)
@@ -5956,6 +5958,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   /* FeedDeck mode (Settings → My Routine → Layout): columns instead of the tabs; "Accounts" in the deck opens the
      normal Accounts tab for a moment (deckPeek), with a button back to the deck */
   const [deckPeek,setDeckPeek]=useState(false);
+  const [mgTab,setMgTab]=useState('accounts'); // FeedDeck › Manage: Accounts · Groups
+  const [bulkReq,setBulkReq]=useState(0);      // FeedDeck › + › Bulk import opens the Accounts bulk sheet
   const deckOn=!!(S&&S.feedDeckMode)&&!!window.InstaFeedDeck&&!deckPeek;
   useEffect(()=>{if(!(S&&S.feedDeckMode))setDeckPeek(false)},[S&&S.feedDeckMode]);
   useEffect(()=>{onView&&onView(fullScr||deckOn?'today':'manage')},[fullScr,deckOn]); // the app hides its floating bar on full-screen tabs
@@ -6829,17 +6833,60 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
     const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
     return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
-  const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
+  const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setFavOn(false);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
     style:{position:'fixed',right:16,bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:45,display:'flex',alignItems:'center',gap:8,height:44,padding:'0 18px',borderRadius:22,
       background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
+  /* Add / Edit item: also opens over FeedDeck (its + menu) */
+  const editSheetEl=
+    edit?h(Sheet,{portal:true,T,title:edit.id?'Edit item':'Add item',onClose:()=>setEdit(null)},
+      h('div',{style:{padding:'4px 18px 18px'}},
+        h('div',{style:{display:'flex',flexWrap:'wrap',gap:6,marginBottom:12}},
+          [['youtube','YouTube'],['social','Social'],['telegram','Telegram']].map(([k,lbl])=>h('button',{key:k,onClick:()=>setEdit({...edit,kind:k}),className:'act95',style:{flex:'1 0 auto',padding:'9px 10px',borderRadius:10,fontSize:13,fontWeight:600,border:'1px solid '+(edit.kind===k?T.accent:T.hair),color:edit.kind===k?T.accent:T.sub,background:edit.kind===k?T.card:'transparent'}},lbl))),
+        edit.kind==='social'?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginBottom:12}},
+          Object.keys(SOCIAL).map(p=>{const on=(edit.platform||'instagram')===p;return h('button',{key:p,onClick:()=>setEdit({...edit,platform:p}),className:'act95',
+            style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,padding:'7px 12px',borderRadius:16,fontSize:13,fontWeight:600,background:on?SOCIAL[p].c:'transparent',color:on?'#fff':T.fg,border:'1px solid '+(on?SOCIAL[p].c:T.hair)}},SOCIAL[p].label)})):null,
+        h('input',{value:edit.name,onChange:e=>setEdit({...edit,name:e.target.value}),placeholder:'Name (optional)',
+          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:10}}),
+        edit.kind==='social'?h(Fragment,null,
+          h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value}),placeholder:(edit.platform||'instagram')==='reddit'?'r/india or u/name':(edit.platform==='mastodon'?'name@mastodon.social':'@handle or profile link'),autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+            style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:8}}),
+          /instagram|x|threads/.test(edit.platform||'instagram')&&!/bluesky|mastodon|reddit/.test(edit.platform||'')?h(Fragment,null,
+            h('input',{value:edit.bridge||'',onChange:e=>setEdit({...edit,bridge:e.target.value}),placeholder:'Bridge feed link (optional) — https://rss.app/feeds/…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+              style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:14,marginBottom:6}}),
+            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},
+              SOCIAL[edit.platform||'instagram'].label+' has no public feed. For new posts with “New” counts and Done, make a free feed: open ',
+              h('button',{onClick:()=>openExternalUrl('https://rss.app/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'RSS.app'),' or ',
+              h('button',{onClick:()=>openExternalUrl('https://fetchrss.com/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'FetchRSS'),
+              ', paste the profile link, copy the feed link they give you, and paste it above. ',
+              h('button',{onClick:()=>{const hh=socialHandle(edit.platform||'instagram',edit.url);if(hh)setEdit({...edit,bridge:SOCIAL[edit.platform||'instagram'].bridge(hh)})},style:{color:T.accent,fontWeight:600,fontSize:11.5}},'Try RSSHub'),
+              ' (free, sometimes blocked). Without a link it shows in Today as a live profile card.')):
+            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},SOCIAL[edit.platform].label+' publishes a public feed — new posts arrive like videos do.')):null,
+        edit.kind==='social'?null:h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value,channelId:'',handle:'',feedUrl:''}),placeholder:edit.kind==='youtube'?'@handle, channel link, or name':edit.kind==='telegram'?'t.me/durov or @durov':edit.kind==='rss'?'https://…/feed.xml':'https://…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:6}}),
+        edit.kind==='social'?null:h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.45}},
+          edit.kind==='youtube'?'Paste a channel URL, an @handle, or just the handle name (youtube.com/@handle, @handle, or /channel/…). The brief shows its new videos.'
+          :edit.kind==='telegram'?'Public channel only (t.me/<name> or @name). The brief shows its new posts.'
+          :edit.kind==='rss'?'Any RSS/Atom feed — a news site, blog, Substack, subreddit (.../.rss), or an X/Instagram bridge URL.'
+          :'A site or app shortcut — opens in your browser. Use this for accounts with no public feed (Instagram, X, WhatsApp).'),
+        /* the group is picked right here: every group in the app, search by typing, or create a new one */
+        RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
+        h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null;
   if(deckOn){
     const deck=h('div',{style:{display:overlayOpen||browserOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
       onRefresh:manualRefresh,onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
-      onManage:()=>{setDeckPeek(true);setRtab('accounts')},
+      onManage:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts')},
+      onAddAccount:()=>setEdit({groupId:null,kind:'youtube',name:'',url:''}),
+      onBulkImport:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts');setBulkReq(n=>n+1)},
+      onNewGroup:(name,app)=>{const p=app==='youtube'||app==='web'?null:app;
+        if(groups.some(g=>(g.platform||null)===p&&String(g.name||'').trim().toLowerCase()===name.toLowerCase())){toastFn('“'+name+'” already exists');return}
+        onBrief(b=>({...b,groups:(b.groups||[]).concat([p?{id:uid(),name,platform:p}:{id:uid(),name}])}));toastFn('Group “'+name+'” created · add accounts to it with +')},
+      /* ♥ Favorites opens over the deck (Posts · Newspaper · Manage); leaving it (♥ or Back to FeedDeck) returns here */
+      onFavorites:FAVX?()=>{vibrate(6);setFavOn(true);setRtab('feed');setDeckPeek(true)}:null,
+      favN:FAVX?(()=>{const ids=new Set(FAVX.favList(brief));return recentPosts(visAll.filter(it=>ids.has(it.id)),todayStart).filter(p=>p.isNew).length})():0,
       onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}));
-    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl);
+    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl,editSheetEl);
   }
   if(fullScr){
     /* the full-screen tabs follow the app theme */
@@ -6929,7 +6976,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     const favPadB='calc(84px + env(safe-area-inset-bottom))';
     const favSuggestEl=favMode?h(FAVX.FavSuggest,{T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn}):null;
     const favEl=!favMode?null:favTab==='paper'?h(FAVX.FavPaper,{key:'fav-paper',T,S,brief,items,groups,favIds:favIdsNow.filter(id=>favLive.some(it=>it.id===id)),getPosts:rangePosts,
-        dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop,padBottom:favPadB,toastFn})
+        dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop,padBottom:favPadB,toastFn,
+        tx:paperTx,onWatch:(list,i)=>setSearchReels({list,i})})
       :favTab==='manage'?h(FAVX.FavManage,{key:'fav-manage',T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn,padTop,padBottom:favPadB})
       :SOC?h(SOC.SocialFeed,{key:'fav-posts',T,S,posts:favPostsAll,accounts:favAcct,toastFn,hidden:!!overlayOpen,padTop,padBottom:favPadB,look:'cards',noReelsBanner:true,scrollRef:feedScrollRef,
         platform:'all',isDone:p=>!!seenMap[p.e.url],onDone:p=>shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
@@ -6989,9 +7037,9 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:legacy?toggleSearch:null,searchOn:searchOpen,even:!legacy}),
         syncNote,
         searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
-      !legacy?h(RTX.ControlPill,{T,onFav:FAVX?()=>{vibrate(6);setFavOn(!favOn)}:null,favOn:favMode,
+      !legacy?h(RTX.ControlPill,{T,onFav:FAVX?()=>{vibrate(6);if(favOn&&S&&S.feedDeckMode&&deckPeek){setFavOn(false);setDeckPeek(false);return}setFavOn(!favOn)}:null,favOn:favMode,
         onAll:appList.length>1?()=>{if(favMode){setFavOn(false);if(!allMode)toggleAll();return}toggleAll()}:null,allOn:allMode&&!favMode,onClick:()=>setCtlOpen(true),hidden:barCanHide&&barHidden,busy:refreshing,dot:bad?'#ff6b5b':refreshing?'#f5b544':'#4a7fd4',
-        parts:favMode?[(FAVX.TABS.find(x=>x[0]===favTab)||[0,''])[1],favItems.length+' account'+(favItems.length===1?'':'s')]:
+        parts:favMode?[(FAVX.TABS.find(x=>x[0]===favTab)||[0,''])[1],favItems.length?favItems.length+' favorite'+(favItems.length===1?'':'s'):'No favorites yet']:
           [dayObj?dayObj.label:curSlot.name,grp!=='all'?(grp==='_other'?'Not in a group':(groups.find(g=>g.id===grp)||{}).name):null,allMode?'All apps':(SRC_DEF.find(x=>x[0]===srcK)||[0,''])[1]]}):null,
       !legacy?null:
       /* the › tab that brings the header back */
@@ -7111,7 +7159,8 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       ytPlEl?ReactDOM.createPortal(ytPlEl,document.body):null);
   }
   const editOf=it=>it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId};
-  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,toastFn,
+  const deckMg=!!(S&&S.feedDeckMode&&deckPeek&&rtab==='accounts'); // Manage opened from FeedDeck's floating bar
+  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||(deckMg&&mgTab==='groups'&&RTX.GroupsManage?h(RTX.GroupsManage,{T,S,brief,groups,items,onBrief,onSetting,toastFn}):null)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,toastFn,bulkReq,
     onAdd:(p,f)=>{if(f){saveItem(f);return}setEdit({groupId:null,kind:p==='youtube'?'youtube':p==='telegram'?'telegram':'social',platform:p==='youtube'||p==='telegram'?undefined:p,name:'',url:''})},
     onEdit:it=>setEdit(editOf(it)),onMove:it=>setMoveIt(it),onOpen:it=>open(it),
     onDelete:ids=>onBrief(b=>{const fd=Object.assign({},b.feeds);ids.forEach(id=>delete fd[id]);return{...b,items:b.items.filter(x=>!ids.includes(x.id)),feeds:fd}}),
@@ -7123,6 +7172,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     playlistEl,
     shorts&&shorts.max?shortsEl(shorts.gid):null,
     RTX?h('div',{style:{background:T.bg,paddingTop:2}},
+      deckMg?h(RTX.RoutineTabBar,{T,tabs:[['accounts','Accounts'],['groups','Groups']],active:mgTab,onTab:setMgTab,onSearch:mgTab==='accounts'?toggleSearch:null,searchOn:searchOpen,even:true}):
       h(RTX.RoutineTabBar,{T,tabs:rtTabs,active:rtab,onTab:setRtab,onSearch:toggleSearch,searchOn:searchOpen,even:true}),
       rtab==='accounts'&&searchOpen?h(RTX.RoutineSearch,{T,value:query,onChange:setQuery,placeholder:'Search all of My Routine'}):null):null,
     accountsEl?h('div',{key:'rt-accounts',className:tabDir?'rt-tab'+tabDir:''},accountsEl):h(Fragment,null,
@@ -7251,39 +7301,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
           else{const ng=mPlat?{id:uid(),name:nm,platform:mPlat}:{id:uid(),name:nm};onBrief(b=>({...b,groups:b.groups.concat([ng])}));setTabP(ng.id)}
           setGrp(null)},className:'act96',style:{width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600}},grp.rename?'Rename':'Create'))):null,
 
-    edit?h(Sheet,{portal:true,T,title:edit.id?'Edit item':'Add item',onClose:()=>setEdit(null)},
-      h('div',{style:{padding:'4px 18px 18px'}},
-        h('div',{style:{display:'flex',flexWrap:'wrap',gap:6,marginBottom:12}},
-          [['youtube','YouTube'],['social','Social'],['telegram','Telegram']].map(([k,lbl])=>h('button',{key:k,onClick:()=>setEdit({...edit,kind:k}),className:'act95',style:{flex:'1 0 auto',padding:'9px 10px',borderRadius:10,fontSize:13,fontWeight:600,border:'1px solid '+(edit.kind===k?T.accent:T.hair),color:edit.kind===k?T.accent:T.sub,background:edit.kind===k?T.card:'transparent'}},lbl))),
-        edit.kind==='social'?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginBottom:12}},
-          Object.keys(SOCIAL).map(p=>{const on=(edit.platform||'instagram')===p;return h('button',{key:p,onClick:()=>setEdit({...edit,platform:p}),className:'act95',
-            style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,padding:'7px 12px',borderRadius:16,fontSize:13,fontWeight:600,background:on?SOCIAL[p].c:'transparent',color:on?'#fff':T.fg,border:'1px solid '+(on?SOCIAL[p].c:T.hair)}},SOCIAL[p].label)})):null,
-        h('input',{value:edit.name,onChange:e=>setEdit({...edit,name:e.target.value}),placeholder:'Name (optional)',
-          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:10}}),
-        edit.kind==='social'?h(Fragment,null,
-          h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value}),placeholder:(edit.platform||'instagram')==='reddit'?'r/india or u/name':(edit.platform==='mastodon'?'name@mastodon.social':'@handle or profile link'),autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-            style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:8}}),
-          /instagram|x|threads/.test(edit.platform||'instagram')&&!/bluesky|mastodon|reddit/.test(edit.platform||'')?h(Fragment,null,
-            h('input',{value:edit.bridge||'',onChange:e=>setEdit({...edit,bridge:e.target.value}),placeholder:'Bridge feed link (optional) — https://rss.app/feeds/…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-              style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:14,marginBottom:6}}),
-            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},
-              SOCIAL[edit.platform||'instagram'].label+' has no public feed. For new posts with “New” counts and Done, make a free feed: open ',
-              h('button',{onClick:()=>openExternalUrl('https://rss.app/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'RSS.app'),' or ',
-              h('button',{onClick:()=>openExternalUrl('https://fetchrss.com/'),style:{color:T.accent,fontWeight:600,fontSize:11.5}},'FetchRSS'),
-              ', paste the profile link, copy the feed link they give you, and paste it above. ',
-              h('button',{onClick:()=>{const hh=socialHandle(edit.platform||'instagram',edit.url);if(hh)setEdit({...edit,bridge:SOCIAL[edit.platform||'instagram'].bridge(hh)})},style:{color:T.accent,fontWeight:600,fontSize:11.5}},'Try RSSHub'),
-              ' (free, sometimes blocked). Without a link it shows in Today as a live profile card.')):
-            h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.5}},SOCIAL[edit.platform].label+' publishes a public feed — new posts arrive like videos do.')):null,
-        edit.kind==='social'?null:h('input',{value:edit.url,onChange:e=>setEdit({...edit,url:e.target.value,channelId:'',handle:'',feedUrl:''}),placeholder:edit.kind==='youtube'?'@handle, channel link, or name':edit.kind==='telegram'?'t.me/durov or @durov':edit.kind==='rss'?'https://…/feed.xml':'https://…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-          style:{width:'100%',border:'1px solid '+T.hair,background:T.card,color:T.fg,borderRadius:10,padding:'12px 13px',fontSize:15,marginBottom:6}}),
-        edit.kind==='social'?null:h('div',{style:{fontSize:11.5,color:T.sub,marginBottom:12,lineHeight:1.45}},
-          edit.kind==='youtube'?'Paste a channel URL, an @handle, or just the handle name (youtube.com/@handle, @handle, or /channel/…). The brief shows its new videos.'
-          :edit.kind==='telegram'?'Public channel only (t.me/<name> or @name). The brief shows its new posts.'
-          :edit.kind==='rss'?'Any RSS/Atom feed — a news site, blog, Substack, subreddit (.../.rss), or an X/Instagram bridge URL.'
-          :'A site or app shortcut — opens in your browser. Use this for accounts with no public feed (Instagram, X, WhatsApp).'),
-        /* the group is picked right here: every group in the app, search by typing, or create a new one */
-        RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
-        h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null);
+    editSheetEl);
 }
 
 function NotesList({T,articles,onOpenArticle,onOpenHighlight}){
@@ -7381,6 +7399,44 @@ function translateEngine(S){
   if(S.geminiKey)return{...S,aiProvider:'gemini'};
   if(S.aiKey)return{...S,aiProvider:'openrouter'};
   return null;
+}
+/* Free translation, no key: Google Translate's web endpoint, read straight into the app in small parts. */
+const GT_CODE={Telugu:'te',Hindi:'hi',English:'en',Tamil:'ta',Kannada:'kn',Malayalam:'ml',Marathi:'mr',Bengali:'bn',Gujarati:'gu',Urdu:'ur',Arabic:'ar',
+  Spanish:'es',French:'fr',German:'de',Japanese:'ja',Chinese:'zh-CN'};
+async function googleTranslate(text,lang,onProg){
+  const tl=GT_CODE[lang]||'en';
+  const chunks=transcriptChunks(text,1500);const out=[];
+  for(let i=0;i<chunks.length;i++){
+    onProg&&onProg('Translating into '+lang+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
+    let j=null,err='';
+    for(let k=0;k<2&&!j;k++){
+      try{const r=await fetchWithTimeout('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl='+encodeURIComponent(tl)+'&dt=t&q='+encodeURIComponent(chunks[i]),{},20000);
+        if(r.ok)j=await r.json();else err='Google Translate said '+r.status}catch(e){err=(e&&e.message)||'network error'}
+      if(!j&&k===0)await sleep(1500);
+    }
+    if(!j||!Array.isArray(j[0]))throw new Error('Free Google translation failed ('+(err||'no reply')+')');
+    out.push(j[0].map(x=>x&&x[0]||'').join('').trim());
+    if(i<chunks.length-1)await sleep(250);
+  }
+  return out.join('\n\n');
+}
+/* Translate a long transcript: the AI with a key (Settings → AI) first, else — or if it fails — free Google Translate. */
+async function translateLong(S,text,lang,onProg){
+  const eng=translateEngine(S);
+  if(eng){
+    try{
+      const chunks=transcriptChunks(text,eng.aiProvider==='gemini'?6000:2400);const out=[];
+      for(let i=0;i<chunks.length;i++){
+        onProg&&onProg('Translating into '+lang+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
+        out.push(await aiChat(eng,[
+          {role:'system',content:'You are a professional translator. Translate the user text into '+lang+'. It is a transcript of spoken words, so use natural, everyday '+lang+' as people actually speak it'+(lang==='Telugu'||lang==='Hindi'?', in '+lang+' script; keep common English technical terms and names where speakers would':'')+'. Keep the same paragraphs and line breaks. Output ONLY the translation, no commentary.'},
+          {role:'user',content:chunks[i]}],8000,m=>onProg&&onProg(m)));
+        if(i<chunks.length-1)await sleep(1200);
+      }
+      return{text:out.join('\n\n'),via:aiModelLabel(eng)};
+    }catch(e){onProg&&onProg('The AI failed — using free Google Translate…')}
+  }
+  return{text:await googleTranslate(text,lang,onProg),via:'Google Translate'};
 }
 /* Split a transcript into request-sized chunks without cutting sentences. */
 function transcriptChunks(text,max){
@@ -7506,23 +7562,12 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
     setShowLangs(false);
     const src=draft.trim();
     if(!src){setError('Add a transcript first.');return}
-    const eng=translateEngine(S);
-    if(!eng){setError('Translation uses online AI — add a free Gemini or OpenRouter key in Settings → AI.');return}
-    setError('');
-    const chunks=transcriptChunks(src,eng.aiProvider==='gemini'?6000:2400);
-    const out=[];
+    setError('');setBusy('Translating into '+lang+'…');
     try{
-      for(let i=0;i<chunks.length;i++){
-        if(alive.current)setBusy('Translating into '+lang+(chunks.length>1?' — part '+(i+1)+' of '+chunks.length:'')+'…');
-        out.push(await aiChat(eng,[
-          {role:'system',content:'You are a professional translator. Translate the user text into '+lang+'. It is a transcript of spoken words, so use natural, everyday '+lang+' as people actually speak it'+(lang==='Telugu'||lang==='Hindi'?', in '+lang+' script; keep common English technical terms and names where speakers would':'')+'. Keep the same paragraphs and line breaks. Output ONLY the translation, no commentary.'},
-          {role:'user',content:chunks[i]}],8000,m=>alive.current&&setBusy(m)));
-        if(i<chunks.length-1)await sleep(1200); // stay under free-tier per-minute limits
-      }
-      const text=out.join('\n\n');
-      patch(x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:text}}));
+      const r=await translateLong(S,src,lang,m=>alive.current&&setBusy(m));
+      patch(x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));
       if(alive.current)setTab(lang);
-      toastFn('Translated into '+lang+' — saved');
+      toastFn('Translated into '+lang+' with '+r.via+' — saved');
     }catch(e){if(alive.current)setError((e&&e.message)||'Translation failed')}
     if(alive.current)setBusy('');
   };
@@ -7552,7 +7597,7 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
       tool(Icons.download(20),'Paste',doPaste),
       tool(Icons.copy(20),'Copy',()=>{copyText(shown);toastFn('Copied')},!shown.trim()),
       tool(Icons.share(20),'Share',()=>shareText(a.title+(tab?' — '+tab:'')+' — transcript',shown,a.url),!shown.trim()),
-      tool(Icons.globe(20),'2nd language',()=>{setClearPick(null);setShowLangs(v=>!v)},!has),
+      tool(Icons.globe(20),'Translate',()=>{setClearPick(null);setShowLangs(v=>!v)},!has),
       tool(Icons.trash(20),'Clear',doClear,!has&&!trLangs.length)),
     clearPick?(()=>{
       const oLang=scriptLang(draft);
@@ -7573,16 +7618,17 @@ function TranscriptSheet({T,S,a,patch,update,toastFn,onClose,onMaximize,onNewspa
       const main=TX_MAIN_LANGS.filter(l=>l!==from);
       const E=window.InstaEdition;
       return h('div',{style:{marginTop:12,padding:'12px',borderRadius:12,background:T.card}},
-        /* your own second transcript (paste or upload); English stays the default */
-        E&&E.SecondTranscriptForm?h(E.SecondTranscriptForm,{C:{fg:T.fg,bg:T.bg,card:T.bg,hair:T.hair,accent:T.accent},have:Object.keys(trs).filter(k=>String(trs[k]||'').trim()),
-          onSave:(n,t)=>{patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[n]:t})}));setTab(n);toastFn(n+' transcript added · it’s a tab here and 文A in the newspaper')}}):null,
-        h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'18px 0 8px'}},'Or translate with AI (optional)'),
+        h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'0 0 8px'}},'Translate'),
         h('div',{style:{fontSize:12,color:T.sub,marginBottom:10,lineHeight:1.45}},
-          (from?'Transcript is in '+from+'. ':'')+'Translate with online AI ('+(eng?aiModelLabel(eng):'needs a Gemini or OpenRouter key')+'); each language is saved as a tab.'),
+          (from?'Transcript is in '+from+'. ':'')+'Translated right here with '+(eng?aiModelLabel(eng)+' (free Google Translate if it fails)':'free Google Translate — no key needed')+'; each language is saved as a tab.'),
         h('div',{style:{display:'flex',gap:8}},main.map(big)),
         h('button',{onClick:()=>setMoreLangs(v=>!v),style:{marginTop:10,fontSize:12.5,color:T.accent}},moreLangs?'Fewer languages':'More languages'),
         moreLangs?h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,marginTop:8}},
-          AI_LANGS.filter(l=>!TX_MAIN_LANGS.includes(l)&&l!==from).map(l=>chip(l+(trs[l]?' ✓':''),false,()=>doTranslate(l),l))):null);
+          AI_LANGS.filter(l=>!TX_MAIN_LANGS.includes(l)&&l!==from).map(l=>chip(l+(trs[l]?' ✓':''),false,()=>doTranslate(l),l))):null,
+        h('div',{style:{fontSize:12,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'20px 0 8px',paddingTop:14,borderTop:'1px solid '+T.hair}},'Or add your own'),
+        /* your own second transcript (paste or upload); English stays the default */
+        E&&E.SecondTranscriptForm?h(E.SecondTranscriptForm,{C:{fg:T.fg,bg:T.bg,card:T.bg,hair:T.hair,accent:T.accent},have:Object.keys(trs).filter(k=>String(trs[k]||'').trim()),
+          onSave:(n,t)=>{patch(x=>({transcriptTr:Object.assign({},x.transcriptTr||{},{[n]:t})}));setTab(n);toastFn(n+' transcript added · it’s a tab here and 文A in the newspaper')}}):null);
     })():null);
 
   let jobBox=null;
@@ -7668,7 +7714,7 @@ function joinUnits(units){
 /* Full-screen transcript: read at reader size, highlight or note any passage
    (stored with the video's other highlights, so they also show on the Notes
    page), view only the highlights, and keep free-form notes on the video. */
-function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose,initialTab}){
+function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose,initialTab,z}){
   const trs=a.transcriptTr||{};
   const langs=Object.keys(trs).filter(l=>trs[l]);
   const [tab,setTab]=useState(initialTab&&trs[initialTab]?initialTab:'');
@@ -7679,6 +7725,9 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
   const [editIdx,setEditIdx]=useState(-1);
   const [editDraft,setEditDraft]=useState('');
   const [prog,setProg]=useState(0); // 0..1 of the current tab, from scroll
+  const [trOpen,setTrOpen]=useState(false); // 文A: translate into a language, right here
+  const [trBusy,setTrBusy]=useState('');const [trErr,setTrErr]=useState('');
+  const trAlive=useRef(true);useEffect(()=>()=>{trAlive.current=false},[]);
   const contentRef=useRef(null),scrollRef=useRef(null);
   const posTimer=useRef(null),resumed=useRef({});
   const jumpRef=useRef(null);
@@ -7794,6 +7843,17 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
   const startEdit=i=>{setEditIdx(i);setEditDraft(units[i].text)};
   const toggleEditing=()=>{clearSel();setEditIdx(-1);setEditDraft('');setEditing(v=>!v)};
 
+  const doTranslate=async lang=>{
+    const src=String(a.transcript||'').trim();if(!src)return;
+    setTrOpen(false);setTrErr('');setTrBusy('Translating into '+lang+'…');
+    try{
+      const r=await translateLong(S,src,lang,m=>trAlive.current&&setTrBusy(m));
+      patch(x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));
+      if(trAlive.current){clearSel();setEditIdx(-1);setTab(lang)}
+      toastFn('Translated into '+lang+' with '+r.via+' — saved');
+    }catch(e){if(trAlive.current)setTrErr((e&&e.message)||'Translation failed')}
+    if(trAlive.current)setTrBusy('');
+  };
   const jumpTo=hl=>{jumpRef.current=hl.id;setEditing(false);setTab(hl.lang||'');setMode('text')};
   const copyHighlights=()=>{
     const out=allHl.map(x=>'• '+x.text+(x.lang?' ['+x.lang+']':'')+(x.note?'\n  Note: '+x.note:'')).join('\n\n');
@@ -7830,9 +7890,19 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
         h('span',null,notes.trim()?'Saved · also on your Notes page':'Saved automatically as you type'),
         notes.trim()?h('button',{onClick:()=>{copyText(notes);toastFn('Notes copied')},style:{fontSize:13,color:T.accent}},'Copy'):null));
   }else{
+    const fromL=scriptLang(a.transcript||'');
+    const trPanel=trOpen&&!editing?h('div',{style:{marginBottom:14,padding:12,borderRadius:12,background:T.card}},
+      h('div',{style:{fontSize:12,color:T.sub,marginBottom:10,lineHeight:1.45}},(fromL?'Transcript is in '+fromL+'. ':'')+'Translated right here with '+(translateEngine(S)?aiModelLabel(translateEngine(S))+' (free Google Translate if it fails)':'free Google Translate — no key needed')+'. Each language is saved as a tab.'),
+      h('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},AI_LANGS.filter(l=>l!==fromL).map(l=>h('button',{key:l,onClick:()=>doTranslate(l),className:'act95 trc',
+        style:{padding:'8px 13px',borderRadius:16,fontSize:13.5,fontWeight:650,background:TX_MAIN_LANGS.includes(l)?T.fg:T.bg,color:TX_MAIN_LANGS.includes(l)?T.bg:T.fg,border:'1px solid '+T.hair}},(trs[l]?'✓ ':'')+l)))):null;
     body=h(Fragment,null,
-      langs.length?h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:14}},
-        chip('Original',tab==='',()=>{clearSel();setEditIdx(-1);setTab('')},'_o'),langs.map(l=>chip(l,tab===l,()=>{clearSel();setEditIdx(-1);setTab(l)}))):null,
+      trBusy?h('div',{style:{marginBottom:12,padding:'11px 14px',borderRadius:10,background:T.card,display:'flex',alignItems:'center',gap:10,fontSize:13.5,color:T.meta}},h(Spinner,{T,size:15}),trBusy):null,
+      trErr?h('div',{style:{marginBottom:12,padding:'11px 14px',borderRadius:10,background:T.card,fontSize:13,color:T.danger,lineHeight:1.45}},trErr):null,
+      trPanel,
+      (langs.length||(a.transcript||'').trim())&&!editing?h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:14}},
+        langs.length?chip('Original',tab==='',()=>{clearSel();setEditIdx(-1);setTab('')},'_o'):null,langs.map(l=>chip(l,tab===l,()=>{clearSel();setEditIdx(-1);setTab(l)})),
+        h('button',{key:'_tr',onClick:()=>{setTrErr('');setTrOpen(v=>!v)},disabled:!!trBusy,className:'act95 trc',
+          style:{padding:'6px 12px',borderRadius:15,fontSize:12.5,fontWeight:700,flexShrink:0,background:trOpen?T.fg:'transparent',color:trOpen?T.bg:T.accent,border:'1px solid '+(trOpen?T.fg:T.accent),opacity:trBusy?.5:1}},'文A Translate')):null,
       editing&&text.trim()
         ?h('div',null,
             h('div',{style:{fontSize:12.5,color:T.sub,margin:'0 0 12px',lineHeight:1.45}},'Tap a part to edit it. Clearing a part and saving deletes it. Highlights on text you change may no longer show.'),
@@ -7863,7 +7933,7 @@ function TranscriptView({T,S,a,patch,addHighlight,onHighlightTap,toastFn,onClose
       text.trim()&&!editing?h('div',{style:{marginTop:24,fontSize:12,color:T.sub,textAlign:'center'}},totalWords.toLocaleString()+' words · select text to highlight or add a note · ✎ to edit a part'):null);
   }
 
-  return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:60,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'}},
+  return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:z||60,background:T.bg,color:T.fg,display:'flex',flexDirection:'column'}},
     h('div',{style:{flexShrink:0,paddingTop:'calc(6px + '+SAFE_T+')',borderBottom:'1px solid '+T.hair,background:T.bg}},
       h('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'4px 10px 6px'}},
         h('button',{onClick:closeAll,'aria-label':'Close full screen',className:'act90',style:{display:'flex',color:T.fg,padding:8}},Icons.back(20)),
@@ -10710,6 +10780,28 @@ function App(){
   };
   const rtReaderOn=!!(rtReader&&readingId&&readingId===rtReader.id);
   const txOfEntry=e=>{const vid=ytIdOf(e&&e.url);if(!vid)return false;const a=data.articles.find(x=>!x.isEdition&&x.videoId===vid);return!!(a&&a.transcript&&String(a.transcript).trim())};
+  /* the Favorites newspaper prints transcripts: the saved one, else the server copy, else the video's captions (saved with the video) */
+  const paperTx={
+    get:e=>{const vid=ytIdOf(e&&e.url);if(!vid)return null;const a=findVideo(vid);
+      return a&&String(a.transcript||'').trim()?{text:String(a.transcript),tr:a.transcriptTr||{},src:a.transcriptSrc||'',id:a.id}:null},
+    load:async(e,name)=>{const vid=ytIdOf(e&&e.url);if(!vid)return'';
+      const a0=findVideo(vid);if(a0&&String(a0.transcript||'').trim())return String(a0.transcript);
+      let text='',src='';
+      const j=await txServerCopy(vid);
+      if(j&&j.status==='done'&&String(j.text||'').trim().length>80){text=String(j.text);src=txSrcLabel(j)}
+      else{try{const r=await fetchYouTubeTranscript(vid);if(r&&String(r.text||'').trim().length>80){text=String(r.text);src=r.src}}catch(err){}}
+      if(!text)return'';
+      const id=ensureVideoArticle(e,name);
+      if(id)patchArticle(id,x=>String(x.transcript||'').trim()?{}:{transcript:text.trim(),transcriptSrc:src,transcriptAt:Date.now(),transcriptTr:{}});
+      return text},
+    translate:async(e,name,lang,onProg)=>{const vid=ytIdOf(e&&e.url);const a=vid?findVideo(vid):null;
+      if(!a||!String(a.transcript||'').trim())throw new Error('No transcript yet');
+      const r=await translateLong(S,String(a.transcript),lang,onProg);
+      patchArticle(a.id,x=>({transcriptTr:{...(x.transcriptTr||{}),[lang]:r.text}}));return r},
+    /* no automatic transcript: the transcript window (Whisper, Gemini, a website, paste) */
+    ask:(e,name)=>{const id=ensureVideoArticle(e,name);if(id)setVidTool({id})},
+    key:data.articles.reduce((n,a)=>n+(a.isVideo&&a.transcript?String(a.transcript).length+Object.keys(a.transcriptTr||{}).length:0),0)
+  };
   const onVideoTool=(e,sourceName,kind)=>{
     const id=ensureVideoArticle(e,sourceName);if(!id){if(e&&e.url)openExternalUrl(e.url);return}
     const a=findVideo(ytIdOf(e.url));const has=!!(a&&a.transcript&&String(a.transcript).trim());
@@ -11099,7 +11191,7 @@ function App(){
     onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
     onAskClaude:()=>setAiOpen({routine:true}),
     isSaved:isEntrySaved,onSaveEntry:saveRoutineEntry,
-    onVideoTool,txOf:txOfEntry,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
+    onVideoTool,txOf:txOfEntry,paperTx,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
   else if(scope.type==='headlines')body=h(DailyBrief,{T,regionId:'IN',showRegion:false,
     headlinesCategories:S.headlinesCategories||null,headlinesSources:S.headlinesSources||null,
     starred:S.briefStarred||[],muted:S.briefMuted||[],
@@ -11364,7 +11456,9 @@ function App(){
     paperOpen&&window.InstaEdition&&allPapers.some(p=>p.id===paperOpen)?h(window.InstaEdition.PaperReader,{key:paperOpen,T,S,paper:allPapers.find(p=>p.id===paperOpen),articles:data.articles,toastFn,
       onPostToBlogs:postPaperToBlogs,onPublish:publishPaper,onFinished:()=>{markPaper([paperOpen],true);toastFn('Read ✓ · moved to Editions → Read')},
       onClose:()=>setPaperOpen(null),onDelete:allPapers.find(p=>p.id===paperOpen).virtual?null:()=>{const id=paperOpen;setPaperOpen(null);update(d=>({...d,papers:(d.papers||[]).filter(p=>p.id!==id)}));toastFn('Paper deleted')},
-      onOpenEdition:id=>setEdition({id}),onSaveToLibrary:c=>saveEditionCopy(null,Object.assign({},c,{url:'paper:'+paperOpen}))}):null,
+      onOpenEdition:id=>setEdition({id}),onSaveToLibrary:c=>saveEditionCopy(null,Object.assign({},c,{url:'paper:'+paperOpen})),
+      /* ▶ Watch plays the video in the app (its reader, with the player), not on YouTube */
+      onOpenVideo:id=>{if(!byId(id))return;setPaperOpen(null);setReadingId(id)}}):null,
     edition&&byId(edition.id)&&window.InstaEdition?h(window.InstaEdition.EditionReader,{key:edition.id,T,S,a:byId(edition.id),patch:p=>patchArticle(edition.id,p),toastFn,initialPanel:edition.panel,
       onClose:()=>setEdition(null),onSaveToLibrary:c=>saveEditionCopy(edition.id,c),onFinished:()=>{markEd([edition.id],true);toastFn('Read ✓ · moved to Editions → Read')},onOpenVideo:()=>{const id=edition.id;setEdition(null);setReadingId(id)}}):null,
     aiOpen?h(AISheet,{T,S,article:aiOpen.articleId?byId(aiOpen.articleId):null,
