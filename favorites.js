@@ -129,7 +129,7 @@ function FavManage({T,S,brief,onBrief,items,feeds,seen,briefLog,groups,toastFn,p
   const ib=(icon,label,fn,dis,color)=>h('button',{onClick:fn,disabled:dis,'aria-label':label,className:'act90',style:{display:'flex',padding:6,color:color||T.fg,opacity:dis?.25:1}},icon);
   const chip=(k,l)=>h('button',{key:k,onClick:()=>setApp(k),className:'act95',style:{flexShrink:0,display:'flex',alignItems:'center',gap:5,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,
     background:app===k?T.fg:T.card,color:app===k?T.bg:T.fg}},k==='all'?null:appIcon(k,13),l);
-  return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:'calc('+padTop+'px + env(safe-area-inset-top)) 0 '+padBottom,background:T.bg,color:T.fg}},
+  return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',padding:(typeof padTop==='string'?padTop:'calc('+padTop+'px + env(safe-area-inset-top))')+' 0 '+padBottom,background:T.bg,color:T.fg}},
     h('div',{style:{maxWidth:560,margin:'0 auto'}},
       h(FavSuggest,{T,S,brief,onBrief,items,feeds,seen,briefLog,groups,toastFn}),
       h('div',{style:{fontSize:13,fontWeight:800,letterSpacing:'.04em',textTransform:'uppercase',color:T.sub,padding:'8px 16px 4px'}},'Your favorites · '+favIds.length),
@@ -373,7 +373,7 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
         style:{display:'flex',width:'100%',justifyContent:'space-between',padding:'4px 0',fontSize:13,color:C.ink,borderTop:'1px dotted '+C.hair}},
         h('span',{style:{fontWeight:700,color:dk?C.ink:s.color}},s.name),h('span',{style:{color:C.meta}},s.list.length+' stor'+(s.list.length===1?'y':'ies'))))):null;
     const sections=secs.map(s=>{const rest=s.list.filter(p=>p!==lead);if(!rest.length)return null;
-      return h('section',{key:s.name,id:'fp-sec-'+s.name.replace(/\W+/g,'_'),style:{margin:'0 16px 18px',borderTop:'2px solid '+C.rule,paddingTop:8,scrollMarginTop:padTop}},
+      return h('section',{key:s.name,id:'fp-sec-'+s.name.replace(/\W+/g,'_'),style:{margin:'0 16px 18px',borderTop:'2px solid '+C.rule,paddingTop:8,scrollMarginTop:typeof padTop==='number'?padTop:0}},
         h('div',{style:{fontFamily:serif,fontStyle:'italic',fontWeight:700,fontSize:19,padding:'6px 10px',borderRadius:6,background:hexA(s.color,dk?.22:.1),color:dk?'#fff':s.color,display:'flex',justifyContent:'space-between',alignItems:'baseline'}},
           s.name,h('span',{style:{fontFamily:UIF,fontStyle:'normal',fontSize:11,fontWeight:700,color:C.meta}},s.list.length+' stor'+(s.list.length===1?'y':'ies'))),
         rest.map((p,i)=>story(p,{pic:true})))});
@@ -397,7 +397,7 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
     body=h(Fragment,null,leadEl,index,sections,waitEl,briefsEl,
       h('div',{style:{textAlign:'center',fontFamily:UIF,fontSize:11,color:C.meta,padding:'4px 20px 10px'}},'Stories are the videos’ transcripts · ▶ plays the video in the app'));
   }
-  return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',background:C.bg,color:C.ink,padding:'calc('+padTop+'px + env(safe-area-inset-top)) 0 '+padBottom}},
+  return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',background:C.bg,color:C.ink,padding:(typeof padTop==='string'?padTop:'calc('+padTop+'px + env(safe-area-inset-top))')+' 0 '+padBottom}},
     h('div',{style:{maxWidth:640,margin:'0 auto'}},head,body));
 }
 
