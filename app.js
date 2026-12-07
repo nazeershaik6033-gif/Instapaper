@@ -5912,7 +5912,7 @@ function AutoPaperSheet({T,brief,onBrief,toastFn,onClose}){
       !GH_TOKEN_NOW?h('button',{onClick:()=>setupServerRefresh(brief,toastFn),className:'act95',style:{width:'100%',padding:12,borderRadius:12,background:pending?T.accent:T.card,color:pending?'#fff':T.fg,fontSize:15,fontWeight:650}},pending?'Send to GitHub':'Send again'):null,
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:12}},'Needs Whisper on your Mac set up once (Settings → AI → Whisper on my Mac). Each transcript also stays on the video, so Read in the ⌄ list opens it straight away.')));
 }
-function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,paperTx,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
+function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSaveEntry,onVideoTool,txOf,paperTx,onDeckPeek,onOpenReader,readerFor,overlayOpen,browserOpen,onMakePaper,onView,paperToday,onOpenPaper,onHome,onRoutineSettings}){
   const groups=brief.groups||[],items=brief.items||[],feeds=brief.feeds||{};
   useEffect(()=>{if(!brief.platGroupsV1)onBrief(b=>b.platGroupsV1?b:migratePlatGroups(b))},[brief.platGroupsV1]);
   useAvatars(); // channel logos / profile pictures (re-renders once they arrive)
@@ -5962,6 +5962,9 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [bulkReq,setBulkReq]=useState(0);      // FeedDeck › + › Bulk import opens the Accounts bulk sheet
   const deckOn=!!(S&&S.feedDeckMode)&&!!window.InstaFeedDeck&&!deckPeek;
   useEffect(()=>{if(!(S&&S.feedDeckMode))setDeckPeek(false)},[S&&S.feedDeckMode]);
+  /* FeedDeck's Manage page has the deck's own bar, so the app's bar steps aside */
+  useEffect(()=>{onDeckPeek&&onDeckPeek(!!(S&&S.feedDeckMode&&deckPeek))},[deckPeek,S&&S.feedDeckMode]);
+  useEffect(()=>()=>{onDeckPeek&&onDeckPeek(false)},[]);
   useEffect(()=>{onView&&onView(fullScr||deckOn?'today':'manage')},[fullScr,deckOn]); // the app hides its floating bar on full-screen tabs
   const [mSel,setMSel]=useState(null); // Manage: ids ticked in Select mode (null = off)
   const [mDelAsk,setMDelAsk]=useState(false);
@@ -6833,9 +6836,17 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
     if(p==='telegram'){const t=tgHandle(it.url||'')||hh;if(!t){toastFn('Couldn’t read this channel’s name');return}return linkFeed(it,{kind:'telegram',handle:t,platform:'telegram'})}
     const P=SOCIAL[p];const f=P&&P.feed&&hh?P.feed(hh):'';if(!f){toastFn('This account needs a feed link');return}
     return linkFeed(it,{kind:'rss',feedUrl:f,platform:p,socialHandle:hh})};
-  const deckBack=S&&S.feedDeckMode&&deckPeek?ReactDOM.createPortal(h('button',{onClick:()=>{vibrate(6);setFavOn(false);setDeckPeek(false)},className:'act95','aria-label':'Back to FeedDeck',
-    style:{position:'fixed',right:16,bottom:'calc(84px + env(safe-area-inset-bottom))',zIndex:45,display:'flex',alignItems:'center',gap:8,height:44,padding:'0 18px',borderRadius:22,
-      background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,boxShadow:'0 8px 24px rgba(0,0,0,.3)'}},LAYOUT_ICON.feed(18),'Back to FeedDeck'),document.body):null;
+  /* FeedDeck: the + menu's actions, shared by the deck's bar and its Manage page */
+  const deckAdd={
+    onAddAccount:()=>setEdit({groupId:null,kind:'youtube',name:'',url:''}),
+    onBulkImport:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts');setBulkReq(n=>n+1)},
+    onNewGroup:(name,app)=>{const p=app==='youtube'||app==='web'?null:app;
+      if(groups.some(g=>(g.platform||null)===p&&String(g.name||'').trim().toLowerCase()===name.toLowerCase())){toastFn('“'+name+'” already exists');return}
+      onBrief(b=>({...b,groups:(b.groups||[]).concat([p?{id:uid(),name,platform:p}:{id:uid(),name}])}));toastFn('Group “'+name+'” created · add accounts to it with +')}};
+  /* Manage opened from FeedDeck: the deck's own bar (Manage lit); Home goes back to the deck */
+  const deckLeave=(fav,fs)=>{vibrate(6);try{localStorage.setItem('insta_fd_fav',fav?'1':'0');if(fs)localStorage.setItem('insta_fd_fs','1')}catch(e){}setFavOn(false);setDeckPeek(false)};
+  const deckBack=S&&S.feedDeckMode&&deckPeek&&window.InstaFeedDeck&&window.InstaFeedDeck.FloatBar?ReactDOM.createPortal(h(window.InstaFeedDeck.FloatBar,{T,active:'manage',
+    onHome:()=>deckLeave(false),onFav:FAVX?()=>deckLeave(true):null,onFs:()=>deckLeave(false,true),onManage:()=>{setMgTab('accounts');setRtab('accounts')},...deckAdd,items}),document.body):null;
   /* Add / Edit item: also opens over FeedDeck (its + menu) */
   const editSheetEl=
     edit?h(Sheet,{portal:true,T,title:edit.id?'Edit item':'Add item',onClose:()=>setEdit(null)},
@@ -6872,21 +6883,23 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
         h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null;
   if(deckOn){
+    /* ♥ Favorites inside the deck: a FeedDeck column of your favorite accounts, the transcript Newspaper and Manage */
+    const deckFavItems=FAVX?favIdsNow.map(id=>visAll.find(x=>x.id===id)).filter(it=>it&&!it.muted):[];
+    const deckFavPaper=FAVX?(pt,pb)=>h(FAVX.FavPaper,{key:'fav-paper',T,S,brief,items,groups,favIds:deckFavItems.map(it=>it.id),getPosts:rangePosts,
+      dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop:pt,padBottom:pb,toastFn,
+      tx:paperTx,onWatch:(list,i)=>setSearchReels({list,i})}):null;
+    const deckFavManage=FAVX?(pt,pb)=>h(FAVX.FavManage,{key:'fav-manage',T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn,padTop:pt,padBottom:pb}):null;
     const deck=h('div',{style:{display:overlayOpen||browserOpen?'none':'block'}},h(window.InstaFeedDeck.FeedDeckView,{T,S,items:visAll,groups,feeds,seen:seenMap,refreshing,statusText,
       onRefresh:manualRefresh,onOpen:(it,e)=>openEntry(e),onSeen:markSeen,isSaved,onSave:(e,it)=>onSaveEntry&&onSaveEntry(e,it.name),
       onUnseen:urls=>onBrief(b=>{const s=Object.assign({},b.seen||{});urls.forEach(u=>{delete s[u]});return{...b,seen:s}}),
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
       onManage:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts')},
-      onAddAccount:()=>setEdit({groupId:null,kind:'youtube',name:'',url:''}),
-      onBulkImport:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts');setBulkReq(n=>n+1)},
-      onNewGroup:(name,app)=>{const p=app==='youtube'||app==='web'?null:app;
-        if(groups.some(g=>(g.platform||null)===p&&String(g.name||'').trim().toLowerCase()===name.toLowerCase())){toastFn('“'+name+'” already exists');return}
-        onBrief(b=>({...b,groups:(b.groups||[]).concat([p?{id:uid(),name,platform:p}:{id:uid(),name}])}));toastFn('Group “'+name+'” created · add accounts to it with +')},
-      /* ♥ Favorites opens over the deck (Posts · Newspaper · Manage); leaving it (♥ or Back to FeedDeck) returns here */
-      onFavorites:FAVX?()=>{vibrate(6);setFavOn(true);setRtab('feed');setDeckPeek(true)}:null,
+      ...deckAdd,
+      favItems:FAVX?deckFavItems:null,favPaper:deckFavPaper,favManage:deckFavManage,
+      favEmpty:FAVX?h(FAVX.FavSuggest,{T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn}):null,
       favN:FAVX?(()=>{const ids=new Set(FAVX.favList(brief));return recentPosts(visAll.filter(it=>ids.has(it.id)),todayStart).filter(p=>p.isNew).length})():0,
       onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}));
-    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl,editSheetEl);
+    return h(Fragment,null,ReactDOM.createPortal(deck,document.body),playlistEl,editSheetEl,searchReelsEl);
   }
   if(fullScr){
     /* the full-screen tabs follow the app theme */
@@ -10781,6 +10794,7 @@ function App(){
   const rtReaderOn=!!(rtReader&&readingId&&readingId===rtReader.id);
   const txOfEntry=e=>{const vid=ytIdOf(e&&e.url);if(!vid)return false;const a=data.articles.find(x=>!x.isEdition&&x.videoId===vid);return!!(a&&a.transcript&&String(a.transcript).trim())};
   /* the Favorites newspaper prints transcripts: the saved one, else the server copy, else the video's captions (saved with the video) */
+  const [deckPeekOn,setDeckPeekOn]=useState(false); // FeedDeck's Manage page is open (it shows the deck's bar)
   const paperTx={
     get:e=>{const vid=ytIdOf(e&&e.url);if(!vid)return null;const a=findVideo(vid);
       return a&&String(a.transcript||'').trim()?{text:String(a.transcript),tr:a.transcriptTr||{},src:a.transcriptSrc||'',id:a.id}:null},
@@ -11118,7 +11132,7 @@ function App(){
   const readerAction=k=>doAction(readingId,k);
   readerAction.update=update;
   const [rtView,setRtView]=useState(()=>{try{return localStorage.getItem('insta_routine_view')||'today'}catch(e){return'today'}}); // My Routine: 'today' | 'manage'
-  const showTabs=!selecting&&!readingId&&!bookId&&scope.type!=='turn'&&!(scope.type==='brief'&&rtView==='today'); // My Routine's Today is full screen: no floating bar
+  const showTabs=!selecting&&!readingId&&!bookId&&scope.type!=='turn'&&!(scope.type==='brief'&&(rtView==='today'||deckPeekOn)); // My Routine's Today is full screen: no floating bar
 
   /* ---------- header ---------- */
   const headerBtn=(icon,onClick)=>h('button',{onClick,className:'act90 trt',style:Object.assign({},iconBtnS,{color:T.fg})},icon);
@@ -11191,7 +11205,7 @@ function App(){
     onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
     onAskClaude:()=>setAiOpen({routine:true}),
     isSaved:isEntrySaved,onSaveEntry:saveRoutineEntry,
-    onVideoTool,txOf:txOfEntry,paperTx,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
+    onVideoTool,txOf:txOfEntry,paperTx,onDeckPeek:setDeckPeekOn,onOpenReader:openRoutineReader,readerFor:rtReaderOn?rtReader.url:'',paperToday,onOpenPaper:id=>setPaperOpen(id),overlayOpen:!!(edition||vidTool||aiOpen||readingId||paperBuild||paperOpen),browserOpen:!!browserO,onMakePaper:posts=>setPaperBuild(posts)});
   else if(scope.type==='headlines')body=h(DailyBrief,{T,regionId:'IN',showRegion:false,
     headlinesCategories:S.headlinesCategories||null,headlinesSources:S.headlinesSources||null,
     starred:S.briefStarred||[],muted:S.briefMuted||[],
