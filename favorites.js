@@ -206,6 +206,7 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
   const [open,setOpen]=useState({}); // url → whole transcript shown
   const [trBusy,setTrBusy]=useState({}); // url → progress text while translating
   const [allBusy,setAllBusy]=useState(false);
+  const [fOpen,setFOpenS]=useState(()=>{try{return localStorage.getItem('insta_fav_paper_f')==='1'}catch(e){return false}}); // filters shown, or folded into one line
   useEffect(()=>{const iv=setInterval(()=>setTick(t=>t+1),5*60000);return()=>clearInterval(iv)},[]);
   const alive=useRef(true);useEffect(()=>()=>{alive.current=false},[]);
   const keep=(k,v)=>{try{localStorage.setItem(k,typeof v==='string'?v:JSON.stringify(v))}catch(e){}};
@@ -296,7 +297,16 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
     h('div',{style:{fontFamily:UIF,fontSize:11,fontWeight:700,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:8,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},fmtRange(from,to)),
     h('div',{style:{fontFamily:UIF,fontSize:10.5,fontWeight:600,letterSpacing:'.05em',textTransform:'uppercase',color:C.meta,marginTop:3}},
       ready+' transcript'+(ready===1?'':'s')+' · '+new Set(posts.map(p=>p.it.id)).size+' sources'+(loadingN?' · '+loadingN+' printing…':'')),
-    h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginTop:12,justifyContent:'flex-start'}},PRESETS.map(([k,l])=>pill(preset===k,l,()=>setPreset(k),k))),
+    /* filters: folded into one line with a side arrow; tap to open them, tap again to fold them away */
+    h('button',{onClick:()=>{vibrate&&vibrate(5);const v=!fOpen;setFOpenS(v);keep('insta_fav_paper_f',v?'1':'0')},'aria-expanded':fOpen,'aria-label':fOpen?'Hide filters':'Show filters',className:'act98',
+      style:{display:'flex',alignItems:'center',gap:8,width:'100%',marginTop:12,padding:'8px 10px 8px 12px',borderRadius:12,background:C.field,border:'1px solid '+C.hair,color:C.ink,fontFamily:UIF,textAlign:'left'}},
+      h('span',{style:{display:'flex',flexShrink:0,color:C.meta}},typeof Icons!=='undefined'&&Icons.filter?Icons.filter(16):'Filters'),
+      h('span',{style:{flex:1,minWidth:0,fontSize:12.5,fontWeight:650,letterSpacing:'-.01em',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
+        [(PRESETS.find(x=>x[0]===preset)||['',''])[1],mode==='ai'?'✦ AI topics':'My groups',scope==='fav'?'♥ Favorites':'All accounts',lang==='orig'?'Original':'文A '+lang].join(' · ')),
+      h('span',{style:{display:'flex',flexShrink:0,color:C.meta,transition:'transform 220ms ease',transform:fOpen?'rotate(90deg)':'none'}},
+        typeof Icons!=='undefined'&&Icons.chevR?Icons.chevR(16):'›')),
+    fOpen?h('div',{className:'fdin'},
+    h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',marginTop:10,justifyContent:'flex-start'}},PRESETS.map(([k,l])=>pill(preset===k,l,()=>setPreset(k),k))),
     preset==='custom'?h('div',{style:{display:'grid',gridTemplateColumns:'auto 1fr',alignItems:'center',gap:'6px 10px',marginTop:10,fontFamily:UIF,fontSize:12,fontWeight:700,color:C.meta,textAlign:'left'}},
       'From',h('input',{type:'datetime-local',value:custom.from,max:custom.to,onChange:e=>{const c={...custom,from:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp}),
       'To',h('input',{type:'datetime-local',value:custom.to,min:custom.from,onChange:e=>{const c={...custom,to:e.target.value};setCustom(c);keep('insta_fav_paper_c',c)},style:inp})):null,
@@ -305,16 +315,16 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
       h('div',{style:{display:'flex',gap:6}},pill(mode==='groups','My groups',()=>setMode('groups')),pill(mode==='ai','✦ AI topics',()=>setMode('ai'))),
       rowLabel('Accounts'),
       h('div',{style:{display:'flex',gap:6}},pill(scope==='fav','♥ Favorites',()=>setScope('fav')),pill(scope==='all','All accounts',()=>setScope('all'))),
-      rowLabel('Read in'),
-      h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto'}},pill(lang==='orig','Original',()=>setLang('orig'),'orig'),PAPER_LANGS.map(l=>pill(lang===l,'文A '+l,()=>setLang(l),l)))),
-    lang!=='orig'&&trLeft?h('button',{onClick:translateAll,disabled:allBusy,className:'act95',style:{display:'block',width:'100%',marginTop:10,padding:'9px 0',borderRadius:10,fontFamily:UIF,fontSize:13,fontWeight:750,
-      background:C.ink,color:C.bg,opacity:allBusy?.6:1}},allBusy?'Translating into '+lang+'…':'文A Translate '+trLeft+' stor'+(trLeft===1?'y':'ies')+' into '+lang):null,
+      rowLabel('文A Read in'),
+      h('div',{style:{display:'flex',gap:6,flexWrap:'wrap'}},pill(lang==='orig','Original',()=>setLang('orig'),'orig'),PAPER_LANGS.map(l=>pill(lang===l,l,()=>setLang(l),l)))),
     mode==='ai'?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left',lineHeight:1.4}},
       aiBusy?'✦ The AI is sorting '+posts.length+' stories into topics…':
       aiErr?h(Fragment,null,'AI topics failed ('+aiErr+') · sorted by keywords for now · ',h('button',{onClick:()=>{setAiErr('');runAi()},style:{color:C.ink,fontWeight:700,textDecoration:'underline',fontSize:11.5}},'Try again')):
       aiHit?h(Fragment,null,'✦ Sorted by AI · ',h('button',{onClick:runAi,style:{color:C.ink,fontWeight:700,textDecoration:'underline',fontSize:11.5}},'Sort again')):
       !aiKeyed(S)?'Sorted by keywords. For AI topics, add a Gemini or OpenRouter key in Settings → AI.':null):null,
-    scope==='fav'&&!favIds.length?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left'}},'No favorites yet, so this paper uses all accounts.'):null);
+    scope==='fav'&&!favIds.length?h('div',{style:{fontFamily:UIF,fontSize:11.5,color:C.meta,marginTop:8,textAlign:'left'}},'No favorites yet, so this paper uses all accounts.'):null):null,
+    lang!=='orig'&&trLeft?h('button',{onClick:translateAll,disabled:allBusy,className:'act95',style:{display:'block',width:'100%',marginTop:10,padding:'9px 0',borderRadius:10,fontFamily:UIF,fontSize:13,fontWeight:750,
+      background:C.ink,color:C.bg,opacity:allBusy?.6:1}},allBusy?'Translating into '+lang+'…':'文A Translate '+trLeft+' stor'+(trLeft===1?'y':'ies')+' into '+lang):null);
   /* one story: headline, byline, standfirst, the transcript as paragraphs, Watch video */
   const watchLink=(p,label)=>h('button',{onClick:()=>watch(p),className:'act95',style:{display:'inline-flex',alignItems:'center',gap:5,fontFamily:UIF,fontSize:13,fontWeight:750,color:C.link,padding:'4px 0'}},
     h('span',{style:{display:'flex',width:20,height:20,borderRadius:10,background:C.link,color:C.bg,alignItems:'center',justifyContent:'center'}},playIco(11)),label||'Watch video');
