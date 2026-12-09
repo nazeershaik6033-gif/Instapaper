@@ -217,6 +217,12 @@
    "name": "Value Educator",
    "profile": "https://valueeducator.substack.com",
    "feed": "https://valueeducator.substack.com/feed"
+  },
+  {
+   "platform": "instagram",
+   "handle": "dr_hifive",
+   "name": "Dr Hifive",
+   "profile": "https://www.instagram.com/dr_hifive/"
   }
  ]
 }
