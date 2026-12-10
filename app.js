@@ -6853,7 +6853,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   /* Manage opened from FeedDeck: the deck's own bar (Manage lit); Home goes back to the deck */
   const deckLeave=(fav,fs)=>{vibrate(6);try{localStorage.setItem('insta_fd_fav',fav?'1':'0');localStorage.setItem('insta_fd_fs',fs?'1':'0');sessionStorage.setItem('insta_fd_back','1')}catch(e){}setFavOn(false);setDeckPeek(false)};
   const deckBack=S&&S.feedDeckMode&&deckPeek&&window.InstaFeedDeck&&window.InstaFeedDeck.FloatBar?ReactDOM.createPortal(h(window.InstaFeedDeck.FloatBar,{T,active:'manage',
-    onHome:()=>deckLeave(false),onFav:FAVX?()=>deckLeave(true):null,onFs:()=>deckLeave(false,true),onManage:()=>{setMgTab('accounts');setRtab('accounts')},...deckAdd,items}),document.body):null;
+    onHome:()=>deckLeave(false),onFs:()=>deckLeave(false,true),onManage:()=>{setMgTab('accounts');setRtab('accounts')},...deckAdd,items}),document.body):null;
   /* Add / Edit item: also opens over FeedDeck (its + menu) */
   const editSheetEl=
     edit?h(Sheet,{portal:true,T,title:edit.id?'Edit item':'Add item',onClose:()=>setEdit(null)},

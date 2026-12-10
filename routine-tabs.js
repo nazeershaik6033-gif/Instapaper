@@ -14,7 +14,7 @@ const PINK='#d62976';
 const toBody=el=>window.ReactDOM&&ReactDOM.createPortal?ReactDOM.createPortal(el,document.body):el;
 
 /* ---------- tab row ---------- */
-function RoutineTabBar({T,tabs,active,onTab,onSearch,searchOn,dark,badges,even}){
+function RoutineTabBar({T,tabs,active,onTab,onSearch,searchOn,dark,badges,even,trail}){
   /* even: the tabs share the width equally, active one in pink with a pink underline (the routine's own header) */
   const fg=dark?'#fff':T.fg,sub=dark?'rgba(255,255,255,.55)':T.sub,hair=dark?'rgba(255,255,255,.12)':T.hair,acc=dark||even?PINK:T.accent;
   return h('div',{role:'tablist','aria-label':'My Routine',style:{display:'flex',alignItems:'flex-end',height:44,padding:'0 6px 0 8px',borderBottom:'1px solid '+hair}},
@@ -27,7 +27,8 @@ function RoutineTabBar({T,tabs,active,onTab,onSearch,searchOn,dark,badges,even})
     !onSearch?null:h('button',{onClick:onSearch,'aria-label':searchOn?'Close search':'Search','aria-pressed':!!searchOn,className:'act90',
       style:{flexShrink:0,alignSelf:'center',width:36,height:36,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',
         background:searchOn?(dark?'#fff':T.fg):(dark?'rgba(255,255,255,.12)':T.card),color:searchOn?(dark?'#000':T.bg):fg}},
-      searchOn?Icons.x(17):Icons.search(17)));
+      searchOn?Icons.x(17):Icons.search(17)),
+    trail||null);
 }
 
 /* ---------- search field ---------- */
