@@ -490,5 +490,5 @@ function FavPaper({T,S,brief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,
     h('div',{style:{maxWidth:640,margin:'0 auto'}},head,ringsEl,genEl,body));
 }
 
-window.InstaFavorites={FavSuggest,FavManage,FavPaper,favList,toggleFav,TABS:[['posts','Posts'],['paper','Newspaper'],['manage','Manage']]};
+window.InstaFavorites={FavSuggest,FavManage,FavPaper,favList,toggleFav,TABS:[['posts','Posts']].concat(window.InstaTrending?[window.InstaTrending.TAB]:[],[['paper','Newspaper'],['manage','Manage']])};
 })();

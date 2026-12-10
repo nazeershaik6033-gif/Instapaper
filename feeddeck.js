@@ -243,7 +243,7 @@ function FloatBar({T,active,onHome,onFav,favN,onFs,onManage,onAddAccount,onBulkI
 
 /* ---------- the deck ---------- */
 function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefresh,onOpen,onSeen,onUnseen,onSetting,onHome,onManage,onSettings,onExit,onFavorites,favN,onAddAccount,onBulkImport,onNewGroup,isSaved,onSave,onArticle,articleUrl,
-  favItems,favPaper,favManage,favEmpty}){
+  favItems,favPaper,favManage,favEmpty,favTrend}){
   const wide=useWide();
   const cfg=(S&&S.feedDeck)||{};
   const allCols=useMemo(()=>buildColumns(items,groups),[items,groups]);
@@ -272,7 +272,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const hasFav=!!(favPaper||favManage||favItems);
   const [fav,setFavS]=useState(()=>{if(openOn)return hasFav&&/^fav/.test(openOn);try{return hasFav&&localStorage.getItem('insta_fd_fav')==='1'}catch(e){return false}});
   const setFav=v=>{setFavS(v);try{localStorage.setItem('insta_fd_fav',v?'1':'0')}catch(e){}};
-  const [favTab,setFavTabS]=useState(()=>{if(openOn==='favPosts')return'posts';if(openOn==='favPaper')return'paper';try{const v=localStorage.getItem('insta_fd_favtab');return['posts','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
+  const [favTab,setFavTabS]=useState(()=>{if(openOn==='favPosts')return'posts';if(openOn==='favPaper')return'paper';try{const v=localStorage.getItem('insta_fd_favtab');return['posts','trend','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
   const setFavTab=v=>{setFavTabS(v);try{localStorage.setItem('insta_fd_favtab',v)}catch(e){}};
   const favCol=useMemo(()=>({id:'fav',title:'Favorites',app:'fav',items:favItems||[]}),[favItems]);
   const [menu,setMenu]=useState(null);
@@ -336,7 +336,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
 
   const cur=cols.find(c=>c.id===active);
   const RT=window.InstaRoutineTabs;
-  const FTABS=[['posts','Posts'],['paper','Newspaper'],['manage','Manage']];
+  const FTABS=[['posts','Posts']].concat(favTrend?[['trend','Trending']]:[],[['paper','Newspaper'],['manage','Manage']]);
   const favPadB=!wide&&!fs?'calc(96px + env(safe-area-inset-bottom))':'calc(16px + env(safe-area-inset-bottom))';
   const favPane=fav?h('div',{style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column',background:T.bg,borderRadius:wide?10:0,overflow:'hidden'}},
     RT&&RT.RoutineTabBar?h(RT.RoutineTabBar,{T,tabs:FTABS,active:favTab,onTab:setFavTab,even:true}):
@@ -344,6 +344,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
     h('div',{key:'fav-'+favTab,style:{flex:1,minHeight:0,position:'relative',display:'flex'}},
       favTab==='paper'&&favPaper?favPaper('6px',favPadB):
       favTab==='manage'&&favManage?favManage('6px',favPadB):
+      favTab==='trend'&&favTrend?favTrend('6px',favPadB):
       favCol.items.length?column(favCol,true):
       h('div',{className:'fdscroll',style:{flex:1,overflowY:'auto',paddingBottom:favPadB}},
         h('div',{style:{padding:'26px 22px 16px',textAlign:'center'}},

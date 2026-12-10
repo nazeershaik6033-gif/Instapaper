@@ -5942,9 +5942,12 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
   const [fGrp,setFGrp]=useState('all'); // Feed / Reels: one group of the selected app, or all
   /* ♥ Favorites (bottom bar): Posts · Newspaper · Manage, remembered */
   const FAVX=window.InstaFavorites;
+  /* Trending (Favorites tab): every refresh's YouTube view counts go into a small history on this device, to measure growth */
+  const TRX=window.InstaTrending;
+  useEffect(()=>{if(TRX)TRX.recordViews(feeds)},[feeds]);
   const [favOn,setFavOnS]=useState(()=>{try{return localStorage.getItem('insta_rt_fav')==='1'}catch(e){return false}});
   const setFavOn=v=>{setBarHidden(false);setFavOnS(v);try{localStorage.setItem('insta_rt_fav',v?'1':'0')}catch(e){}};
-  const [favTab,setFavTabS]=useState(()=>{try{const v=localStorage.getItem('insta_rt_favtab');return['posts','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
+  const [favTab,setFavTabS]=useState(()=>{try{const v=localStorage.getItem('insta_rt_favtab');return['posts','trend','paper','manage'].includes(v)?v:'posts'}catch(e){return'posts'}});
   const setFavTab=v=>{if(v!==favTab)vibrate(6);setBarHidden(false);setFavTabS(v);try{localStorage.setItem('insta_rt_favtab',v)}catch(e){}};
   const [ctlOpen,setCtlOpen]=useState(false); // the bottom sheet with every control
   const [tabDir,setTabDir]=useState(''); // 'R' / 'L': which way the new tab glides in
@@ -6886,6 +6889,10 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         /* the group is picked right here: every group in the app, search by typing, or create a new one */
         RTX&&RTX.GroupPicker?h(RTX.GroupPicker,{T,groups,value:edit.groupId||null,newName:edit.newGroup||'',onPick:id=>setEdit(ed=>({...ed,groupId:id,newGroup:id?'':ed.newGroup})),onNew:n=>setEdit(ed=>({...ed,newGroup:n,groupId:n?null:ed.groupId}))}):null,
         h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null;
+  /* Trending (a Favorites tab, in the deck and in full screen): trends, views, recommendations, ✦ AI briefing */
+  const trendKey=items.length+':'+Object.keys(feeds).length+':'+briefLog.length+':'+Object.keys(seenMap).length;
+  const trendEl=(pt,pb)=>TRX?h(TRX.Trending,{key:'fav-trend',T,S,brief,onBrief,items,groups,favIds:favIdsNow.filter(id=>items.some(it=>it.id===id&&!it.muted)),getPosts:rangePosts,
+    dataKey:trendKey,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),onWatch:(list,i)=>setSearchReels({list,i}),padTop:pt,padBottom:pb,toastFn}):null;
   if(deckOn){
     /* ♥ Favorites inside the deck: a FeedDeck column of your favorite accounts, the transcript Newspaper and Manage */
     const deckFavItems=FAVX?favIdsNow.map(id=>visAll.find(x=>x.id===id)).filter(it=>it&&!it.muted):[];
@@ -6899,7 +6906,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
       onSetting,onHome,onSettings:onRoutineSettings||(()=>{}),onExit:()=>onSetting&&onSetting({feedDeckMode:false}),
       onManage:()=>{setFavOn(false);setMgTab('accounts');setDeckPeek(true);setRtab('accounts')},
       ...deckAdd,
-      favItems:FAVX?deckFavItems:null,favPaper:deckFavPaper,favManage:deckFavManage,
+      favItems:FAVX?deckFavItems:null,favPaper:deckFavPaper,favManage:deckFavManage,favTrend:TRX?trendEl:null,
       favEmpty:FAVX?h(FAVX.FavSuggest,{T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn}):null,
       favN:FAVX?(()=>{const ids=new Set(FAVX.favList(brief));return recentPosts(visAll.filter(it=>ids.has(it.id)),todayStart).filter(p=>p.isNew).length})():0,
       onArticle:onOpenReader?p=>onOpenReader(p?p.e:null,p?p.it.name:''):null,articleUrl:readerFor||''}));
@@ -6996,6 +7003,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         dataKey:items.length+':'+Object.keys(feeds).length+':'+briefLog.length,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),padTop,padBottom:favPadB,toastFn,
         tx:paperTx,onWatch:(list,i)=>setSearchReels({list,i})})
       :favTab==='manage'?h(FAVX.FavManage,{key:'fav-manage',T,S,brief,onBrief,items:items.filter(it=>srcOf(it)!=='web'),feeds,seen:seenMap,briefLog,groups,toastFn,padTop,padBottom:favPadB})
+      :favTab==='trend'&&TRX?trendEl(padTop,favPadB)
       :SOC?h(SOC.SocialFeed,{key:'fav-posts',T,S,posts:favPostsAll,accounts:favAcct,toastFn,hidden:!!overlayOpen,padTop,padBottom:favPadB,look:'cards',noReelsBanner:true,scrollRef:feedScrollRef,
         platform:'all',isDone:p=>!!seenMap[p.e.url],onDone:p=>shortsDone(p),isSaved:e=>!!(isSaved&&isSaved(e.url)),onSave:p=>onSaveEntry&&onSaveEntry(p.e,p.it.name),onOpen:p=>openEntry(p.e),
         onProfile:it=>openExternalUrl(it.url),onSetFeed:(it,url)=>linkFeed(it,{kind:'rss',feedUrl:url}),onAutoFeed:autoFeed,
