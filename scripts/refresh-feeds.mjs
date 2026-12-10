@@ -10,6 +10,11 @@ const UA = 'Mozilla/5.0 (compatible; RoutineFeedRefresh/1.0)';
 
 const src = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
 const urls = [...new Set((src.urls || []).filter(u => /^https?:\/\//i.test(u)))];
+// Google Trends' daily trending searches for the app's Trending tab (India, and the countries behind Global)
+for (const geo of ['IN', 'US', 'GB', 'BR', 'DE', 'JP', 'CA', 'AU']) {
+  const u = `https://trends.google.com/trending/rss?geo=${geo}`;
+  if (!urls.includes(u)) urls.push(u);
+}
 
 // previous snapshot (so one failed fetch does not blank a source)
 let old = {}, oldBridges = {}, oldMiss = {}, oldAuto = {};
