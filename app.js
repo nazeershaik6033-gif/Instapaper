@@ -6891,7 +6891,7 @@ function BriefView({T,S,brief,onBrief,toastFn,onSetting,onAskClaude,isSaved,onSa
         h('button',{onClick:()=>saveItem(edit),disabled:busy,className:'act96',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'13px',borderRadius:11,background:T.fg,color:T.bg,fontSize:15,fontWeight:600,opacity:busy?.6:1}},busy?h(Spinner,{T,size:15}):null,busy?'Fetching…':(edit.id?'Save':'Add')))):null;
   /* Trending (a Favorites tab, in the deck and in full screen): trends, views, recommendations, ✦ AI briefing */
   const trendKey=items.length+':'+Object.keys(feeds).length+':'+briefLog.length+':'+Object.keys(seenMap).length;
-  const trendEl=(pt,pb)=>TRX?h(TRX.Trending,{key:'fav-trend',T,S,brief,onBrief,items,groups,favIds:favIdsNow.filter(id=>items.some(it=>it.id===id&&!it.muted)),getPosts:rangePosts,
+  const trendEl=(pt,pb)=>TRX?h(TRX.Trending,{key:'fav-trend',T,S,brief,onBrief,onSetting,items,groups,favIds:favIdsNow.filter(id=>items.some(it=>it.id===id&&!it.muted)),getPosts:rangePosts,
     dataKey:trendKey,isDone:p=>!!seenMap[p.e.url],onOpen:p=>openEntry(p.e),onWatch:(list,i)=>setSearchReels({list,i}),padTop:pt,padBottom:pb,toastFn}):null;
   if(deckOn){
     /* ♥ Favorites inside the deck: a FeedDeck column of your favorite accounts, the transcript Newspaper and Manage */

@@ -190,11 +190,226 @@ async function aiBrief(S,{trend,topics,prof,favNames,windowLabel}){
     suggestions:(Array.isArray(j.suggestions)?j.suggestions:[]).slice(0,4).map(x=>String(x).slice(0,200)).filter(Boolean)};
 }
 
+/* ============================== India · Global ============================== */
+/* Trending searches: Google Trends' daily RSS per country (the GitHub feed job fetches them into the snapshot, so no proxy
+   is needed; the app's proxies are the backup). Trending videos: YouTube's Trending chart (YouTube Data API, free key;
+   a Gemini key from the same Google project works too when the YouTube Data API v3 is turned on there).
+   Global = the same countries merged: what trends in more countries ranks higher. */
+const GLOBAL_GEOS=['US','GB','IN','BR','DE','JP','CA','AU'];
+const FLAG={IN:'🇮🇳',US:'🇺🇸',GB:'🇬🇧',BR:'🇧🇷',DE:'🇩🇪',JP:'🇯🇵',CA:'🇨🇦',AU:'🇦🇺'};
+const GT_URL=geo=>'https://trends.google.com/trending/rss?geo='+geo;
+const YT_CATS=[['','All'],['10','Music'],['25','News'],['17','Sports'],['20','Gaming'],['24','Entertainment'],['28','Tech']];
+const EXT_TTL=30*60000;
+const extGet=k=>{try{const c=JSON.parse(localStorage.getItem('insta_tx_'+k)||'null');return c&&Date.now()-c.at<EXT_TTL?c:null}catch(e){return null}};
+const extPut=(k,data)=>{try{localStorage.setItem('insta_tx_'+k,JSON.stringify({at:Date.now(),data}))}catch(e){}};
+const trafficNum=s=>{const m=String(s||'').replace(/,/g,'').match(/([\d.]+)\s*([KkMm])?/);if(!m)return 0;return(+m[1])*(m[2]?(/k/i.test(m[2])?1e3:1e6):1)};
+function parseTrendsRss(xml,geo){
+  const doc=new DOMParser().parseFromString(String(xml||''),'text/xml');
+  const tx=(n,t)=>{const x=n.getElementsByTagName(t)[0];return x?(x.textContent||'').trim():''};
+  return[].slice.call(doc.getElementsByTagName('item'),0,30).map(it=>{
+    const term=tx(it,'title');if(!term)return null;
+    const traffic=tx(it,'ht:approx_traffic');
+    const news=[].slice.call(it.getElementsByTagName('ht:news_item'),0,4).map(n=>({title:stripHtml(tx(n,'ht:news_item_title')),url:tx(n,'ht:news_item_url'),source:tx(n,'ht:news_item_source'),pic:tx(n,'ht:news_item_picture')})).filter(n=>n.title&&n.url);
+    return{term,traffic:trafficNum(traffic),trafficLabel:traffic,at:Date.parse(tx(it,'pubDate'))||0,pic:tx(it,'ht:picture'),news,geos:[geo]};
+  }).filter(Boolean);
+}
+async function trendsFor(geo,force){
+  const c=!force&&extGet('gt_'+geo);if(c)return c.data;
+  let body='';
+  try{if(typeof fetchFeedsSnapshot==='function'){const s=await fetchFeedsSnapshot(force);const f=s&&s.feeds&&s.feeds[GT_URL(geo)];if(f&&f.body&&Date.now()-(f.at||0)<6*HOUR)body=f.body}}catch(e){}
+  if(!body&&typeof fetchRawAcross==='function')body=await fetchRawAcross(GT_URL(geo),t=>/<item[\s>]/i.test(t),12000);
+  const list=parseTrendsRss(body,geo);
+  if(!list.length)throw new Error('Google Trends is not reachable right now');
+  extPut('gt_'+geo,list);return list;
+}
+const normTerm=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+async function searchTrends(region,force){
+  if(region!=='global')return trendsFor(region,force);
+  const res=await Promise.allSettled(GLOBAL_GEOS.map(g=>trendsFor(g,force)));
+  const m=new Map();
+  res.forEach(r=>{if(r.status!=='fulfilled')return;r.value.forEach(x=>{const k=normTerm(x.term);const o=m.get(k);
+    if(!o)m.set(k,Object.assign({},x,{geos:x.geos.slice()}));else{x.geos.forEach(g=>{if(!o.geos.includes(g))o.geos.push(g)});o.traffic+=x.traffic;if(!o.news.length)o.news=x.news;o.at=Math.max(o.at,x.at)}})});
+  if(!m.size)throw new Error('Google Trends is not reachable right now');
+  return[...m.values()].sort((a,b)=>b.geos.length-a.geos.length||b.traffic-a.traffic).slice(0,40);
+}
+const isoDur=s=>{const m=/P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s||'');return m?((+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0)):0};
+const fmtDur=n=>{if(!n)return'';const h_=Math.floor(n/3600),m=Math.floor(n%3600/60),s=n%60;return(h_?h_+':'+String(m).padStart(2,'0'):m)+':'+String(s).padStart(2,'0')};
+async function ytPopular(key,geo,cat,force){
+  const ck='yt_'+geo+'_'+(cat||'all');const c=!force&&extGet(ck);if(c)return c.data;
+  const u='https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics,contentDetails&chart=mostPopular&maxResults=50&regionCode='+geo+(cat?'&videoCategoryId='+cat:'')+'&key='+encodeURIComponent(key);
+  const r=await fetch(u);const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=(j&&j.error)||{};const why=((e.errors||[])[0]||{}).reason||'';
+    throw new Error(/notFound|ChartNotFound/i.test(why)?'No trending chart for this category here':/keyInvalid|API key not valid/i.test(why+e.message)?'That YouTube API key is not valid':
+      /accessNotConfigured|SERVICE_DISABLED|forbidden|PERMISSION/i.test(why+(e.status||'')+e.message)?'Turn on “YouTube Data API v3” for this key’s Google Cloud project':/quota/i.test(why)?'YouTube’s daily quota for this key is used up':(e.message||'YouTube said '+r.status))}
+  const list=(j.items||[]).map((v,i)=>{const sn=v.snippet||{},st=v.statistics||{},th=sn.thumbnails||{};const dur=isoDur((v.contentDetails||{}).duration);
+    return{id:v.id,rank:i+1,title:sn.title||'',channel:sn.channelTitle||'',channelId:sn.channelId||'',publishedMs:Date.parse(sn.publishedAt)||0,
+      thumb:(th.medium||th.high||th.default||{}).url||'https://i.ytimg.com/vi/'+v.id+'/mqdefault.jpg',views:+st.viewCount||0,likes:+st.likeCount||0,comments:+st.commentCount||0,dur,short:dur>0&&dur<=60,geos:[geo]}});
+  extPut(ck,list);return list;
+}
+async function videoTrends(key,region,cat,force){
+  if(region!=='global')return ytPopular(key,region,cat,force);
+  const res=await Promise.allSettled(GLOBAL_GEOS.map(g=>ytPopular(key,g,cat,force)));
+  const bad=res.find(r=>r.status==='rejected');
+  const m=new Map();res.forEach(r=>{if(r.status!=='fulfilled')return;r.value.forEach(v=>{const o=m.get(v.id);if(!o)m.set(v.id,Object.assign({},v,{geos:v.geos.slice()}));else{v.geos.forEach(g=>{if(!o.geos.includes(g))o.geos.push(g)});o.rank=Math.min(o.rank,v.rank)}})});
+  if(!m.size&&bad)throw bad.reason;
+  return[...m.values()].sort((a,b)=>b.geos.length-a.geos.length||b.views-a.views).slice(0,60);
+}
+/* trending videos go into the same view history, so ▲ growth shows on them too */
+function recordList(list){try{const H=vload(),now=Date.now();let ch=false;
+  list.forEach(v=>{if(!v.views)return;const url='https://www.youtube.com/watch?v='+v.id;const pts=H.u[url]||(H.u[url]=[]);const last=pts[pts.length-1];
+    if(!last||(last[1]!==v.views&&now-last[0]>=20*60000)){pts.push([now,v.views]);ch=true}});if(ch)vsave()}catch(e){}}
+const vidPost=v=>({e:{url:'https://www.youtube.com/watch?v='+v.id,title:v.title,publishedMs:v.publishedMs,thumb:v.thumb,views:v.views,short:v.short||undefined},
+  it:{id:'ytc:'+v.channelId,name:v.channel,kind:'youtube',channelId:v.channelId},isNew:false,ext:v});
+/* posts from your own accounts that mention a trending search */
+function feedMatches(term,posts){
+  const t=normTerm(term);if(t.length<3)return[];const words=t.split(' ').filter(w=>w.length>=3);
+  return posts.filter(p=>{const s=normTerm(titleOf(p)+' '+stripHtml(p.e.excerpt||p.e.caption||'').slice(0,200));return s.indexOf(t)>=0||(words.length>1&&words.every(w=>s.indexOf(w)>=0))});
+}
+async function aiRegion(S,{label,searches,videos,likes}){
+  const sl=searches.slice(0,20).map((x,i)=>'S'+i+'. '+x.term+(x.trafficLabel?' ('+x.trafficLabel+' searches)':'')+(x.geos.length>1?' in '+x.geos.join(','):'')+(x.news[0]?' — '+x.news[0].title.slice(0,90):''));
+  const vl=videos.slice(0,25).map((v,i)=>'V'+i+'. '+v.title.slice(0,100)+' | '+v.channel+' | '+fmtN(v.views)+' views, '+ago(v.publishedMs)+(v.geos.length>1?' | trending in '+v.geos.length+' countries':''));
+  const out=await aiChat(S,[{role:'system',content:'You are a sharp trends analyst. You explain what is trending in a country or worldwide right now, and what matters to one particular person. Reply with JSON only.'},
+    {role:'user',content:'Region: '+label+'.\n\nTrending searches (Google Trends):\n'+(sl.join('\n')||'(none)')+'\n\nTrending videos (YouTube):\n'+(vl.join('\n')||'(none)')+
+      '\n\nTopics this person usually watches: '+(likes.join(', ')||'(unknown)')+
+      '\n\nReply ONLY with JSON like {"summary":"3-4 sentences: the biggest stories and why they are trending, with numbers","trends":[{"topic":"short name","why":"max 14 words"}],"picks":[{"v":3,"why":"why this person would like it, max 12 words"}],"suggestions":["one concrete tip, max 18 words"]}. Up to 6 trends (group related searches and videos), 4 picks (V indexes), 3 suggestions. Write in English.'}],1500);
+  const j=parseJson(out);if(!j||typeof j!=='object'||Array.isArray(j))throw new Error('The AI reply could not be read');
+  return{summary:String(j.summary||'').slice(0,900),
+    trends:(Array.isArray(j.trends)?j.trends:[]).slice(0,6).map(x=>({topic:String(x.topic||'').slice(0,50),why:String(x.why||'').slice(0,140)})).filter(x=>x.topic),
+    picks:(()=>{const seen=new Set();return(Array.isArray(j.picks)?j.picks:[]).map(x=>{const n=String(x.v!=null?x.v:x.i!=null?x.i:'').replace(/\D/g,'');const v=n?videos[Number(n)]:null;
+      if(!v||seen.has(v.id))return null;seen.add(v.id);return{id:v.id,why:String(x.why||'').slice(0,120)}}).filter(Boolean).slice(0,5)})(),
+    suggestions:(Array.isArray(j.suggestions)?j.suggestions:[]).slice(0,4).map(x=>String(x).slice(0,200)).filter(Boolean)};
+}
+
+function RegionTrends({T,S,region,onSetting,onOpen,onWatch,isDone,feedPosts,likes,toastFn,kit}){
+  const {head,seg,A,HOT,UP,dk}=kit;
+  const label=region==='global'?'Worldwide ('+GLOBAL_GEOS.length+' countries)':'India';
+  const [cat,setCatS]=useState(()=>kept('insta_trend_cat',''));
+  const setCat=v=>{setCatS(v);keep('insta_trend_cat',v)};
+  const [gt,setGt]=useState({busy:true});const [yt,setYt]=useState({});
+  const [open,setOpen]=useState('');const [moreS,setMoreS]=useState(false);const [moreV,setMoreV]=useState(false);
+  const [keyIn,setKeyIn]=useState('');const [editKey,setEditKey]=useState(false);
+  const [force,setForce]=useState(0);
+  const ytKey=(S&&S.ytApiKey)||kept('insta_yt_key','')||'';
+  const tryKey=ytKey||(S&&S.geminiKey)||'';
+  const alive=useRef(true);useEffect(()=>()=>{alive.current=false},[]);
+  useEffect(()=>{let ok=true;setGt(g=>({busy:true,list:g.region===region?g.list:null,region}));
+    searchTrends(region,force>0).then(list=>{if(ok)setGt({list,region,at:Date.now()})},e=>{if(ok)setGt({err:(e&&e.message)||'Could not load',region})});
+    return()=>{ok=false}},[region,force]);
+  useEffect(()=>{if(!tryKey){setYt({});return}let ok=true;setYt(y=>({busy:true,list:y.k===region+cat?y.list:null,k:region+cat}));
+    videoTrends(tryKey,region,cat,force>0).then(list=>{if(!ok)return;recordList(list);setYt({list,k:region+cat})},e=>{if(ok)setYt({err:(e&&e.message)||'Could not load',k:region+cat,usedGemini:!ytKey})});
+    return()=>{ok=false}},[region,cat,tryKey,force]);
+  const saveKey=()=>{const k=keyIn.trim();if(!k)return;if(onSetting)onSetting({ytApiKey:k});keep('insta_yt_key',k);setKeyIn('');setEditKey(false);toastFn&&toastFn('YouTube key saved')};
+  /* AI */
+  const AIK='insta_trend_ai_'+region;
+  const [ai,setAi]=useState(()=>{try{return JSON.parse(kept(AIK,'null'))}catch(e){return null}});
+  useEffect(()=>{try{setAi(JSON.parse(kept(AIK,'null')))}catch(e){setAi(null)}},[region]);
+  const [aiBusy,setAiBusy]=useState(false);const [aiErr,setAiErr]=useState('');
+  const askAi=async()=>{
+    if(!aiKeyed(S)){toastFn&&toastFn('Add a Gemini or OpenRouter key in Settings → AI to get an AI briefing');return}
+    if(!(gt.list||[]).length&&!(yt.list||[]).length){toastFn&&toastFn('Nothing loaded yet');return}
+    setAiBusy(true);setAiErr('');
+    try{const r=await aiRegion(S,{label,searches:gt.list||[],videos:yt.list||[],likes});if(!alive.current)return;
+      const v=Object.assign(r,{at:Date.now(),model:typeof aiModelLabel==='function'?aiModelLabel(S):''});setAi(v);keep(AIK,v)}
+    catch(e){if(alive.current)setAiErr((e&&e.message)||'The AI could not answer right now')}finally{if(alive.current)setAiBusy(false)}};
+  const vids=yt.list||[];
+  const posts=useMemo(()=>vids.map(vidPost).map(p=>{p.views=p.e.views;p.ageH=Math.max(.5,(Date.now()-(p.e.publishedMs||Date.now()))/HOUR);p.vph=p.views/p.ageH;p.gain=viewGain(p.e.url,p.views);return p}),[yt.list]);
+  const watch=(p,list)=>{vibrate&&vibrate(5);const l=list||posts;const i=l.indexOf(p);if(onWatch)onWatch(i>=0?l:[p],Math.max(0,i));else onOpen&&onOpen(p)};
+  const openUrl=(url,title)=>{vibrate&&vibrate(5);onOpen&&onOpen({e:{url,title:title||url},it:{name:''}})};
+  const flags=g=>g.length>1?g.map(x=>FLAG[x]||x).join(''):'';
+  const btn=(t,fn,solid)=>h('button',{onClick:fn,className:'act95',style:{display:'flex',alignItems:'center',gap:5,padding:'7px 12px',borderRadius:12,fontSize:12.5,fontWeight:700,
+    background:solid?T.fg:A(T.fg,.07),color:solid?T.bg:T.fg,whiteSpace:'nowrap'}},t);
+  const picks=ai&&ai.picks?ai.picks.map(x=>({p:posts.find(p=>p.ext.id===x.id),why:x.why})).filter(x=>x.p):[];
+  const vRow=(p,i,list)=>{const v=p.ext,done=isDone(p);
+    return h('button',{key:v.id,onClick:()=>watch(p,list),className:'act98',style:{display:'flex',gap:12,width:'100%',textAlign:'left',padding:'10px 16px',alignItems:'flex-start',opacity:done?.62:1}},
+      h('span',{style:{width:22,flexShrink:0,fontSize:17,fontWeight:800,color:i<3?HOT:T.sub,paddingTop:2,textAlign:'center'}},i+1),
+      h('span',{style:{position:'relative',flexShrink:0,width:v.short?62:112,height:v.short?96:63,borderRadius:10,overflow:'hidden',background:A(T.fg,.08)}},
+        h('img',{src:v.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.visibility='hidden'},style:{width:'100%',height:'100%',objectFit:'cover',display:'block'}}),
+        v.dur?h('span',{style:{position:'absolute',right:4,bottom:4,padding:'1px 4px',borderRadius:4,background:'rgba(0,0,0,.75)',color:'#fff',fontSize:10.5,fontWeight:700}},fmtDur(v.dur)):null),
+      h('span',{style:{flex:1,minWidth:0,display:'block'}},
+        h('span',{style:{display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden',fontSize:14.5,fontWeight:650,lineHeight:1.3,color:T.fg}},v.title),
+        h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:3,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},[v.channel,ago(v.publishedMs),v.short?'Short':''].filter(Boolean).join(' · ')),
+        h('span',{style:{display:'flex',flexWrap:'wrap',gap:'2px 10px',fontSize:12,color:T.sub,marginTop:4}},
+          h('span',null,'👁 '+fmtN(v.views)+' views'),p.vph>=1?h('span',null,fmtN(p.vph)+'/hr'):null,
+          v.likes?h('span',null,'👍 '+fmtN(v.likes)):null,
+          p.gain?h('span',{style:{color:UP,fontWeight:700}},'▲ +'+fmtN(p.gain.gain)+' in '+Math.round(p.gain.hrs)+'h'):null,
+          v.geos.length>1?h('span',{style:{color:HOT,fontWeight:700}},'🌐 '+v.geos.length+' countries '+flags(v.geos)):null)))};
+  const sList=gt.list||[];const sShown=moreS?sList.slice(0,40):sList.slice(0,12);
+  const vShown=moreV?posts:posts.slice(0,15);
+  const sRow=(x,i)=>{const k=normTerm(x.term),on=open===k;const mine=feedMatches(x.term,feedPosts);
+    return h('div',{key:k,style:{borderBottom:'1px solid '+T.hair}},
+      h('button',{onClick:()=>{vibrate&&vibrate(5);setOpen(on?'':k)},className:'act98',style:{display:'flex',gap:12,width:'100%',textAlign:'left',padding:'11px 16px',alignItems:'flex-start'}},
+        h('span',{style:{width:22,flexShrink:0,fontSize:17,fontWeight:800,color:i<3?HOT:T.sub,textAlign:'center'}},i+1),
+        h('span',{style:{flex:1,minWidth:0,display:'block'}},
+          h('span',{style:{display:'block',fontSize:15.5,fontWeight:750,color:T.fg}},x.term.charAt(0).toUpperCase()+x.term.slice(1)),
+          h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:2}},[x.geos.length>1&&x.traffic?fmtN(x.traffic)+'+ searches':x.trafficLabel?x.trafficLabel+' searches':'',ago(x.at),x.geos.length>1?x.geos.length+' countries '+flags(x.geos):''].filter(Boolean).join(' · ')),
+          x.news[0]&&!on?h('span',{style:{display:'-webkit-box',WebkitLineClamp:1,WebkitBoxOrient:'vertical',overflow:'hidden',fontSize:12.5,color:T.meta||T.sub,marginTop:3}},x.news[0].title+(x.news[0].source?' — '+x.news[0].source:'')):null),
+        mine.length?h('span',{style:{flexShrink:0,alignSelf:'center',padding:'3px 8px',borderRadius:10,fontSize:11,fontWeight:800,background:A(UP,dk?.2:.12),color:UP}},mine.length+' in your feed'):null,
+        x.pic?h('img',{src:x.pic,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.display='none'},style:{width:52,height:52,borderRadius:10,objectFit:'cover',flexShrink:0}}):null),
+      on?h('div',{style:{padding:'0 16px 12px 50px'}},
+        x.news.map((n,j)=>h('button',{key:j,onClick:()=>openUrl(n.url,n.title),className:'act98',style:{display:'block',width:'100%',textAlign:'left',padding:'6px 0'}},
+          h('span',{style:{display:'block',fontSize:13.5,fontWeight:600,color:T.fg,lineHeight:1.35}},n.title),
+          h('span',{style:{display:'block',fontSize:11.5,color:T.sub,marginTop:1}},n.source||''))),
+        h('div',{style:{display:'flex',gap:7,flexWrap:'wrap',marginTop:6}},
+          btn('▶ Search YouTube',()=>openUrl('https://www.youtube.com/results?search_query='+encodeURIComponent(x.term),x.term)),
+          btn('Search Google',()=>openUrl('https://www.google.com/search?q='+encodeURIComponent(x.term),x.term)),
+          mine.length?btn('In your feed ('+mine.length+')',()=>{const l=mine.slice(0,40);const p=l[0];if(isYt(p)&&onWatch)onWatch(l.filter(isYt),0);else onOpen&&onOpen(p)},true):null)):null)};
+  const keyCard=h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:14,background:T.card}},
+    h('div',{style:{fontSize:13.5,color:T.fg,lineHeight:1.5}},yt.err&&tryKey?yt.err+'.':'See the videos trending on YouTube in '+label.replace(/ \(.*/,'')+', with their views and likes.'),
+    h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,marginTop:6}},'Paste a free YouTube Data API key: in ',
+      h('a',{href:'https://console.cloud.google.com/apis/library/youtube.googleapis.com',target:'_blank',rel:'noopener',style:{color:T.accent}},'Google Cloud'),
+      ' turn on “YouTube Data API v3”, then Credentials → Create API key.'+(S&&S.geminiKey&&!ytKey?' Your Gemini key works too if you turn the API on in its project.':'')),
+    h('div',{style:{display:'flex',gap:8,marginTop:10}},
+      h('input',{value:keyIn,onChange:e=>setKeyIn(e.target.value),placeholder:'API key — AIza…',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
+        style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:10,border:'1px solid '+T.hair,background:T.search||T.bg,color:T.fg,fontSize:13.5,fontFamily:'ui-monospace,monospace'}}),
+      btn('Save',saveKey,true)));
+  const showKeyCard=!tryKey||editKey||(yt.err&&/key|API v3/i.test(yt.err));
+  return h(Fragment,null,
+    /* AI briefing */
+    head('✦ AI briefing · '+(region==='global'?'World':'India'),h('button',{onClick:askAi,disabled:aiBusy,className:'act95',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,
+      background:aiKeyed(S)?(dk?'#fff':T.fg):A(T.fg,.07),color:aiKeyed(S)?(dk?'#111':T.bg):T.fg,opacity:aiBusy?.6:1}},aiBusy?'Thinking…':ai?'↻ Refresh':'✦ Ask AI')),
+    h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:14,background:T.card}},
+      aiErr?h('div',{style:{fontSize:13.5,color:T.danger||'#c2410c',lineHeight:1.45}},aiErr)
+      :ai?h(Fragment,null,
+        ai.summary?h('div',{style:{fontSize:15,lineHeight:1.55,color:T.fg}},ai.summary):null,
+        ai.trends&&ai.trends.length?h('div',{style:{marginTop:10,display:'flex',flexDirection:'column',gap:6}},ai.trends.map((x,i)=>h('div',{key:i,style:{fontSize:13.5,lineHeight:1.4}},
+          h('span',{style:{fontWeight:800,color:HOT}},'🔥 '+x.topic),h('span',{style:{color:T.sub}},' — '+x.why)))):null,
+        ai.suggestions&&ai.suggestions.length?h('div',{style:{marginTop:10,display:'flex',flexDirection:'column',gap:5}},ai.suggestions.map((x,i)=>h('div',{key:i,style:{fontSize:13.5,lineHeight:1.4,color:T.fg}},'💡 '+x))):null,
+        h('div',{style:{fontSize:11.5,color:T.sub,marginTop:10}},'Updated '+ago(ai.at)+(ai.model?' · '+ai.model:'')))
+      :h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5}},aiKeyed(S)?'Tap ✦ Ask AI for a short briefing on what '+(region==='global'?'the world':'India')+' is searching and watching, and what fits you.'
+        :'Add a free Gemini or OpenRouter key in Settings → AI to get an AI briefing. The searches and videos below work without one.')),
+    picks.length?h(Fragment,null,head('✦ AI picks for you'),picks.map((x,i)=>h('div',{key:x.p.ext.id},vRow(x.p,i,picks.map(y=>y.p)),
+      h('div',{style:{margin:'-4px 16px 6px 50px',fontSize:12.5,color:T.accent||T.fg,lineHeight:1.35}},'✦ '+x.why)))):null,
+    /* searches */
+    head('Trending searches'+(region==='global'?' · world':' · India'),h('button',{onClick:()=>{vibrate&&vibrate(5);setForce(f=>f+1)},'aria-label':'Refresh',className:'act90',style:{display:'flex',color:T.sub,padding:4}},
+      gt.busy?h('span',{style:{fontSize:12,fontWeight:700}},'Loading…'):(Icons.refresh?Icons.refresh(16):'↻'))),
+    gt.err&&!sList.length?h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub,lineHeight:1.5}},'Couldn’t reach Google Trends right now. Tap ↻ to try again; the GitHub feed job also fetches it every few minutes, so it usually comes back on the next refresh.')
+    :sList.length?h('div',{style:{borderTop:'1px solid '+T.hair}},sShown.map(sRow),
+      sList.length>12?h('button',{onClick:()=>setMoreS(!moreS),className:'act95',style:{display:'block',margin:'10px auto 0',padding:'8px 16px',borderRadius:16,fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
+        moreS?'Show fewer':'Show more ('+(Math.min(sList.length,40)-12)+')'):null)
+    :h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub}},'Loading what people are searching…'),
+    /* videos */
+    head('Trending on YouTube'+(region==='global'?' · world':' · India'),tryKey&&!showKeyCard?h('button',{onClick:()=>setEditKey(true),className:'act95',style:{fontSize:12,fontWeight:700,color:T.sub}},'Key'):null),
+    tryKey?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',padding:'0 16px 8px'}},YT_CATS.map(([k,l])=>h('button',{key:k||'all',onClick:()=>{if(k!==cat){vibrate&&vibrate(5);setCat(k)}},className:'act95',
+      style:{flexShrink:0,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,background:cat===k?T.fg:T.card,color:cat===k?T.bg:T.fg}},l))):null,
+    showKeyCard?keyCard:null,
+    tryKey&&!showKeyCard?(yt.err&&!posts.length?h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub,lineHeight:1.5}},yt.err+'.')
+      :posts.length?h(Fragment,null,vShown.map((p,i)=>vRow(p,i)),
+        posts.length>15?h('button',{onClick:()=>setMoreV(!moreV),className:'act95',style:{display:'block',margin:'6px auto 0',padding:'8px 16px',borderRadius:16,fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
+          moreV?'Show fewer':'Show more ('+(posts.length-15)+')'):null)
+      :h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub}},'Loading trending videos…')):null,
+    h('div',{style:{padding:'18px 16px 8px',fontSize:11.5,color:T.sub,lineHeight:1.5}},
+      'Searches: Google Trends (approximate searches in the last day'+(region==='global'?'; World merges '+GLOBAL_GEOS.map(g=>FLAG[g]).join(' ')+' and ranks what trends in more countries first':'')+'). '+
+      'Videos: YouTube’s Trending chart'+(region==='global'?' for the same countries':' for India')+'. “In your feed” counts posts from the accounts you follow that mention the search.'));
+}
+
 /* ============================== the Trending tab ============================== */
 const WINDOWS=[['24h','24 hours',DAY],['3d','3 days',3*DAY],['7d','7 days',7*DAY]];
 const SORTS=[['trend','Trend'],['views','Views'],['vph','Views/hr']];
 
-function Trending({T,S,brief,onBrief,items,groups,favIds,getPosts,dataKey,isDone,onOpen,onWatch,padTop,padBottom,toastFn}){
+function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,dataKey,isDone,onOpen,onWatch,padTop,padBottom,toastFn}){
+  /* My feed (the accounts you follow) · India · Global */
+  const [region,setRegionS]=useState(()=>{const v=kept('insta_trend_r','mine');return['mine','IN','global'].includes(v)?v:'mine'});
+  const setRegion=v=>{setRegionS(v);keep('insta_trend_r',v)};
   const [win,setWinS]=useState(()=>{const v=kept('insta_trend_w','24h');return WINDOWS.some(w=>w[0]===v)?v:'24h'});
   const [scope,setScopeS]=useState(()=>kept('insta_trend_s','all'));
   const [sort,setSortS]=useState(()=>kept('insta_trend_o','trend'));
@@ -317,6 +532,8 @@ function Trending({T,S,brief,onBrief,items,groups,favIds,getPosts,dataKey,isDone
         statLine(p)))};
 
   const empty=!data.posts.length;
+  const recentMine=useMemo(()=>region==='mine'?[]:getPosts(Date.now()-3*DAY,Date.now()+HOUR,null).filter(p=>!p.card),[region,dataKey]);
+  const likes=useMemo(()=>[...data.prof.w.entries()].sort((a,b)=>b[1].n-a[1].n).slice(0,14).map(x=>x[0]),[data]);
   const aiPicks=ai&&ai.picks?ai.picks.map(x=>({p:data.posts.find(p=>p.e.url===x.url),why:x.why})).filter(x=>x.p):[];
   const tips=data.tips.filter(t=>!dismissed.includes(t.k)).slice(0,4);
   const runTip=t=>{vibrate&&vibrate(6);
@@ -331,9 +548,12 @@ function Trending({T,S,brief,onBrief,items,groups,favIds,getPosts,dataKey,isDone
     h('div',{style:{maxWidth:640,margin:'0 auto'}},
       /* controls */
       h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',padding:'8px 16px 4px',alignItems:'center'}},
+        seg([['mine','My feed'],['IN','🇮🇳 India'],['global','🌐 Global']],region,setRegion)),
+      region!=='mine'?null:h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',padding:'4px 16px 4px',alignItems:'center'}},
         seg(WINDOWS.map(w=>[w[0],w[1]]),win,setWin),
         (favIds||[]).length?seg([['all','All accounts'],['fav','Favorites']],scope,setScope):null),
-      empty?h('div',{style:{padding:'40px 26px',textAlign:'center'}},
+      region!=='mine'?h(RegionTrends,{key:region,T,S,region,onSetting,onOpen,onWatch,isDone,feedPosts:recentMine,likes,toastFn,kit:{head,seg,A,HOT,UP,dk}})
+      :empty?h('div',{style:{padding:'40px 26px',textAlign:'center'}},
           h('div',{style:{display:'flex',justifyContent:'center',color:HOT,marginBottom:10}},Icons.flame(34)),
           h('div',{style:{fontSize:18,fontWeight:800,marginBottom:6}},'Nothing trending yet'),
           h('div',{style:{fontSize:14,color:T.sub,lineHeight:1.5}},'No posts in the '+windowLabel.replace(/^the /,'')+(useFav?' from your favorites':'')+'. Try a longer period'+(useFav?' or All accounts':'')+', or refresh My Routine.'))
