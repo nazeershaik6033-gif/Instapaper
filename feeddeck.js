@@ -18,6 +18,7 @@ const BRAND={all:'linear-gradient(135deg,#ff0033,#d6249f 50%,#229ED9)',youtube:'
   bluesky:'#1185fe',mastodon:'#6364ff',substack:'#ff6719',web:'#6a7ef0'};
 const KIND={youtube:'YouTube',instagram:'Instagram',x:'X',telegram:'Telegram',threads:'Threads',reddit:'Reddit',bluesky:'Bluesky',
   mastodon:'Mastodon',substack:'Substack',web:'RSS'};
+const FAV_PINK='#ff4d7d';
 const PAGE=40;
 const EMBED={youtube:1,instagram:1,x:1,telegram:1}; // apps whose posts play in the in-app viewer          // cards per column before "Show more"
 const WIDE=760;         // px: from here on, columns sit side by side
@@ -109,7 +110,7 @@ function DeckCard({T,it,e,unread,onOpen,onToggleRead}){
 }
 
 /* ---------- one column ---------- */
-function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onUnseen,onCfg,onMenu,width,fill,onHome,onExitFs,padBottom}){
+function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onUnseen,onCfg,onMenu,width,fill,onHome,onExitFs,padBottom,onFav,favOn}){
   const [q,setQ]=useState('');
   const [only,setOnly]=useState(null);        // one source picked in the row
   const [kind,setKind]=useState('all');       // filter: all · pictures · videos
@@ -138,8 +139,8 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
       h('span',{style:{fontSize:12.5,color:T.sub,display:'flex',alignItems:'center',gap:2}},'Only',Icons.chevR(13)))};
   const scRef=useRef(null);
   useEffect(()=>{setShown(PAGE);if(scRef.current)scRef.current.scrollTop=0},[only,kind,unreadOnly,ql]);
-  const iconBtn=(label,icon,fn,on,spin)=>h('button',{onClick:fn,'aria-label':label,title:label,'aria-pressed':on===undefined?undefined:!!on,className:'act90',
-    style:{width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,color:on?T.accent:T.fg,
+  const iconBtn=(label,icon,fn,on,spin,tint)=>h('button',{onClick:fn,'aria-label':label,title:label,'aria-pressed':on===undefined?undefined:!!on,className:'act90',
+    style:{width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,color:tint||(on?T.accent:T.fg),
       animation:spin?'fdspin 1s linear infinite':'none'}},icon);
   return h('section',{'aria-label':col.title,style:{width:fill?'100%':width,flexShrink:0,height:'100%',display:'flex',flexDirection:'column',background:T.bg,minWidth:0}},
     /* header */
@@ -151,7 +152,8 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
         h('div',{style:{fontSize:17,fontWeight:750,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},col.title),
         h('div',{style:{fontSize:11,color:T.sub,marginTop:2}},col.items.length+' Source'+(col.items.length===1?'':'s')+' / '+all.length+' Item'+(all.length===1?'':'s'))),
       iconBtn(refreshing?'Refreshing':'Refresh',Icons.refresh(19),onRefresh,undefined,refreshing),
-      iconBtn(unreadOnly?'Show all posts':'Show unread only',eye(20,unreadOnly),()=>onCfg({unreadOnly:!unreadOnly}),unreadOnly),
+      /* phones: ♥ Favorites sits here (it used to be first in the bottom bar); the hide-read eye now lives in the Filter menu */
+      onFav?iconBtn(favOn?'Back to your columns':'Favorites',Icons.heart(20,favOn),onFav,favOn,false,favOn?FAV_PINK:undefined):null,
       onExitFs?iconBtn('Exit full screen',FS_EXIT(19),onExitFs):null,
       iconBtn('Column settings',Icons.gear(19),()=>onMenu(col))),
     h('div',{ref:scRef,className:'fdscroll',style:{flex:1,minHeight:0,overflowY:'auto',WebkitOverflowScrolling:'touch',overscrollBehavior:'contain',paddingBottom:padBottom||0}},
@@ -162,13 +164,18 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
           style:{flex:1,minWidth:0,background:'transparent',border:'none',outline:'none',color:T.fg,fontSize:15,padding:'8px 0',fontFamily:'inherit'}}),
         q?iconBtn('Clear search',Icons.x(17),()=>setQ('')):null,
         h('div',{style:{position:'relative'}},
-          iconBtn('Filter',Icons.filter(18),()=>setKindOpen(o=>!o),kind!=='all'),
+          iconBtn('Filter',Icons.filter(18),()=>setKindOpen(o=>!o),kind!=='all'||unreadOnly),
           kindOpen?h('div',{role:'menu',style:{position:'absolute',right:0,top:38,zIndex:5,background:T.sheet||T.card,border:'1px solid '+T.hair,borderRadius:12,
-            boxShadow:'0 10px 30px rgba(0,0,0,.35)',padding:5,minWidth:150}},
+            boxShadow:'0 10px 30px rgba(0,0,0,.35)',padding:5,minWidth:190}},
             [['all','All posts'],['pictures','With pictures'],['videos','Videos']].map(([v,l])=>h('button',{key:v,role:'menuitemradio','aria-checked':kind===v,
               onClick:()=>{setKind(v);setKindOpen(false)},className:'act98',
               style:{display:'flex',width:'100%',alignItems:'center',justifyContent:'space-between',gap:10,padding:'9px 10px',borderRadius:8,fontSize:14,color:T.fg,
-                background:kind===v?hexA(T.fg,.08):'transparent',textAlign:'left'}},l,kind===v?Icons.check(15):null))):null)),
+                background:kind===v?hexA(T.fg,.08):'transparent',textAlign:'left'}},l,kind===v?Icons.check(15):null)),
+            h('div',{role:'separator',style:{height:1,background:T.hair,margin:'4px 6px'}}),
+            h('button',{role:'menuitemcheckbox','aria-checked':unreadOnly,onClick:()=>{onCfg({unreadOnly:!unreadOnly});setKindOpen(false)},className:'act98',
+              style:{display:'flex',width:'100%',alignItems:'center',gap:9,padding:'9px 10px',borderRadius:8,fontSize:14,color:T.fg,
+                background:unreadOnly?hexA(T.fg,.08):'transparent',textAlign:'left'}},
+              h('span',{style:{display:'flex',color:unreadOnly?T.accent:T.sub}},eye(17,true)),h('span',{style:{flex:1}},'Hide read posts'),unreadOnly?Icons.check(15):null)):null)),
       /* sources */
       h('div',{className:'sx',style:{display:'flex',gap:4,overflowX:'auto',padding:'12px 8px 10px',borderBottom:'1px solid '+T.hair}},
         isAll?appKeys.map(k=>{const on=only===k,n=unreadN(k);
@@ -193,14 +200,14 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
 }
 
 /* ---------- the floating bar (phones) ----------
-   The Home screen's bar, icons only: Home · ♥ Favorites · + · Full screen · Manage. The screen you are on gets the
+   The Home screen's bar, icons only: Home · + · Full screen · Manage (♥ Favorites now lives in each column's header). The screen you are on gets the
    soft filled circle; + is the Home screen's quiet outlined circle and opens Add account · Bulk import · New group.
    Shared by the deck, its Favorites and its Manage page. */
-function FloatBar({T,active,onHome,onFav,favN,onFs,onManage,onAddAccount,onBulkImport,onNewGroup,items}){
+function FloatBar({T,active,onHome,onFs,onManage,onAddAccount,onBulkImport,onNewGroup,items}){
   const [plusOpen,setPlusOpen]=useState(false);
   const [newGroup,setNewGroup]=useState(null); // {name, app}
   const dark=isDarkTheme(T.id),fg=T.fg;
-  const B=[['home','Home',Icons.home(22),onHome],['fav','Favorites',h('span',{style:{display:'flex',color:'#ff4d7d'}},Icons.heart(22,true)),onFav],['plus'],
+  const B=[['home','Home',Icons.home(22),onHome],['plus'],
     ['fs','Full screen',FS_ROW(22),onFs],['manage','Manage',MANAGE_I(22),onManage]].filter(b=>b[0]==='plus'||b[3]);
   const idx=B.findIndex(b=>b[0]===active);
   const W=58;
@@ -220,8 +227,7 @@ function FloatBar({T,active,onHome,onFav,favN,onFs,onManage,onAddAccount,onBulkI
           const on=i===idx;
           return h('button',{key:b[0],onClick:()=>{vibrate(6);b[3]()},'aria-label':b[1],title:b[1],'aria-current':on?'page':undefined,className:'act90',
             style:{position:'relative',width:W,flexShrink:0,height:46,display:'flex',alignItems:'center',justifyContent:'center',color:on?fg:T.sub,transition:'color 260ms'}},
-            h('span',{key:on?'on':'off',className:on?'tabpop':undefined,style:{display:'flex'}},b[2]),
-            b[0]==='fav'&&favN?h('span',{style:{position:'absolute',top:2,right:7,minWidth:16,height:16,padding:'0 4px',borderRadius:8,background:'#3ddc97',color:'#04140c',fontSize:9.5,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center'}},favN>99?'99+':favN):null);
+            h('span',{key:on?'on':'off',className:on?'tabpop':undefined,style:{display:'flex'}},b[2]));
         }))));
   const plusEl=plusOpen?h(Sheet,{portal:true,T,title:'Add',onClose:()=>setPlusOpen(false),z:90},
     h(ARow,{T,icon:Icons.plus(21),label:'Add account',sub:'YouTube, Instagram, X, Telegram and more · pick its group',onClick:()=>{setPlusOpen(false);onAddAccount&&onAddAccount()}}),
@@ -259,7 +265,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const [act,setActS]=useState(()=>{try{return localStorage.getItem('insta_fd_col')||''}catch(e){return''}});
   const setAct=id=>{setActS(id);try{localStorage.setItem('insta_fd_col',id)}catch(e){}};
   const active=cols.some(c=>c.id===act)?act:(cols[0]?cols[0].id:'');
-  /* phones: My Routine opens on All with a floating bar (Home · ♥ Favorites · + · ⛶ Full screen · Manage) and no column row.
+  /* phones: My Routine opens on All with a floating bar (Home · + · ⛶ Full screen · Manage) and no column row; ♥ Favorites is in the column header.
      Full screen hides the floating bar and brings back the column row; ⤢ in the header (next to Home) leaves it */
   /* where My Routine opens (Settings → My Routine → Opens on): All in full screen (default), All with the floating bar,
      Favorites › Posts or Newspaper, or where you left it. Coming back from the deck's Manage page always returns where you were. */
@@ -320,13 +326,16 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
     railBtn('_add','Accounts',round(Icons.plus(wide?20:16)),onManage),
     railBtn('_set','Settings',round(Icons.gear(wide?20:16)),onSettings)];
 
-  const floatBar=h(FloatBar,{T,active:fav?'fav':'',onHome:fav?()=>setFav(false):onHome,onFav:hasFav||onFavorites?()=>{if(hasFav)setFav(!fav);else onFavorites()}:null,favN,
+  /* ♥ in each column's header (phones): opens Favorites, and taps back to the column you were on */
+  const toggleFav=()=>{vibrate(5);if(hasFav)setFav(!fav);else onFavorites()};
+  const favHeader=!wide&&(hasFav||onFavorites);
+  const floatBar=h(FloatBar,{T,active:'',onHome:fav?()=>setFav(false):onHome,
     onFs:()=>{setFav(false);setFs(true)},onManage,onAddAccount,onBulkImport,onNewGroup,items});
   const column=(c,fill)=>h('div',{key:c.id,'data-col':c.id,style:{height:'100%',flexShrink:0,display:'flex',borderRadius:wide?10:0,overflow:'hidden',
       width:fill?'100%':undefined,minWidth:0,
       border:wide?'1px solid '+T.hair:'none'},onClick:()=>{if(wide&&active!==c.id)setAct(c.id)}},
     h(DeckColumn,{T,col:c,feeds,seen,cfg:colCfg(c.id),refreshing,onRefresh,onOpen:open,onSeen,onUnseen,
-      onCfg:p=>setColCfg(c.id,p),onMenu:setMenu,width:Math.min(COL_W,(typeof window!=='undefined'?window.innerWidth:COL_W)-100),fill,onHome:!wide&&fill&&fs?onHome:null,onExitFs:!wide&&fill&&fs?()=>setFs(false):null,padBottom:!wide&&fill&&!fs?'calc(96px + env(safe-area-inset-bottom))':0}));
+      onCfg:p=>setColCfg(c.id,p),onFav:favHeader?toggleFav:null,favOn:fav,onMenu:setMenu,width:Math.min(COL_W,(typeof window!=='undefined'?window.innerWidth:COL_W)-100),fill,onHome:!wide&&fill&&fs?onHome:null,onExitFs:!wide&&fill&&fs?()=>setFs(false):null,padBottom:!wide&&fill&&!fs?'calc(96px + env(safe-area-inset-bottom))':0}));
 
   const empty=h('div',{style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:14,padding:30,textAlign:'center',color:T.sub}},
     h('div',{style:{fontSize:17,fontWeight:700,color:T.fg}},allCols.length?'Every column is hidden':'No sources yet'),
@@ -339,7 +348,9 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const FTABS=[['posts','Posts']].concat(favTrend?[['trend','Trending']]:[],[['paper','Newspaper'],['manage','Manage']]);
   const favPadB=!wide&&!fs?'calc(96px + env(safe-area-inset-bottom))':'calc(16px + env(safe-area-inset-bottom))';
   const favPane=fav?h('div',{style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column',background:T.bg,borderRadius:wide?10:0,overflow:'hidden'}},
-    RT&&RT.RoutineTabBar?h(RT.RoutineTabBar,{T,tabs:FTABS,active:favTab,onTab:setFavTab,even:true}):
+    RT&&RT.RoutineTabBar?h(RT.RoutineTabBar,{T,tabs:FTABS,active:favTab,onTab:setFavTab,even:true,
+      trail:favHeader&&(favTab!=='posts'||!favCol.items.length)?h('button',{onClick:toggleFav,'aria-label':'Back to your columns',title:'Back to your columns',className:'act90',
+        style:{width:34,height:34,borderRadius:17,flexShrink:0,alignSelf:'center',display:'flex',alignItems:'center',justifyContent:'center',color:FAV_PINK}},Icons.heart(20,true)):null}):
       h('div',{style:{display:'flex'}},FTABS.map(([k,l])=>h('button',{key:k,onClick:()=>setFavTab(k),style:{flex:1,padding:'12px 0',fontWeight:700,color:favTab===k?T.fg:T.sub}},l))),
     h('div',{key:'fav-'+favTab,style:{flex:1,minHeight:0,position:'relative',display:'flex'}},
       favTab==='paper'&&favPaper?favPaper('6px',favPadB):
@@ -390,7 +401,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
       /* full screen: the column row at the bottom */
       fs?h('nav',{'aria-label':'Columns',className:'sx',style:{display:'flex',alignItems:'flex-end',gap:0,overflowX:'auto',borderTop:'1px solid '+T.hair,background:T.bg,
           padding:'6px 4px calc(6px + env(safe-area-inset-bottom))',flexShrink:0}},
-        favBtn,cols.map(colBtn),tools):null,
+        cols.map(colBtn),tools):null,
       /* otherwise: the floating bar */
       !fs?floatBar:null),
     menuEl,hiddenEl,
