@@ -224,7 +224,8 @@ async function trendsFor(geo,force){
 }
 const normTerm=t=>String(t||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 async function searchTrends(region,force){
-  if(region!=='global')return trendsFor(region,force);
+  /* Google lists searches newest first; the tab ranks them by searches, then by how recent they are */
+  if(region!=='global')return(await trendsFor(region,force)).slice().sort((a,b)=>b.traffic-a.traffic||b.at-a.at);
   const res=await Promise.allSettled(GLOBAL_GEOS.map(g=>trendsFor(g,force)));
   const m=new Map();
   res.forEach(r=>{if(r.status!=='fulfilled')return;r.value.forEach(x=>{const k=normTerm(x.term);const o=m.get(k);
