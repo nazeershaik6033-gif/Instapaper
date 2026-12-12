@@ -1,1 +1,1 @@
-{"id": "auto-s6srwcoNS9A", "url": "https://www.youtube.com/watch?v=s6srwcoNS9A", "model": "base", "status": "error", "created": 1796993761, "error": "ERROR: [youtube] s6srwcoNS9A: Video unavailable. This content isn’t available."}
+{"id": "auto-s6srwcoNS9A", "url": "https://www.youtube.com/watch?v=s6srwcoNS9A", "model": "base", "status": "error", "created": 1797038940, "error": "YouTube blocked this server (\"confirm you're not a bot\") and the backup routes failed. It will be tried again later; the app also gets captions itself, or use Gemini / a transcript website."}
