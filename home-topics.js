@@ -284,5 +284,5 @@ function TagAsk({T,a,tags,labels,onPick,onSkip}){
       h('button',{onClick:onSkip,className:'act95',style:{display:'block',margin:'14px auto 0',fontSize:14,color:T.sub,fontWeight:600}},'Skip')));
 }
 
-window.InstaHome={HomeTopics,TagAsk,tagCounts,labelList,labelLook};
+window.InstaHome={HomeTopics,Masthead,TagAsk,tagCounts,labelList,labelLook};
 })();

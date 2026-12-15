@@ -60,7 +60,7 @@ function Switch({on}){
 }
 
 /* ---------- settings sheet ---------- */
-function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow}){
+function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow,noPos}){
   const set=p=>onSetting&&onSetting(p);
   const A=(c,a)=>typeof hexA==='function'?hexA(c,a):c;
   const lbl=t=>h('div',{style:{fontSize:12,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em',margin:'18px 2px 8px'}},t);
@@ -73,8 +73,8 @@ function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow}){
   return h(Sheet,{portal:true,T,title:'Trending widget',onClose,z:90,maxH:'88%'},
     h('div',{style:{padding:'0 18px calc(20px + env(safe-area-inset-bottom))'}},
       lbl('Size'),h(Seg,{T,opts:[['compact','Compact'],['medium','Medium'],['large','Large']],val:S.twSize||'large',onPick:v=>set({twSize:v})}),
-      lbl('Where it sits on Home'),
-      h('div',{style:card},POS.map(([k,l,sub])=>{const on=(S.twPos||'top')===k;
+      noPos?null:lbl('Where it sits on Home'),
+      noPos?null:h('div',{style:card},POS.map(([k,l,sub])=>{const on=(S.twPos||'top')===k;
         return h('button',{key:k,role:'radio','aria-checked':on,onClick:()=>{vibrate&&vibrate(5);set({twPos:k})},className:'act98',style:rowSt},
           h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:15,fontWeight:600}},l),h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:2}},sub)),
           h('span',{style:{width:22,height:22,borderRadius:11,flexShrink:0,boxShadow:'inset 0 0 0 '+(on?'7px #0a84ff':'2px '+A(T.fg,.3))}}))})),
@@ -106,7 +106,7 @@ function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow}){
 }
 
 /* ---------- the widget ---------- */
-function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved}){
+function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos}){
   const TR=window.InstaTrending,U=TR&&TR.util;
   const [cat,setCatS]=useState(keptCat);
   const setCat=v=>{setCatS(v);keepCat(v);setI(0);setTopic('')};
@@ -215,7 +215,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved}){
     selT?'Nothing left in “'+selT.term+'”.':'Nothing trending '+(curCat==='all'?'':'in '+catName+' ')+'in the last '+winLabel+(hideSeen?' that you haven’t watched':'')+'.',
     h('br'),h('button',{onClick:()=>setSetOpen(true),className:'act95',style:{marginTop:8,fontSize:13,fontWeight:700,color:T.accent||'#0a84ff'}},'Change the time or categories'));
 
-  const sheet=setOpen?h(TwSettings,{T,S,cats:allCats,onSetting,onClose:()=>setSetOpen(false),aiReadyNow:U.aiKeyed(S)}):null;
+  const sheet=setOpen?h(TwSettings,{T,S,cats:allCats,onSetting,onClose:()=>setSetOpen(false),aiReadyNow:U.aiKeyed(S),noPos}):null;
   const shell=(children,pad)=>h('section',{'aria-label':'Trending','aria-roledescription':'carousel',style:{margin:'2px 16px 18px',background:T.card,borderRadius:22,padding:pad||'14px 14px 12px',display:'flex',flexDirection:'column',gap:10,position:'relative'}},css,children);
 
   /* ---- Compact: a one-line ticker ---- */
