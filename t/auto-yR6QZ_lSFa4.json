@@ -1,1 +1,1 @@
-{"id": "auto-yR6QZ_lSFa4", "url": "https://www.youtube.com/watch?v=yR6QZ_lSFa4", "model": "base", "status": "error", "created": 1797252573, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
+{"id": "auto-yR6QZ_lSFa4", "url": "https://www.youtube.com/watch?v=yR6QZ_lSFa4", "model": "base", "status": "error", "created": 1797301313, "error": "ERROR: [youtube] yR6QZ_lSFa4: Video unavailable. This content isn’t available."}
