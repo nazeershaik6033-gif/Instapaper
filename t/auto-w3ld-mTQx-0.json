@@ -1,1 +1,1 @@
-{"id": "auto-w3ld-mTQx-0", "url": "https://www.youtube.com/watch?v=w3ld-mTQx-0", "model": "base", "status": "error", "created": 1797303701, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
+{"id": "auto-w3ld-mTQx-0", "url": "https://www.youtube.com/watch?v=w3ld-mTQx-0", "model": "base", "status": "error", "created": 1797343420, "error": "ERROR: [youtube] w3ld-mTQx-0: Video unavailable. This content isn’t available."}
