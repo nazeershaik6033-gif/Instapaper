@@ -683,5 +683,5 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
           'Views come from YouTube’s feeds and update with every refresh; growth (▲) is measured on this device between refreshes. Other apps’ posts trend by topic and freshness.'))));
 }
 
-window.InstaTrending={Trending,recordViews,rankWindow,TAB:['trend','Trending'],util:{titleOf,thumbOf,nameOf,ago,fmtN,isYt,isShort,src,appLabel,appIcon,keep,kept,aiKeyed,parseJson,stripHtml}};
+window.InstaTrending={Trending,recordViews,rankWindow,aiBrief,interestProfile,termsOf,TAB:['trend','Trending'],util:{titleOf,thumbOf,nameOf,ago,fmtN,isYt,isShort,src,appLabel,appIcon,keep,kept,aiKeyed,parseJson,stripHtml}};
 })();

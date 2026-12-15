@@ -20,8 +20,10 @@ const PINK='#ff4d7d';
 const WINS=[['6h','6 hours',6*HOUR],['24h','24 hours',DAY],['3d','3 days',3*DAY],['7d','7 days',7*DAY]];
 const POS=[['top','Top of Home','Above your topic tabs'],['hero','After the top story','Under the big story on All'],['foryou','After For you','Under the For you row on All'],['bottom','End of Home','After your saved articles on All']];
 const CAT_KEY='insta_tw_cat';
-const keepCat=v=>{try{localStorage.setItem(CAT_KEY,v)}catch(e){}};
-const keptCat=()=>{try{return localStorage.getItem(CAT_KEY)||'all'}catch(e){return'all'}};
+/* each Trending widget on Home remembers its own chip (wid); the first one keeps the old key */
+const catKey=wid=>wid&&wid!=='w_tr'?CAT_KEY+'_'+wid:CAT_KEY;
+const keepCat=(v,wid)=>{try{localStorage.setItem(catKey(wid),v)}catch(e){}};
+const keptCat=wid=>{try{return localStorage.getItem(catKey(wid))||'all'}catch(e){return'all'}};
 
 /* ---------- ✦ one-line AI summaries: { url: {t, at} } in localStorage, the newest 300 ---------- */
 const AIK='insta_tw_ai';
@@ -106,10 +108,10 @@ function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow,noPos}){
 }
 
 /* ---------- the widget ---------- */
-function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos}){
+function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,wid}){
   const TR=window.InstaTrending,U=TR&&TR.util;
-  const [cat,setCatS]=useState(keptCat);
-  const setCat=v=>{setCatS(v);keepCat(v);setI(0);setTopic('')};
+  const [cat,setCatS]=useState(()=>keptCat(wid));
+  const setCat=v=>{setCatS(v);keepCat(v,wid);setI(0);setTopic('')};
   const [i,setI]=useState(0);
   const [paused,setPaused]=useState(false);
   const [hold,setHold]=useState(false);
