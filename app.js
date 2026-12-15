@@ -11328,17 +11328,21 @@ function App(){
     homeFilters?Icons.x(16):Icons.filter(16),
     !homeFilters&&nFilters?h('span',{style:{position:'absolute',top:-3,right:-3,minWidth:16,height:16,padding:'0 4px',borderRadius:8,background:T.accent,color:'#fff',fontSize:10,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center',border:'2px solid '+T.bg}},nFilters):null);
     /* the Trending widget: My Routine's trending posts as slides; See all opens My Routine › Favorites › Trending */
-  const TWX=window.InstaTrendWidget;
-  const twEl=TWX&&window.InstaTrending?h(TWX.TrendWidget,{key:'tw',T,S,brief:data.brief||{},noPos:true,
-      onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
-      onSave:p=>saveRoutineEntry(p.e,p.it.name),isSaved:isEntrySaved,
-      onOpen:p=>{const u=p.e.url;update(d=>({...d,brief:{...d.brief,seen:{...((d.brief&&d.brief.seen)||{}),[u]:Date.now()}}}));
-        if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')},
-      onSeeAll:()=>{try{sessionStorage.setItem('insta_fd_back','1');localStorage.setItem('insta_fd_fav','1');localStorage.setItem('insta_fd_favtab','trend');
-        localStorage.setItem('insta_rt_fav','1');localStorage.setItem('insta_rt_favtab','trend')}catch(e){}setScope({type:'brief'})}}):null;
-  /* Home: the greeting, then your widgets. Library (scope home) is the reading list it used to be */
-  if(scope.type==='dash'){const HMX=window.InstaHome;
-    body=h('div',{style:{paddingBottom:8}},HMX&&HMX.Masthead?h(HMX.Masthead,{T,homeItems:data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}))}):null,twEl)}
+  /* Home: the greeting, then your widgets (home-widgets.js). Library (scope home) is the reading list it used to be */
+  if(scope.type==='dash'){const HMX=window.InstaHome,HW=window.InstaHomeWidgets;
+    const openRoutine=o=>{o=o||{};try{sessionStorage.setItem('insta_fd_back','1');localStorage.setItem('insta_fd_fav',o.fav?'1':'0');localStorage.setItem('insta_rt_fav',o.fav?'1':'0');
+      if(o.tab){localStorage.setItem('insta_fd_favtab',o.tab);localStorage.setItem('insta_rt_favtab',o.tab)}if(o.col)localStorage.setItem('insta_fd_col',o.col)}catch(e){}setScope({type:'brief'})};
+    const openPost=p=>{const u=p.e.url;update(d=>({...d,brief:{...d.brief,seen:{...((d.brief&&d.brief.seen)||{}),[u]:Date.now()}}}));
+      if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')};
+    const ctx={S,data,brief:data.brief||{},toast:toastFn,openArticle,openPost,openRoutine,
+      openUrl:url=>setBrowserO({url}),openScope:t=>{setQuery('');setScope({type:t})},
+      addUrl:url=>{toastFn('Saving…');addByUrl(url).catch(()=>toastFn('Could not save that link'))},
+      openPaper:id=>setPaperOpen(id),openBook:id=>window.dispatchEvent(new CustomEvent('insta-book-open',{detail:{id}})),
+      openBooks:()=>{showBooksShelf();setScope({type:'blogs'})},
+      papers:(allPapers||[]).slice().sort((x,y)=>(y.at||0)-(x.at||0)),paperToday,
+      trendProps:{onSave:p=>saveRoutineEntry(p.e,p.it.name),isSaved:isEntrySaved,onOpen:openPost,onSeeAll:()=>openRoutine({fav:true,tab:'trend'})}};
+    body=h('div',{style:{paddingBottom:8}},HMX&&HMX.Masthead?h(HMX.Masthead,{T,homeItems:data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}))}):null,
+      HW?h(HW.HomeWidgets,{T,S,ctx,onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}}))}):null)}
   else if(scope.type==='insights')body=window.InstaStats?h(window.InstaStats.HomeDashboard,{T,data:libData,alwaysOpen:true,onOpen:openArticle,onGo:t=>{setScope({type:t});setQuery('')}}):h(EmptyState,{T,title:'Insights',sub:'Loading…'});
   else if(homeDash&&window.InstaHome){
     /* Home by topic: All · a tab per tag · Editorial (insights live in the sidebar now) */
