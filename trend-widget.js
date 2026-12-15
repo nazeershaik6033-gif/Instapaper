@@ -155,7 +155,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
     return{posts,topics:r.topics.slice(0,6)};
   },[live,feeds,curCat,favIds.join(),show,rank,span,tick]);
   const selT=topic?data.topics.find(t=>t.term===topic):null;
-  const list=data.posts.filter(p=>(!hideSeen||!seen[p.e.url])&&(!selT||p._t.has(selT.match))).slice(0,nSlides);
+  const list=data.posts.filter(p=>(!hideSeen||!seen[p.e.url])&&(!selT||p._t.has(selT.match)||(selT.alt||[]).some(m=>p._t.has(m)))).slice(0,nSlides);
   const n=list.length,cur=n?Math.min(i,n-1):0,p=n?list[cur]:null;
   const go=d=>{if(n<2)return;setI((cur+d+n)%n)};
   /* ✦ one request for every slide still without a line (each post is asked once per session) */

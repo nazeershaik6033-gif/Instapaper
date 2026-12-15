@@ -288,6 +288,8 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const [tucked,setTucked]=useState(false);
   useEffect(()=>{if(onBars)onBars(appBar&&(fs||tucked))},[fs,tucked,appBar]);
   useEffect(()=>()=>{onBars&&onBars(false)},[]);
+  /* the app bar's Routine button, tapped on My Routine, leaves Favorites for your columns */
+  useEffect(()=>{if(!onBars)return;const f=()=>{setFavS(false);try{localStorage.setItem('insta_fd_fav','0')}catch(e){}};window.addEventListener('insta-routine-tab',f);return()=>window.removeEventListener('insta-routine-tab',f)},[]);
   useEffect(()=>{if((!fs||openOn==='fs')&&allCols.some(c=>c.id==='all')&&!hidden.has('all'))setActS('all')},[]); // opens on All
   /* ♥ Favorites lives inside the deck: Posts (a FeedDeck column of your favorite accounts) · Newspaper · Manage, same bar */
   const hasFav=!!(favPaper||favManage||favItems);
@@ -371,7 +373,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const FTABS=[['posts','Posts']].concat(favTrend?[['trend','Trending']]:[],[['paper','Newspaper'],['manage','Manage']]);
   const favPadB=!wide&&!fs?'calc(96px + env(safe-area-inset-bottom))':'calc(16px + env(safe-area-inset-bottom))';
   const favPane=fav?h('div',{style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column',background:T.bg,borderRadius:wide?10:0,overflow:'hidden'}},
-    appBar&&chips?h('div',{style:{paddingTop:10}},chips):null,
+    appBar&&chips&&favTab!=='trend'?h('div',{style:{paddingTop:10}},chips):null, /* Trending has its own group chips: one row, not two */
     RT&&RT.RoutineTabBar?h(RT.RoutineTabBar,{T,tabs:FTABS,active:favTab,onTab:setFavTab,even:true,
       trail:favHeader&&(favTab!=='posts'||!favCol.items.length)?h('button',{onClick:toggleFav,'aria-label':'Back to your columns',title:'Back to your columns',className:'act90',
         style:{width:34,height:34,borderRadius:17,flexShrink:0,alignSelf:'center',display:'flex',alignItems:'center',justifyContent:'center',color:FAV_PINK}},Icons.heart(20,true)):null}):
