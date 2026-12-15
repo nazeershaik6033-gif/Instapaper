@@ -1,1 +1,1 @@
-{"id": "auto-ci2PSmYLIKA", "url": "https://www.youtube.com/watch?v=ci2PSmYLIKA", "model": "base", "status": "error", "created": 1797293486, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
+{"id": "auto-ci2PSmYLIKA", "url": "https://www.youtube.com/watch?v=ci2PSmYLIKA", "model": "base", "status": "error", "created": 1797322331, "error": "ERROR: [youtube] ci2PSmYLIKA: Video unavailable. This content isn’t available."}
