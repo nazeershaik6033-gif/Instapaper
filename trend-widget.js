@@ -3,11 +3,13 @@
    - Sizes: Compact (a one-line ticker) · Medium (one big slide) · Large (slide, up next, hot topics). Large is the default.
    - Category chips: All · your My Routine groups · ♥ Favorites (pick which in the widget's settings).
    - Slides move on by themselves with story bars (Off · 6 s · 10 s); swipe, tap the edges, or hold to pause.
+   - Each slide: Save (to Home) and a ✦ one-line AI summary (your Gemini or OpenRouter key; one request for all the slides,
+     kept on this device per post).
    - Settings (⚙): size, where it sits on Home, categories, Videos / News / Both, rank by, time window, slides, auto-advance,
-     hide what you've watched.
+     hide what you've watched, AI summary.
    - Ranking is the Trending tab's own (trending.js rankWindow): views per hour, views gained between refreshes,
      × the channel's usual views, topic heat and freshness. Other apps' posts trend by topic and freshness.
-   Settings live in data.settings: twSize, twPos, twCats, twShow, twRank, twWin, twSlides, twAuto, twHideSeen.
+   Settings live in data.settings: twSize, twPos, twCats, twShow, twRank, twWin, twSlides, twAuto, twHideSeen, twAi.
    Loaded after trending.js and before app.js; app.js globals (h, Icons, Sheet, hexA, isDarkTheme, vibrate, AvatarPic,
    SRC_DEF, srcOf, ytIdOf, groupColor) are used at call time. */
 (function(){
@@ -20,6 +22,26 @@ const POS=[['top','Top of Home','Above your topic tabs'],['hero','After the top 
 const CAT_KEY='insta_tw_cat';
 const keepCat=v=>{try{localStorage.setItem(CAT_KEY,v)}catch(e){}};
 const keptCat=()=>{try{return localStorage.getItem(CAT_KEY)||'all'}catch(e){return'all'}};
+
+/* ---------- ✦ one-line AI summaries: { url: {t, at} } in localStorage, the newest 300 ---------- */
+const AIK='insta_tw_ai';
+let AIC=null;
+const aiCache=()=>{if(AIC)return AIC;try{AIC=JSON.parse(localStorage.getItem(AIK)||'{}')||{}}catch(e){AIC={}}return AIC};
+const aiStore=()=>{try{const c=aiCache(),k=Object.keys(c);if(k.length>300)k.sort((a,b)=>(c[a].at||0)-(c[b].at||0)).slice(0,k.length-300).forEach(x=>delete c[x]);
+  localStorage.setItem(AIK,JSON.stringify(c))}catch(e){}};
+async function aiLines(S,U,posts){
+  const lines=posts.map((p,i)=>i+' | '+U.nameOf(p.it)+' | '+U.titleOf(p).slice(0,140)+
+    (p.e.excerpt||p.e.caption?' | '+U.stripHtml(String(p.e.excerpt||p.e.caption)).replace(/\s+/g,' ').slice(0,280):''));
+  const out=await aiChat(S,[{role:'system',content:'You write one-line summaries of posts and videos for a news widget. Plain, factual, no hype, no emoji. Reply with JSON only.'},
+    {role:'user',content:'Posts (index | account | title | text):\n'+lines.join('\n')+
+      '\n\nFor each post write one line of at most 16 words saying what it is about. If there is only a title, say what it likely covers without inventing facts or numbers.'+
+      '\nReply ONLY with JSON like {"s":[{"i":0,"t":"one line"}]}'}],700);
+  const j=U.parseJson(out);const arr=j&&Array.isArray(j.s)?j.s:Array.isArray(j)?j:null;
+  if(!arr)throw new Error('The AI reply could not be read');
+  const now=Date.now(),c=aiCache();
+  arr.forEach(x=>{const p=posts[Number(x&&x.i)];const t=String((x&&x.t)||'').trim();if(p&&t)c[p.e.url]={t:t.slice(0,160),at:now}});
+  aiStore();
+}
 
 /* a post is a video when it is on YouTube, a Short / Reel, or the routine says it plays */
 const isVideo=p=>{const R=window.InstaRoutine;return(typeof srcOf==='function'&&srcOf(p.it)==='youtube')||(typeof ytIdOf==='function'&&!!ytIdOf(p.e.url))
@@ -38,7 +60,7 @@ function Switch({on}){
 }
 
 /* ---------- settings sheet ---------- */
-function TwSettings({T,S,cats,onSetting,onClose}){
+function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow}){
   const set=p=>onSetting&&onSetting(p);
   const A=(c,a)=>typeof hexA==='function'?hexA(c,a):c;
   const lbl=t=>h('div',{style:{fontSize:12,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em',margin:'18px 2px 8px'}},t);
@@ -76,11 +98,15 @@ function TwSettings({T,S,cats,onSetting,onClose}){
         h('button',{role:'switch','aria-checked':S.twHideSeen!==false,onClick:()=>set({twHideSeen:S.twHideSeen===false}),className:'act98',style:Object.assign({},rowSt,{borderBottom:'none'})},
           h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:15,fontWeight:600}},'Hide what I’ve watched'),
             h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:2}},'Posts you opened drop out of the slides')),
-          h(Switch,{on:S.twHideSeen!==false})))));
+          h(Switch,{on:S.twHideSeen!==false})),
+        h('button',{role:'switch','aria-checked':S.twAi!==false,onClick:()=>set({twAi:S.twAi===false}),className:'act98',style:Object.assign({},rowSt,{borderBottom:'none',borderTop:'1px solid '+A(T.fg,.08)})},
+          h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:15,fontWeight:600}},'✦ AI one-line summary'),
+            h('span',{style:{display:'block',fontSize:12,color:aiReadyNow?T.sub:'#ff9f0a',marginTop:2}},aiReadyNow?'Under each slide · uses your AI key':'Needs a Gemini or OpenRouter key: Settings → AI')),
+          h(Switch,{on:S.twAi!==false})))));
 }
 
 /* ---------- the widget ---------- */
-function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll}){
+function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved}){
   const TR=window.InstaTrending,U=TR&&TR.util;
   const [cat,setCatS]=useState(keptCat);
   const setCat=v=>{setCatS(v);keepCat(v);setI(0);setTopic('')};
@@ -91,6 +117,8 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll}){
   const [setOpen,setSetOpen]=useState(false);
   const [tick,setTick]=useState(0);
   useEffect(()=>{const iv=setInterval(()=>setTick(t=>t+1),5*60000);return()=>clearInterval(iv)},[]);
+  const [aiTick,setAiTick]=useState(0);const [aiBusy,setAiBusy]=useState(false);
+  const tried=useRef(new Set());const alive=useRef(true);useEffect(()=>()=>{alive.current=false},[]);
   if(!TR||!TR.rankWindow||!U)return null;
 
   const size=S.twSize||'large',show=S.twShow||'both',rank=S.twRank||'trend',win=S.twWin||'24h';
@@ -128,6 +156,17 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll}){
   const list=data.posts.filter(p=>(!hideSeen||!seen[p.e.url])&&(!selT||p._t.has(selT.match))).slice(0,nSlides);
   const n=list.length,cur=n?Math.min(i,n-1):0,p=n?list[cur]:null;
   const go=d=>{if(n<2)return;setI((cur+d+n)%n)};
+  /* ✦ one request for every slide still without a line (each post is asked once per session) */
+  const aiOn=S.twAi!==false&&U.aiKeyed(S)&&size!=='compact'&&typeof aiChat==='function';
+  const listKey=list.map(q=>q.e.url).join('|');
+  useEffect(()=>{
+    if(!aiOn||!list.length)return;
+    const c=aiCache(),need=list.filter(q=>!c[q.e.url]&&!tried.current.has(q.e.url));
+    if(!need.length)return;
+    need.forEach(q=>tried.current.add(q.e.url));setAiBusy(true);
+    aiLines(S,U,need).catch(()=>{}).then(()=>{if(alive.current){setAiBusy(false);setAiTick(t=>t+1)}});
+  },[aiOn,listKey]);
+  const aiText=q=>{const r=aiOn&&aiCache()[q.e.url];return r?r.t:''};
   const stopped=paused||hold||!auto||n<2;
 
   /* touch: swipe sideways for the next / previous slide, hold to pause */
@@ -176,7 +215,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll}){
     selT?'Nothing left in “'+selT.term+'”.':'Nothing trending '+(curCat==='all'?'':'in '+catName+' ')+'in the last '+winLabel+(hideSeen?' that you haven’t watched':'')+'.',
     h('br'),h('button',{onClick:()=>setSetOpen(true),className:'act95',style:{marginTop:8,fontSize:13,fontWeight:700,color:T.accent||'#0a84ff'}},'Change the time or categories'));
 
-  const sheet=setOpen?h(TwSettings,{T,S,cats:allCats,onSetting,onClose:()=>setSetOpen(false)}):null;
+  const sheet=setOpen?h(TwSettings,{T,S,cats:allCats,onSetting,onClose:()=>setSetOpen(false),aiReadyNow:U.aiKeyed(S)}):null;
   const shell=(children,pad)=>h('section',{'aria-label':'Trending','aria-roledescription':'carousel',style:{margin:'2px 16px 18px',background:T.card,borderRadius:22,padding:pad||'14px 14px 12px',display:'flex',flexDirection:'column',gap:10,position:'relative'}},css,children);
 
   /* ---- Compact: a one-line ticker ---- */
@@ -214,14 +253,21 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll}){
     :null;
   const titleEl=p?h('button',{onClick:()=>open(p),className:'act98',style:{textAlign:'left',color:T.fg,fontSize:size==='large'?16:15,fontWeight:700,lineHeight:1.3,
       display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},U.titleOf(p)):null;
-  const metaEl=p?h('div',{style:{display:'flex',alignItems:'center',gap:8,marginTop:-2}},ava(p.it,22),
+  const saved=p&&isSaved?!!isSaved(p.e.url):false;
+  const metaEl=p?h('div',{style:{display:'flex',alignItems:'center',gap:8,marginTop:-4,marginBottom:-4}},ava(p.it,22),
     h('div',{style:{flex:1,minWidth:0,fontSize:12.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
-      h('span',{style:{color:T.fg,fontWeight:600}},U.nameOf(p.it)),metaOf(p)?' · '+metaOf(p):'')):null;
+      h('span',{style:{color:T.fg,fontWeight:600}},U.nameOf(p.it)),metaOf(p)?' · '+metaOf(p):''),
+    onSave?h('button',{onClick:()=>{vibrate&&vibrate(6);if(!saved)onSave(p)},'aria-label':saved?'Saved to Home':'Save to Home','aria-pressed':saved,title:saved?'Saved to Home':'Save to Home',className:'act90',
+      style:{width:40,height:40,borderRadius:20,flexShrink:0,marginRight:-8,display:'flex',alignItems:'center',justifyContent:'center',color:saved?(T.accent||'#0a84ff'):T.fg}},Icons.bookmark(19,saved)):null):null;
+  const spark=h('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'#b79cff','aria-hidden':true,style:{flexShrink:0,marginTop:2}},h('path',{d:'M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'}));
+  const aiLine=p&&aiOn?(aiText(p)?h('div',{key:'ai-'+p.e.url,style:{display:'flex',gap:8,alignItems:'flex-start',background:A(T.fg,dk?.06:.05),borderRadius:10,padding:'8px 10px',fontSize:12.5,lineHeight:1.4,color:T.fg}},
+      spark,h('span',null,aiText(p)))
+    :aiBusy?h('div',{style:{display:'flex',gap:8,alignItems:'center',fontSize:12,color:T.sub,padding:'2px 2px'}},spark,'Summarizing…'):null):null;
 
   if(size==='medium'){
     return h(Fragment,null,shell(h(Fragment,null,
       h('div',{style:{display:'flex',alignItems:'center',gap:8}},flame,h('span',{style:{flex:1,fontSize:16,fontWeight:800}},'Trending'),pauseBtn,gearBtn),
-      chips,bars,p?h(Fragment,null,slide,titleEl,metaEl):empty)),sheet);
+      chips,bars,p?h(Fragment,null,slide,titleEl,metaEl,aiLine):empty)),sheet);
   }
 
   /* ---- Large ---- */
@@ -244,7 +290,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll}){
         h('div',{style:{fontSize:11.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},(curCat==='all'?'All your feeds':catName)+' · last '+winLabel)),
       pauseBtn,gearBtn),
     chips,bars,
-    p?h(Fragment,null,slide,titleEl,metaEl):empty,
+    p?h(Fragment,null,slide,titleEl,metaEl,aiLine):empty,
     up.length||onSeeAll?h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:2}},
       h('span',{style:{fontSize:12,fontWeight:700,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em'}},up.length?'Up next':''),
       onSeeAll?h('button',{onClick:()=>{vibrate&&vibrate(5);onSeeAll()},className:'act95',style:{fontSize:13,fontWeight:650,color:T.accent||'#0a84ff'}},'See all ›'):null):null,

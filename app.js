@@ -11332,6 +11332,7 @@ function App(){
     const TWX=window.InstaTrendWidget;
     const twEl=TWX&&window.InstaTrending?h(TWX.TrendWidget,{key:'tw',T,S,brief:data.brief||{},
       onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
+      onSave:p=>saveRoutineEntry(p.e,p.it.name),isSaved:isEntrySaved,
       onOpen:p=>{const u=p.e.url;update(d=>({...d,brief:{...d.brief,seen:{...((d.brief&&d.brief.seen)||{}),[u]:Date.now()}}}));
         if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')},
       onSeeAll:()=>{try{sessionStorage.setItem('insta_fd_back','1');localStorage.setItem('insta_fd_fav','1');localStorage.setItem('insta_fd_favtab','trend');
