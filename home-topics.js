@@ -210,7 +210,9 @@ const secTitle=(T,t,n,eyebrow)=>h('div',{style:{display:'flex',alignItems:'flex-
 
 /* the whole Home body. list: the filtered library (All); homeItems: everything on Home (for tags);
    renderRows(items): the app's own rows (swipe, long-press, select); editorial: the editions shelf element */
-function HomeTopics({T,list,homeItems,renderRows,editorial,editorialCount,filterBtn,onOpen,onTopicSearch,plain,labels,onSaveLabel,onDeleteLabel,onReorderLabels}){
+/* widget: the Trending widget (trend-widget.js); widgetPos: top (above the tabs, on every tab) · hero · foryou · bottom (on All) */
+function HomeTopics({T,list,homeItems,renderRows,editorial,editorialCount,filterBtn,onOpen,onTopicSearch,plain,labels,onSaveLabel,onDeleteLabel,onReorderLabels,widget,widgetPos}){
+  const wAt=k=>widget&&(widgetPos||'top')===k?widget:null;
   const [tab,setTabS]=useState(loadTab);
   const setTab=v=>{setTabS(v);saveTab(v)};
   const tags=useMemo(()=>labelList(homeItems,labels),[homeItems,labels]);
@@ -237,7 +239,7 @@ function HomeTopics({T,list,homeItems,renderRows,editorial,editorialCount,filter
   else if(cur!=='all'){
     const items=homeItems.filter(a=>(a.tags||[]).includes(cur)).sort((a,b)=>(b.addedAt||0)-(a.addedAt||0));
     content=h('div',null,secTitle(T,labelLook(cur,labels).emoji+' '+cur,items.length+' saved','Topic'),items.length?renderRows(items,true):h('div',{style:{padding:'20px 16px',color:T.sub,fontSize:14}},'Nothing tagged '+cur+' yet.'));
-  }else if(plain||list.length<3){content=renderRows(list,false)}
+  }else if(plain||list.length<3){content=h('div',null,renderRows(list,false),wAt('hero'),wAt('foryou'),wAt('bottom'))}
   else{
     const hero=list.find(a=>a.image)||list[0];
     const rest0=list.filter(a=>a!==hero);
@@ -247,13 +249,16 @@ function HomeTopics({T,list,homeItems,renderRows,editorial,editorialCount,filter
     const later=list.filter(a=>!shown.has(a));
     content=h('div',null,
       h(Hero,{T,a:hero,onOpen}),
+      wAt('hero'),
       cont?h(Continue,{T,a:cont,onOpen}):null,
       h(ForYou,{T,items:fy,onOpen}),
+      wAt('foryou'),
       later.length?secTitle(T,'Latest',later.length+' saved','Your library'):null,
-      later.length?renderRows(later,false):null);
+      later.length?renderRows(later,false):null,
+      wAt('bottom'));
   }
   const countOf=n=>(tags.find(t=>t[0]===n)||[0,0])[1];
-  return h('div',null,plain?null:h(Masthead,{T,homeItems}),tabsRow,h('div',{key:'ht-'+cur,className:'rt-tab'+dir},content),
+  return h('div',null,plain?null:h(Masthead,{T,homeItems}),wAt('top'),tabsRow,h('div',{key:'ht-'+cur,className:'rt-tab'+dir},content),
     mgr&&!ed?h(LabelsSheet,{T,list:tags,labels,onClose:()=>setMgr(false),onMove:move,onEdit:n=>setEd({name:n}),onNew:()=>setEd({name:''})}):null,
     ed?h(LabelEditor,{T,name:ed.name,labels,count:countOf(ed.name),taken:tags.map(t=>t[0]),onClose:()=>setEd(null),
       onSave:(old,nn,meta)=>{onSaveLabel(old,nn,meta);if(old&&cur===old)setTab(nn);setEd(null)},

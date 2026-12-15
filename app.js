@@ -11328,7 +11328,15 @@ function App(){
       :h('div',{style:{padding:'0 0 8px'}},!flat&&grouped?h(window.InstaStats.TimeGroups,{T,list:items,row:mkRow,closed:hgClosed,setClosed:setHgClosed}):items.map(mkRow));
     const homeItems=data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}));
     const eds=window.InstaEdition?h(window.InstaEdition.EditionsShelf,{T,articles:data.articles,onOpen:id=>setEdition({id}),papers:allPapers,onOpenPaper:id=>setPaperOpen(id),onCombine:()=>setCombineO(true),M:EM}):null;
-    body=h(window.InstaHome.HomeTopics,{T,list,homeItems,renderRows,labels:data.labels||null,
+    /* the Trending widget: My Routine's trending posts as slides; See all opens My Routine › Favorites › Trending */
+    const TWX=window.InstaTrendWidget;
+    const twEl=TWX&&window.InstaTrending?h(TWX.TrendWidget,{key:'tw',T,S,brief:data.brief||{},
+      onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}})),
+      onOpen:p=>{const u=p.e.url;update(d=>({...d,brief:{...d.brief,seen:{...((d.brief&&d.brief.seen)||{}),[u]:Date.now()}}}));
+        if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')},
+      onSeeAll:()=>{try{sessionStorage.setItem('insta_fd_back','1');localStorage.setItem('insta_fd_fav','1');localStorage.setItem('insta_fd_favtab','trend');
+        localStorage.setItem('insta_rt_fav','1');localStorage.setItem('insta_rt_favtab','trend')}catch(e){}setScope({type:'brief'})}}):null;
+    body=h(window.InstaHome.HomeTopics,{T,list,homeItems,renderRows,labels:data.labels||null,widget:twEl,widgetPos:S.twPos||'top',
       onSaveLabel:saveLabel,onDeleteLabel:deleteLabel,onReorderLabels:order=>update(d=>({...d,labels:{...(d.labels||{}),order}})),editorial:eds,editorialCount:(allPapers||[]).length+data.articles.filter(a=>a.editions&&Object.keys(a.editions).length).length,filterBtn:homeFilterBtn,onOpen:openArticle,
       onTopicSearch:()=>{setSearchScope('tags');setSearchOpenH(true)}});
   }
