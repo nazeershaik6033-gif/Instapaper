@@ -337,13 +337,13 @@ function RegionTrends({T,S,region,onSetting,onOpen,onWatch,isDone,feedPosts,like
   const watch=(p,list)=>{vibrate&&vibrate(5);const l=list||posts;const i=l.indexOf(p);if(onWatch)onWatch(i>=0?l:[p],Math.max(0,i));else onOpen&&onOpen(p)};
   const openUrl=(url,title)=>{vibrate&&vibrate(5);onOpen&&onOpen({e:{url,title:title||url},it:{name:''}})};
   const flags=g=>g.length>1?g.map(x=>FLAG[x]||x).join(''):'';
-  const btn=(t,fn,solid)=>h('button',{onClick:fn,className:'act95',style:{display:'flex',alignItems:'center',gap:5,padding:'7px 12px',borderRadius:12,fontSize:12.5,fontWeight:700,
+  const btn=(t,fn,solid)=>h('button',{onClick:fn,className:'act95',style:{display:'flex',alignItems:'center',gap:5,padding:'7px 12px',borderRadius:skR(12),fontSize:12.5,fontWeight:700,
     background:solid?T.fg:A(T.fg,.07),color:solid?T.bg:T.fg,whiteSpace:'nowrap'}},t);
   const picks=ai&&ai.picks?ai.picks.map(x=>({p:posts.find(p=>p.ext.id===x.id),why:x.why})).filter(x=>x.p):[];
   const vRow=(p,i,list)=>{const v=p.ext,done=isDone(p);
     return h('button',{key:v.id,onClick:()=>watch(p,list),className:'act98',style:{display:'flex',gap:12,width:'100%',textAlign:'left',padding:'10px 16px',alignItems:'flex-start',opacity:done?.62:1}},
       h('span',{style:{width:22,flexShrink:0,fontSize:17,fontWeight:800,color:i<3?HOT:T.sub,paddingTop:2,textAlign:'center'}},i+1),
-      h('span',{style:{position:'relative',flexShrink:0,width:v.short?62:112,height:v.short?96:63,borderRadius:10,overflow:'hidden',background:A(T.fg,.08)}},
+      h('span',{style:{position:'relative',flexShrink:0,width:v.short?62:112,height:v.short?96:63,borderRadius:skR(10),overflow:'hidden',background:A(T.fg,.08)}},
         h('img',{src:v.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.visibility='hidden'},style:{width:'100%',height:'100%',objectFit:'cover',display:'block'}}),
         v.dur?h('span',{style:{position:'absolute',right:4,bottom:4,padding:'1px 4px',borderRadius:4,background:'rgba(0,0,0,.75)',color:'#fff',fontSize:10.5,fontWeight:700}},fmtDur(v.dur)):null),
       h('span',{style:{flex:1,minWidth:0,display:'block'}},
@@ -364,8 +364,8 @@ function RegionTrends({T,S,region,onSetting,onOpen,onWatch,isDone,feedPosts,like
           h('span',{style:{display:'block',fontSize:15.5,fontWeight:750,color:T.fg}},x.term.charAt(0).toUpperCase()+x.term.slice(1)),
           h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:2}},[x.geos.length>1&&x.traffic?fmtN(x.traffic)+'+ searches':x.trafficLabel?x.trafficLabel+' searches':'',ago(x.at),x.geos.length>1?x.geos.length+' countries '+flags(x.geos):''].filter(Boolean).join(' · ')),
           x.news[0]&&!on?h('span',{style:{display:'-webkit-box',WebkitLineClamp:1,WebkitBoxOrient:'vertical',overflow:'hidden',fontSize:12.5,color:T.meta||T.sub,marginTop:3}},x.news[0].title+(x.news[0].source?' — '+x.news[0].source:'')):null),
-        mine.length?h('span',{style:{flexShrink:0,alignSelf:'center',padding:'3px 8px',borderRadius:10,fontSize:11,fontWeight:800,background:A(UP,dk?.2:.12),color:UP}},mine.length+' in your feed'):null,
-        x.pic?h('img',{src:x.pic,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.display='none'},style:{width:52,height:52,borderRadius:10,objectFit:'cover',flexShrink:0}}):null),
+        mine.length?h('span',{style:{flexShrink:0,alignSelf:'center',padding:'3px 8px',borderRadius:skR(10),fontSize:11,fontWeight:800,background:A(UP,dk?.2:.12),color:UP}},mine.length+' in your feed'):null,
+        x.pic?h('img',{src:x.pic,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.display='none'},style:{width:52,height:52,borderRadius:skR(10),objectFit:'cover',flexShrink:0}}):null),
       on?h('div',{style:{padding:'0 16px 12px 50px'}},
         x.news.map((n,j)=>h('button',{key:j,onClick:()=>openUrl(n.url,n.title),className:'act98',style:{display:'block',width:'100%',textAlign:'left',padding:'6px 0'}},
           h('span',{style:{display:'block',fontSize:13.5,fontWeight:600,color:T.fg,lineHeight:1.35}},n.title),
@@ -374,21 +374,21 @@ function RegionTrends({T,S,region,onSetting,onOpen,onWatch,isDone,feedPosts,like
           btn('▶ Search YouTube',()=>openUrl('https://www.youtube.com/results?search_query='+encodeURIComponent(x.term),x.term)),
           btn('Search Google',()=>openUrl('https://www.google.com/search?q='+encodeURIComponent(x.term),x.term)),
           mine.length?btn('In your feed ('+mine.length+')',()=>{const l=mine.slice(0,40);const p=l[0];if(isYt(p)&&onWatch)onWatch(l.filter(isYt),0);else onOpen&&onOpen(p)},true):null)):null)};
-  const keyCard=h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:14,background:T.card}},
+  const keyCard=h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:skR(14),background:T.card}},
     h('div',{style:{fontSize:13.5,color:T.fg,lineHeight:1.5}},yt.err&&tryKey?yt.err+'.':'See the videos trending on YouTube in '+label.replace(/ \(.*/,'')+', with their views and likes.'),
     h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,marginTop:6}},'Paste a free YouTube Data API key: in ',
       h('a',{href:'https://console.cloud.google.com/apis/library/youtube.googleapis.com',target:'_blank',rel:'noopener',style:{color:T.accent}},'Google Cloud'),
       ' turn on “YouTube Data API v3”, then Credentials → Create API key.'+(S&&S.geminiKey&&!ytKey?' Your Gemini key works too if you turn the API on in its project.':'')),
     h('div',{style:{display:'flex',gap:8,marginTop:10}},
       h('input',{value:keyIn,onChange:e=>setKeyIn(e.target.value),placeholder:'API key — AIza…',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,
-        style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:10,border:'1px solid '+T.hair,background:T.search||T.bg,color:T.fg,fontSize:13.5,fontFamily:'ui-monospace,monospace'}}),
+        style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:skR(10),border:'1px solid '+T.hair,background:T.search||T.bg,color:T.fg,fontSize:13.5,fontFamily:'ui-monospace,monospace'}}),
       btn('Save',saveKey,true)));
   const showKeyCard=!tryKey||editKey||(yt.err&&/key|API v3/i.test(yt.err));
   return h(Fragment,null,
     /* AI briefing */
-    head('✦ AI briefing · '+(region==='global'?'World':'India'),h('button',{onClick:askAi,disabled:aiBusy,className:'act95',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,
+    head('✦ AI briefing · '+(region==='global'?'World':'India'),h('button',{onClick:askAi,disabled:aiBusy,className:'act95',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:skR(14),fontSize:12.5,fontWeight:700,
       background:aiKeyed(S)?(dk?'#fff':T.fg):A(T.fg,.07),color:aiKeyed(S)?(dk?'#111':T.bg):T.fg,opacity:aiBusy?.6:1}},aiBusy?'Thinking…':ai?'↻ Refresh':'✦ Ask AI')),
-    h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:14,background:T.card}},
+    h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:skR(14),background:T.card}},
       aiErr?h('div',{style:{fontSize:13.5,color:T.danger||'#c2410c',lineHeight:1.45}},aiErr)
       :ai?h(Fragment,null,
         ai.summary?h('div',{style:{fontSize:15,lineHeight:1.55,color:T.fg}},ai.summary):null,
@@ -405,17 +405,17 @@ function RegionTrends({T,S,region,onSetting,onOpen,onWatch,isDone,feedPosts,like
       gt.busy?h('span',{style:{fontSize:12,fontWeight:700}},'Loading…'):(Icons.refresh?Icons.refresh(16):'↻'))),
     gt.err&&!sList.length?h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub,lineHeight:1.5}},'Couldn’t reach Google Trends right now. Tap ↻ to try again; the GitHub feed job also fetches it every few minutes, so it usually comes back on the next refresh.')
     :sList.length?h('div',{style:{borderTop:'1px solid '+T.hair}},sShown.map(sRow),
-      sList.length>12?h('button',{onClick:()=>setMoreS(!moreS),className:'act95',style:{display:'block',margin:'10px auto 0',padding:'8px 16px',borderRadius:16,fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
+      sList.length>12?h('button',{onClick:()=>setMoreS(!moreS),className:'act95',style:{display:'block',margin:'10px auto 0',padding:'8px 16px',borderRadius:skR(16),fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
         moreS?'Show fewer':'Show more ('+(Math.min(sList.length,40)-12)+')'):null)
     :h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub}},'Loading what people are searching…'),
     /* videos */
     head('Trending on YouTube'+(region==='global'?' · world':' · India'),tryKey&&!showKeyCard?h('button',{onClick:()=>setEditKey(true),className:'act95',style:{fontSize:12,fontWeight:700,color:T.sub}},'Key'):null),
     tryKey?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',padding:'0 16px 8px'}},YT_CATS.map(([k,l])=>h('button',{key:k||'all',onClick:()=>{if(k!==cat){vibrate&&vibrate(5);setCat(k)}},className:'act95',
-      style:{flexShrink:0,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,background:cat===k?T.fg:T.card,color:cat===k?T.bg:T.fg}},l))):null,
+      style:{flexShrink:0,padding:'6px 11px',borderRadius:skR(14),fontSize:12.5,fontWeight:700,background:cat===k?T.fg:T.card,color:cat===k?T.bg:T.fg}},l))):null,
     showKeyCard?keyCard:null,
     tryKey&&!showKeyCard?(yt.err&&!posts.length?h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub,lineHeight:1.5}},yt.err+'.')
       :posts.length?h(Fragment,null,vShown.map((p,i)=>vRow(p,i)),
-        posts.length>15?h('button',{onClick:()=>setMoreV(!moreV),className:'act95',style:{display:'block',margin:'6px auto 0',padding:'8px 16px',borderRadius:16,fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
+        posts.length>15?h('button',{onClick:()=>setMoreV(!moreV),className:'act95',style:{display:'block',margin:'6px auto 0',padding:'8px 16px',borderRadius:skR(16),fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
           moreV?'Show fewer':'Show more ('+(posts.length-15)+')'):null)
       :h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub}},'Loading trending videos…')):null,
     h('div',{style:{padding:'18px 16px 8px',fontSize:11.5,color:T.sub,lineHeight:1.5}},
@@ -534,13 +534,13 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
   const HOT='#ff5a36',UP='#1f9d55';
   const head=(t,right)=>h('div',{style:{display:'flex',alignItems:'center',gap:8,padding:'18px 16px 8px'}},
     h('span',{style:{flex:1,fontSize:13,fontWeight:800,letterSpacing:'.04em',textTransform:'uppercase',color:T.sub}},t),right||null);
-  const seg=(opts,val,set)=>h('div',{style:{display:'flex',padding:3,borderRadius:12,background:A(T.fg,.07),gap:2}},
+  const seg=(opts,val,set)=>h('div',{style:{display:'flex',padding:3,borderRadius:skR(12),background:A(T.fg,.07),gap:2}},
     opts.map(([k,l])=>h('button',{key:k,onClick:()=>{if(k!==val){vibrate&&vibrate(5);set(k)}},'aria-pressed':val===k,className:'act95',
-      style:{padding:'6px 11px',borderRadius:9,fontSize:12.5,fontWeight:700,background:val===k?T.bg:'transparent',color:val===k?T.fg:T.sub,
+      style:{padding:'6px 11px',borderRadius:skR(9),fontSize:12.5,fontWeight:700,background:val===k?T.bg:'transparent',color:val===k?T.fg:T.sub,
         boxShadow:val===k?'0 1px 3px rgba(0,0,0,.12)':'none',whiteSpace:'nowrap'}},l)));
   const Ava=({it,size})=>h('span',{style:{display:'flex',width:size,height:size,borderRadius:'50%',overflow:'hidden',flexShrink:0,background:'#888',alignItems:'center',justifyContent:'center',color:'#fff',fontWeight:800,fontSize:size*.4}},
     typeof AvatarPic==='function'?h(AvatarPic,{it,fallback:nameOf(it).replace(/^@/,'').charAt(0).toUpperCase()}):nameOf(it).charAt(0));
-  const tile=(label,value,sub)=>h('div',{style:{flex:'1 0 120px',minWidth:120,padding:'12px 13px',borderRadius:14,background:T.card}},
+  const tile=(label,value,sub)=>h('div',{style:{flex:'1 0 120px',minWidth:120,padding:'12px 13px',borderRadius:skR(14),background:T.card}},
     h('div',{style:{fontSize:11.5,fontWeight:700,color:T.sub,letterSpacing:'.02em'}},label),
     h('div',{style:{fontSize:22,fontWeight:800,color:T.fg,marginTop:3,letterSpacing:'-.02em'}},value),
     sub?h('div',{style:{fontSize:11.5,color:T.sub,marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},sub):null);
@@ -551,7 +551,7 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
   const row=(p,i,from)=>{const th=thumbOf(p),done=isDone(p);
     return h('button',{key:p.e.url,onClick:()=>play(p,from),className:'act98',style:{display:'flex',gap:12,width:'100%',textAlign:'left',padding:'10px 16px',alignItems:'flex-start',opacity:done?.62:1}},
       h('span',{style:{width:22,flexShrink:0,fontSize:17,fontWeight:800,color:i<3?HOT:T.sub,paddingTop:2,textAlign:'center'}},i+1),
-      th?h('span',{style:{position:'relative',flexShrink:0,width:isShort(p)?62:112,height:isShort(p)?96:63,borderRadius:10,overflow:'hidden',background:A(T.fg,.08)}},
+      th?h('span',{style:{position:'relative',flexShrink:0,width:isShort(p)?62:112,height:isShort(p)?96:63,borderRadius:skR(10),overflow:'hidden',background:A(T.fg,.08)}},
         h('img',{src:th,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.visibility='hidden'},style:{width:'100%',height:'100%',objectFit:'cover',display:'block'}}),
         !done&&p.isNew?h('span',{style:{position:'absolute',top:5,left:5,width:8,height:8,borderRadius:4,background:'#4a7fd4',boxShadow:'0 0 0 2px #fff'}}):null):null,
       h('span',{style:{flex:1,minWidth:0,display:'block'}},
@@ -573,23 +573,23 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
   const pick=v=>{vibrate&&vibrate(5);setScope(v);if(region!=='mine')setRegion('mine')};
   const chip=(k,label,icon)=>{const on=region==='mine'&&(k==='all'?!grp&&!useFav:k===scope);
     return h('button',{key:k,onClick:()=>pick(k),'aria-pressed':on,className:'act95',
-      style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 13px',borderRadius:17,fontSize:13.5,fontWeight:650,whiteSpace:'nowrap',
+      style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 13px',borderRadius:skR(17),fontSize:13.5,fontWeight:650,whiteSpace:'nowrap',
         background:on?(dk?'#fff':T.fg):T.card,color:on?(dk?'#111':T.bg):T.fg}},icon||null,label)};
   const filtLit=offOn.length>0||win!=='24h'||region!=='mine';
-  const box=on=>on?h('span',{style:{width:22,height:22,borderRadius:6,background:'#0a84ff',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.check(14))
-    :h('span',{style:{width:22,height:22,borderRadius:6,boxShadow:'inset 0 0 0 2px '+A(T.fg,.35),flexShrink:0}});
+  const box=on=>on?h('span',{style:{width:22,height:22,borderRadius:skR(6),background:'#0a84ff',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.check(14))
+    :h('span',{style:{width:22,height:22,borderRadius:skR(6),boxShadow:'inset 0 0 0 2px '+A(T.fg,.35),flexShrink:0}});
   const lbl=t=>h('div',{style:{fontSize:11,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.05em',padding:'10px 10px 6px'}},t);
   const filterMenu=filt?h(Fragment,null,
     h('div',{onClick:()=>setFilt(false),style:{position:'fixed',inset:0,zIndex:40,background:'rgba(0,0,0,.35)'}}),
     h('div',{role:'menu',style:{position:'absolute',left:12,top:48,zIndex:41,width:300,maxWidth:'calc(100vw - 24px)',maxHeight:'70vh',overflowY:'auto',background:T.sheet||T.card,
-        border:'1px solid '+A(T.fg,.12),borderRadius:16,padding:6,boxShadow:'0 20px 50px rgba(0,0,0,.5)'}},
+        border:'1px solid '+A(T.fg,.12),borderRadius:skR(16),padding:6,boxShadow:'0 20px 50px rgba(0,0,0,.5)'}},
       h('div',{style:{display:'flex',alignItems:'center',paddingRight:6}},
         h('div',{style:{flex:1}},lbl('Platforms · pick any')),
         offOn.length?h('button',{onClick:()=>setOff([]),className:'act95',style:{fontSize:12.5,fontWeight:700,color:T.accent||'#0a84ff'}},'Select all'):null),
       apps.map(k=>{const on=!offOn.includes(k);
         return h('button',{key:k,role:'menuitemcheckbox','aria-checked':on,onClick:()=>{vibrate&&vibrate(5);setOff(on?offOn.concat([k]):offOn.filter(x=>x!==k))},className:'act98',
-          style:{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'8px 10px',borderRadius:9,textAlign:'left',color:on?T.fg:T.sub}},
-          h('span',{style:{width:28,height:28,borderRadius:14,display:'flex',alignItems:'center',justifyContent:'center',background:A(T.fg,.08),flexShrink:0}},appIcon(k,16)),
+          style:{display:'flex',alignItems:'center',gap:10,width:'100%',padding:'8px 10px',borderRadius:skR(9),textAlign:'left',color:on?T.fg:T.sub}},
+          h('span',{style:{width:28,height:28,borderRadius:skR(14),display:'flex',alignItems:'center',justifyContent:'center',background:A(T.fg,.08),flexShrink:0}},appIcon(k,16)),
           h('span',{style:{flex:1,fontSize:14.5,fontWeight:600}},appLabel(k)),box(on))}),
       lbl('Sort'),h('div',{style:{padding:'0 6px'}},seg(SORTS,sort,setSort)),
       lbl('Time'),h('div',{style:{padding:'0 6px'}},seg(WINDOWS.map(w=>[w[0],w[1]]),win,setWin)),
@@ -598,7 +598,7 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
   const controls=h('div',{style:{position:'relative'}},
     h('div',{style:{display:'flex',alignItems:'center',gap:8,padding:'10px 16px 2px'}},
       h('button',{onClick:()=>{vibrate&&vibrate(5);setFilt(!filt)},'aria-label':'Filter','aria-expanded':filt,className:'act90',
-        style:{position:'relative',flexShrink:0,width:40,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',zIndex:filt?42:'auto',
+        style:{position:'relative',flexShrink:0,width:40,height:34,borderRadius:skR(17),display:'flex',alignItems:'center',justifyContent:'center',zIndex:filt?42:'auto',
           background:filt?(dk?'#fff':T.fg):T.card,color:filt?(dk?'#111':T.bg):T.fg}},Icons.filter(17),
         filtLit&&!filt?h('span',{style:{position:'absolute',top:3,right:6,width:8,height:8,borderRadius:4,background:T.accent||'#0a84ff'}}):null),
       h('div',{className:'sx',style:{flex:1,minWidth:0,display:'flex',gap:7,overflowX:'auto'}},
@@ -610,7 +610,7 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
           region!=='mine'?'':offOn.length?(apps.length-offOn.length)+' of '+apps.length+' platforms':'',
           region==='mine'&&sort!=='trend'?'by '+(SORTS.find(x=>x[0]===sort)||[0,''])[1].toLowerCase():''].filter(Boolean).join(' · ')),
       region==='mine'&&!empty?h('button',{onClick:()=>{vibrate&&vibrate(5);setIns(true)},className:'act95',
-        style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:30,padding:'0 12px',borderRadius:15,background:T.card,color:T.fg,fontSize:12.5,fontWeight:700}},
+        style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:30,padding:'0 12px',borderRadius:skR(15),background:T.card,color:T.fg,fontSize:12.5,fontWeight:700}},
         typeof Icons.chart==='function'?Icons.chart(14):null,'Insights'):null),
     filterMenu);
   const shown=more?list.slice(0,60):list.slice(0,15);
@@ -625,9 +625,9 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
           tile('Fastest',data.fastest?fmtN(data.fastest.vph)+'/hr':'—',data.fastest?nameOf(data.fastest.it):'views per hour'),
           tile('Hot topics',String(data.topics.length),data.topics[0]?'Top: '+data.topics[0].term:'none yet')),
         /* AI briefing */
-        head('✦ AI briefing',h('button',{onClick:askAi,disabled:aiBusy,className:'act95',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:14,fontSize:12.5,fontWeight:700,
+        head('✦ AI briefing',h('button',{onClick:askAi,disabled:aiBusy,className:'act95',style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:skR(14),fontSize:12.5,fontWeight:700,
           background:aiKeyed(S)?(dk?'#fff':T.fg):A(T.fg,.07),color:aiKeyed(S)?(dk?'#111':T.bg):T.fg,opacity:aiBusy?.6:1}},aiBusy?'Thinking…':ai?'↻ Refresh':'✦ Ask AI')),
-        h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:14,background:T.card}},
+        h('div',{style:{margin:'0 16px',padding:'13px 15px',borderRadius:skR(14),background:T.card}},
           aiErr?h('div',{style:{fontSize:13.5,color:T.danger||'#c2410c',lineHeight:1.45}},aiErr)
           :ai?h(Fragment,null,
             ai.summary?h('div',{style:{fontSize:15,lineHeight:1.55,color:T.fg}},ai.summary):null,
@@ -644,7 +644,7 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
         data.topics.length?h(Fragment,null,head('Hot topics',topic?h('button',{onClick:()=>setTopic(''),className:'act95',style:{fontSize:12.5,fontWeight:700,color:T.accent||T.fg}},'Show all ✕'):null),
           h('div',{style:{display:'flex',flexWrap:'wrap',gap:7,padding:'0 16px'}},data.topics.slice(0,6).map(t=>{const on=topic===t.term;
             return h('button',{key:t.term,onClick:()=>{vibrate&&vibrate(5);setTopic(on?'':t.term);setIns(false)},'aria-pressed':on,className:'act95',
-              style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:16,fontSize:13,fontWeight:700,
+              style:{display:'flex',alignItems:'center',gap:6,padding:'6px 11px',borderRadius:skR(16),fontSize:13,fontWeight:700,
                 background:on?HOT:A(HOT,dk?.16:.09),color:on?'#fff':T.fg}},
               h('span',null,t.term),
               null)}))):null,
@@ -663,7 +663,7 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
         /* recommended */
         data.recs.length?h(Fragment,null,head('Recommended for you'),
           h('div',{className:'sx',style:{display:'flex',gap:10,overflowX:'auto',padding:'0 16px 4px'}},data.recs.map(({p,why})=>{const th=thumbOf(p);
-            return h('button',{key:p.e.url,onClick:()=>play(p,data.recs.map(r=>r.p)),className:'act95',style:{flexShrink:0,width:200,textAlign:'left',borderRadius:14,overflow:'hidden',background:T.card,display:'flex',flexDirection:'column'}},
+            return h('button',{key:p.e.url,onClick:()=>play(p,data.recs.map(r=>r.p)),className:'act95',style:{flexShrink:0,width:200,textAlign:'left',borderRadius:skR(14),overflow:'hidden',background:T.card,display:'flex',flexDirection:'column'}},
               th?h('img',{src:th,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.currentTarget.style.visibility='hidden'},style:{width:'100%',height:112,objectFit:'cover',display:'block',background:A(T.fg,.08)}}):null,
               h('span',{style:{padding:'9px 10px 10px',display:'block'}},
                 h('span',{style:{display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden',fontSize:13.5,fontWeight:700,lineHeight:1.3,color:T.fg}},titleOf(p)),
@@ -672,15 +672,15 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
           data.prof.doneN<3?h(Fragment,null,head('Recommended for you'),h('div',{style:{padding:'0 16px',fontSize:13.5,color:T.sub,lineHeight:1.5}},'Recommendations appear as you watch and finish posts.')):null,
         /* suggestions */
         tips.length?h(Fragment,null,head('Suggestions'),
-          tips.map(t=>h('div',{key:t.k,style:{display:'flex',alignItems:'center',gap:11,margin:'0 16px 8px',padding:'11px 12px',borderRadius:14,background:T.card}},
-            t.it?h(Ava,{it:t.it,size:34}):h('span',{style:{display:'flex',width:34,height:34,borderRadius:17,alignItems:'center',justifyContent:'center',background:A(HOT,.12),color:HOT,flexShrink:0}},(Icons[t.icon]||Icons.bolt)(18)),
+          tips.map(t=>h('div',{key:t.k,style:{display:'flex',alignItems:'center',gap:11,margin:'0 16px 8px',padding:'11px 12px',borderRadius:skR(14),background:T.card}},
+            t.it?h(Ava,{it:t.it,size:34}):h('span',{style:{display:'flex',width:34,height:34,borderRadius:skR(17),alignItems:'center',justifyContent:'center',background:A(HOT,.12),color:HOT,flexShrink:0}},(Icons[t.icon]||Icons.bolt)(18)),
             h('div',{style:{flex:1,minWidth:0,fontSize:13.5,lineHeight:1.4,color:T.fg}},t.text),
-            h('button',{onClick:()=>runTip(t),className:'act95',style:{flexShrink:0,padding:'7px 12px',borderRadius:12,background:T.fg,color:T.bg,fontSize:12.5,fontWeight:700}},t.act),
+            h('button',{onClick:()=>runTip(t),className:'act95',style:{flexShrink:0,padding:'7px 12px',borderRadius:skR(12),background:T.fg,color:T.bg,fontSize:12.5,fontWeight:700}},t.act),
             h('button',{onClick:()=>dismiss(t.k),'aria-label':'Dismiss suggestion',className:'act90',style:{display:'flex',padding:3,color:T.sub,flexShrink:0}},Icons.x(14))))):null,
         h('div',{style:{padding:'18px 16px 8px',fontSize:11.5,color:T.sub,lineHeight:1.5}},
           'Views come from YouTube’s feeds and update with every refresh; growth (▲) is measured on this device between refreshes. Other apps’ posts trend by topic and freshness.'))):null;
   return h('div',{className:'sy',style:{position:'absolute',inset:0,overflowY:'auto',WebkitOverflowScrolling:'touch',
-      padding:(typeof padTop==='string'?padTop:'calc('+padTop+'px + env(safe-area-inset-top))')+' 0 '+padBottom,background:T.bg,color:T.fg}},
+      padding:(typeof padTop==='string'?padTop:'calc('+padTop+'px + env(safe-area-inset-top))')+' 0 '+padBottom,background:T.bgFx,color:T.fg}},
     h('div',{style:{maxWidth:640,margin:'0 auto'}},
       /* controls (option A): ☰ filter · All · your groups · ♥ Favorites, and a line saying what the filter is set to */
       controls,
@@ -691,9 +691,9 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
           h('div',{style:{fontSize:14,color:T.sub,lineHeight:1.5}},'No posts in the '+windowLabel.replace(/^the /,'')+(useFav?' from your favorites':grp?' in '+grp.name:'')+(offOn.length?' on the platforms you picked':'')+'. Try a longer period'+(useFav||grp?' or All':'')+(offOn.length?', turn platforms back on in the filter':'')+', or refresh My Routine.'))
       :h(Fragment,null,
         /* trending list */
-        sel?h('div',{style:{display:'flex',padding:'8px 16px 0'}},h('button',{onClick:()=>setTopic(''),className:'act95',style:{display:'flex',alignItems:'center',gap:6,height:30,padding:'0 12px',borderRadius:15,background:HOT,color:'#fff',fontSize:12.5,fontWeight:700}},'Topic · '+sel.term,Icons.x(12))):h('div',{style:{height:6}}),
+        sel?h('div',{style:{display:'flex',padding:'8px 16px 0'}},h('button',{onClick:()=>setTopic(''),className:'act95',style:{display:'flex',alignItems:'center',gap:6,height:30,padding:'0 12px',borderRadius:skR(15),background:HOT,color:'#fff',fontSize:12.5,fontWeight:700}},'Topic · '+sel.term,Icons.x(12))):h('div',{style:{height:6}}),
         list.length?h(Fragment,null,shown.map((p,i)=>row(p,i)),
-            list.length>15?h('button',{onClick:()=>setMore(!more),className:'act95',style:{display:'block',margin:'6px auto 0',padding:'8px 16px',borderRadius:16,fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
+            list.length>15?h('button',{onClick:()=>setMore(!more),className:'act95',style:{display:'block',margin:'6px auto 0',padding:'8px 16px',borderRadius:skR(16),fontSize:13,fontWeight:700,background:A(T.fg,.07),color:T.fg}},
               more?'Show fewer':'Show more ('+(Math.min(list.length,60)-15)+')'):null)
           :h('div',{style:{padding:'4px 16px',fontSize:13.5,color:T.sub}},sort==='trend'?'No posts here.':'No view counts in this period. Views come from YouTube videos.')),
       insightsEl));

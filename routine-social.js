@@ -94,7 +94,7 @@ function CaptionSheet({T,p,note,onNote,onOpen,onClose}){
       h('button',{onClick:()=>{save();onOpen(p)},className:'act95',style:{marginTop:10,fontSize:13,fontWeight:650,color:T.accent}},'Open post →'),
       h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub,margin:'18px 0 6px'}},'Your notes'),
       h('textarea',{value:t,onChange:x=>setT(x.target.value),onBlur:save,rows:4,placeholder:'Private notes on this post — only on this phone',
-        style:{width:'100%',boxSizing:'border-box',padding:'11px 13px',borderRadius:12,border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:15,fontFamily:UIF,resize:'vertical'}}),
+        style:{width:'100%',boxSizing:'border-box',padding:'11px 13px',borderRadius:skR(12),border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:15,fontFamily:UIF,resize:'vertical'}}),
       h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:8}},pl.label+' comments and likes need your account, so they stay in the '+pl.label+' app.')));
 }
 const aboutCache=new Map();
@@ -124,17 +124,17 @@ function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn,onSha
         :h('div',{style:{fontSize:13,color:T.sub,lineHeight:1.5,margin:'0 2px'}},'Turn on AI in Settings → AI Assistant for a quick summary of each post.'),
       ans.map((x,i)=>h('div',{key:i,style:{marginTop:12}},h('div',{style:{fontSize:13,fontWeight:700,color:T.sub}},x.q),h('div',{className:'bkai',style:{fontSize:14.5,lineHeight:1.5},dangerouslySetInnerHTML:{__html:md(x.a)}}))),
       busy&&sum?h('div',{style:{display:'flex',alignItems:'center',gap:8,color:T.sub,fontSize:13,marginTop:10}},h(Spinner,{T,size:13}),busy):null,
-      h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'14px 0 14px',padding:'4px 4px 4px 14px',borderRadius:22,background:T.card}},
+      h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'14px 0 14px',padding:'4px 4px 4px 14px',borderRadius:skR(22),background:T.card}},
         h('span',{style:{display:'flex',color:'#a855f7'}},Icons.ai(17)),
         h('input',{value:q,onChange:x=>setQ(x.target.value),onKeyDown:x=>{if(x.key==='Enter')ask()},placeholder:'Ask about this post…',enterKeyHint:'send',style:{flex:1,minWidth:0,border:'none',background:'transparent',color:T.fg,fontSize:15.5,outline:'none',padding:'8px 0'}}),
-        h('button',{onClick:ask,'aria-label':'Ask',className:'act90',style:{width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',color:q.trim()?T.fg:T.sub}},Icons.send(16))),
-      h('div',{style:{borderRadius:14,background:T.card,overflow:'hidden'}},
+        h('button',{onClick:ask,'aria-label':'Ask',className:'act90',style:{width:34,height:34,borderRadius:skR(17),display:'flex',alignItems:'center',justifyContent:'center',color:q.trim()?T.fg:T.sub}},Icons.send(16))),
+      h('div',{style:{borderRadius:skR(14),background:T.card,overflow:'hidden'}},
         onCaption?row(SI.comment(19),'Caption & notes',()=>{onClose();onCaption(p)}):null,
         onShare?row(SI.send(19),'Share',()=>{onClose();onShare(p)}):null,
         row(Icons.external?Icons.external(19):Icons.globe(19),'Open in '+(pl.label||'the app'),()=>{onClose();openExternalUrl(e.url)}),
         row(Icons.globe(19),'View here',()=>{onClose();onOpen(p)}),
         row(Icons.download(19),saved?'Saved to library':'Save to library',()=>{if(!saved)onSave(p);onClose()})),
-      h('div',{style:{borderRadius:14,background:T.card,overflow:'hidden',marginTop:10}},
+      h('div',{style:{borderRadius:skR(14),background:T.card,overflow:'hidden',marginTop:10}},
         row(Icons.copy(19),'Copy link',()=>{try{navigator.clipboard.writeText(e.url)}catch(x){}toastFn&&toastFn('Link copied');onClose()}),
         row(Icons.checkCircle?Icons.checkCircle(19,done):SI.done(19,false),done?'Mark as not done':'Mark as done',()=>{onDone(p);onClose()}))));
 }
@@ -162,9 +162,9 @@ function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUr
   const close=()=>{if(artOn&&onArticle)onArticle(null);onClose()};
   /* YouTube Music style: no capsule; the open tab sits on a soft pill, the other is a dimmer icon */
   const tabBtn=(on,icon,label,fn)=>h('button',{onClick:fn,role:'tab','aria-selected':on,'aria-label':label,className:'act95',
-    style:{width:58,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',opacity:on?1:.55,
+    style:{width:58,height:38,borderRadius:skR(19),display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',opacity:on?1:.55,
       background:on?'rgba(255,255,255,.13)':'transparent',transition:'background 200ms, opacity 200ms'}},icon);
-  const iconBtn={width:42,height:42,borderRadius:21,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',flexShrink:0};
+  const iconBtn={width:42,height:42,borderRadius:skR(21),display:'flex',alignItems:'center',justifyContent:'center',color:'#fff',flexShrink:0};
   const doneIcon=curDone
     ?h('svg',{width:25,height:25,viewBox:'0 0 24 24','aria-hidden':true},h('circle',{cx:12,cy:12,r:10,fill:'#3ddc84'}),h('path',{d:'M7.6 12.3l3 3 5.8-6',fill:'none',stroke:'#05210f',strokeWidth:2.2,strokeLinecap:'round',strokeLinejoin:'round'}))
     :h('svg',{width:25,height:25,viewBox:'0 0 24 24','aria-hidden':true},h('circle',{cx:12,cy:12,r:9.2,fill:'none',stroke:'currentColor',strokeWidth:1.7}),h('path',{d:'M7.8 12.3l2.9 2.9 5.5-5.7',fill:'none',stroke:'currentColor',strokeWidth:1.9,strokeLinecap:'round',strokeLinejoin:'round'}));
@@ -198,18 +198,18 @@ function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUr
           playing===i&&vs?h('video',{src:vs,autoPlay:true,controls:true,playsInline:true,onError:()=>{setVidFail(f=>Object.assign({},f,{[e.url]:1}));setPlaying(null);setOnlyApp(i)},
             style:Object.assign({},box,{objectFit:'contain',background:'#000'})}):
           playing===i&&emb?h('iframe',{src:emb,sandbox:'allow-scripts allow-same-origin allow-presentation',allow:'autoplay; encrypted-media; picture-in-picture; fullscreen',allowFullScreen:true,style:Object.assign({},box,{border:0,background:'#000'})}):
-          h(Fragment,null,onlyApp===i?h('div',{style:{position:'absolute',left:12,right:12,bottom:'calc(160px + env(safe-area-inset-bottom))',zIndex:3,display:'flex',alignItems:'center',gap:10,padding:'9px 10px 9px 14px',borderRadius:16,background:'rgba(0,0,0,.72)',backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},
+          h(Fragment,null,onlyApp===i?h('div',{style:{position:'absolute',left:12,right:12,bottom:'calc(160px + env(safe-area-inset-bottom))',zIndex:3,display:'flex',alignItems:'center',gap:10,padding:'9px 10px 9px 14px',borderRadius:skR(16),background:'rgba(0,0,0,.72)',backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},
             h('div',{style:{flex:1,minWidth:0,fontSize:13,lineHeight:1.35}},h('b',null,'Plays only in Instagram'),h('br'),h('span',{style:{opacity:.7}},vidFail[e.url]&&macVs?'Your Mac couldn’t get this one.':'Turn on your Mac to watch reels here.')),
-            h('button',{onClick:()=>{setOnlyApp(-1);onAction('open',p)},className:'act95',style:{padding:'9px 14px',borderRadius:20,background:'#fff',color:'#000',fontWeight:700,fontSize:13.5}},'▶ Watch'),
+            h('button',{onClick:()=>{setOnlyApp(-1);onAction('open',p)},className:'act95',style:{padding:'9px 14px',borderRadius:skR(20),background:'#fff',color:'#000',fontWeight:700,fontSize:13.5}},'▶ Watch'),
             h('button',{onClick:()=>setOnlyApp(-1),'aria-label':'Close',style:{color:'#fff',opacity:.7,display:'flex',padding:4}},Icons.x(16))):null,
           h('button',{onClick:startPlay,'aria-label':'Play',style:Object.assign({},box,{display:'flex',alignItems:'center',justifyContent:'center',padding:'0 18px'})},
-            near&&e.thumb?h('img',{src:e.thumb,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',left:18,right:18,top:0,bottom:0,width:'calc(100% - 36px)',height:'100%',objectFit:'contain',borderRadius:14}}):null,
-            h('span',{style:{position:'relative',width:72,height:72,borderRadius:36,background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)',WebkitBackdropFilter:'blur(8px)'}},Icons.play(30,true)))),
+            near&&e.thumb?h('img',{src:e.thumb,alt:'',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{position:'absolute',left:18,right:18,top:0,bottom:0,width:'calc(100% - 36px)',height:'100%',objectFit:'contain',borderRadius:skR(14)}}):null,
+            h('span',{style:{position:'relative',width:72,height:72,borderRadius:skR(36),background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(8px)',WebkitBackdropFilter:'blur(8px)'}},Icons.play(30,true)))),
           /* account + caption (Done and More are in the top bar) */
           h('div',{style:{position:'absolute',left:0,right:0,bottom:'calc(26px + env(safe-area-inset-bottom))',padding:'0 18px',zIndex:2}},
             h('div',{style:{display:'flex',alignItems:'center',gap:9}},h(Avatar,{it,size:28}),
               h('span',{style:{fontSize:14.5,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
-              pl.label?h('span',{style:{fontSize:11.5,padding:'2px 7px',borderRadius:6,border:'1px solid '+P.a(.5),fontWeight:600,flexShrink:0}},pl.label):null),
+              pl.label?h('span',{style:{fontSize:11.5,padding:'2px 7px',borderRadius:skR(6),border:'1px solid '+P.a(.5),fontWeight:600,flexShrink:0}},pl.label):null),
             cap?h('button',{onClick:()=>more&&i===idx?onAction('caption',p):setMore(true),style:{display:'block',textAlign:'left',color:P.fg,fontSize:14,lineHeight:1.42,marginTop:9,width:'100%'}},
               more&&i===idx?h('span',{style:{display:'-webkit-box',WebkitLineClamp:7,WebkitBoxOrient:'vertical',overflow:'hidden'}},cap)
                 :h(Fragment,null,cap.length>90?cap.slice(0,88).replace(/\s+\S*$/,'')+'… ':cap+' ',cap.length>90?h('span',{style:{opacity:.6}},'more'):null)):null,
@@ -227,12 +227,12 @@ function FeedSetup({T,platform,accounts,onAutoFeed,onSetFeed,onProfile,onClose,t
   /* free platforms: accounts with no feed yet; bridged ones: accounts the free bridge isn't bringing posts for */
   const waiting=accounts.filter(a=>free?!a.feed:!a.entries);
   const connect=a=>{if(!window.openFeedConnect)return;const ids=(a?(waiting.some(x=>x.it.id===a.it.id)?waiting:[a]):waiting).map(x=>x.it.id);window.openFeedConnect(ids,a&&a.it.id);onClose&&onClose()};
-  const pill=(label,fn,primary,key)=>h('button',{key,onClick:fn,className:'act95',style:{padding:'8px 12px',borderRadius:16,fontSize:13,fontWeight:650,background:primary?T.fg:T.card,color:primary?T.bg:T.fg}},label);
+  const pill=(label,fn,primary,key)=>h('button',{key,onClick:fn,className:'act95',style:{padding:'8px 12px',borderRadius:skR(16),fontSize:13,fontWeight:650,background:primary?T.fg:T.card,color:primary?T.bg:T.fg}},label);
   return h(Sheet,{T,onClose,title:'New posts from '+pl.label,z:74,maxH:'88%'},
     h('div',{style:{padding:'0 18px 18px'}},
       h('div',{style:{fontSize:13,color:T.sub,lineHeight:1.5,marginBottom:10}},free?pl.label+' has free public feeds — turn one on per account to get New counts and posts here.':
         pl.label+' has no public feed, so your GitHub feed job makes one for each account for free (FxTwitter for X, RSS-Bridge, RSSHub), every 15 minutes, once your sources are synced. If '+pl.label+' blocks it for an account, add an RSS.app link as a backup. Without posts, the account still opens as a live profile.'),
-      !free&&waiting.length>1?h('button',{onClick:()=>connect(null),className:'act95',style:{width:'100%',padding:'12px',borderRadius:12,background:T.fg,color:T.bg,fontSize:14.5,fontWeight:650,marginBottom:6}},'Add RSS.app backup for '+waiting.length+' accounts'):null,
+      !free&&waiting.length>1?h('button',{onClick:()=>connect(null),className:'act95',style:{width:'100%',padding:'12px',borderRadius:skR(12),background:T.fg,color:T.bg,fontSize:14.5,fontWeight:650,marginBottom:6}},'Add RSS.app backup for '+waiting.length+' accounts'):null,
       accounts.map(a=>h('div',{key:a.it.id,style:{padding:'12px 0',borderTop:'1px solid '+T.hair}},
         h('div',{style:{display:'flex',alignItems:'center',gap:10}},h(Avatar,{it:a.it,size:30}),
           h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:14.5,fontWeight:650,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(a.it)),
@@ -272,7 +272,7 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
       !a.feed||!a.entries?h('span',{style:{fontSize:9.5,opacity:.55,marginTop:-3}},'profile'):null)};
   const acctOn=acct?accounts.find(a=>a.it.id===acct):null;
   /* the picked account's name on top of its posts: tap it for Subscribe / Unsubscribe */
-  const acctHead=acctOn&&onSubscribe?h('div',{style:{display:'flex',alignItems:'center',gap:10,margin:'0 12px 14px',padding:'8px 10px',borderRadius:14,background:P.card}},
+  const acctHead=acctOn&&onSubscribe?h('div',{style:{display:'flex',alignItems:'center',gap:10,margin:'0 12px 14px',padding:'8px 10px',borderRadius:skR(14),background:P.card}},
     h(Avatar,{it:acctOn.it,size:34}),
     h('button',{onClick:()=>setSubSheet(acctOn.it),className:'act98',style:{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:6,color:P.fg,textAlign:'left'}},
       h('span',{style:{fontSize:15.5,fontWeight:750,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(acctOn.it)),
@@ -296,21 +296,21 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
   const chipBg={background:'rgba(18,18,20,.6)'}; // no backdrop blur per card: it is what made long feeds stutter on iPhone
   const cardV=(p,i,{e,it,done,pl,vid,cap,note,exp})=>{
     const yt=/youtu/.test(e.url||'');
-    const chip=h('span',{style:Object.assign({position:'absolute',left:10,top:10,zIndex:2,display:'flex',alignItems:'center',gap:8,maxWidth:'calc(100% - 92px)',padding:'4px 12px 4px 4px',borderRadius:22},chipBg)},
+    const chip=h('span',{style:Object.assign({position:'absolute',left:10,top:10,zIndex:2,display:'flex',alignItems:'center',gap:8,maxWidth:'calc(100% - 92px)',padding:'4px 12px 4px 4px',borderRadius:skR(22)},chipBg)},
       h(Avatar,{it,size:24,ring:p.isNew&&!done}),
       h('span',{style:{minWidth:0,textAlign:'left',lineHeight:1.15}},
         h('span',{style:{display:'block',fontSize:13,fontWeight:700,color:'#fff',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
         h('span',{style:{display:'block',fontSize:10.5,color:'rgba(255,255,255,.75)',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},(yt?'YouTube':pl.label)+(e.publishedMs?' · '+ago(e.publishedMs):'')+(p.isNew&&!done?' · New':''))));
-    const tag=vid?h('span',{style:{position:'absolute',right:10,top:12,zIndex:2,padding:'3px 8px',borderRadius:8,fontSize:10.5,fontWeight:800,letterSpacing:'.04em',color:'#fff',background:yt?'rgba(220,38,38,.92)':'rgba(214,41,118,.92)'}},yt?(isShortEntry(e)?'SHORT':'VIDEO'):'REEL'):null;
-    const more=h('button',{onClick:ev=>{ev.stopPropagation();act('about',p)},'aria-label':'About this post',className:'act90',style:Object.assign({position:'absolute',right:10,bottom:10,zIndex:2,width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'},chipBg)},SI.dots(18));
+    const tag=vid?h('span',{style:{position:'absolute',right:10,top:12,zIndex:2,padding:'3px 8px',borderRadius:skR(8),fontSize:10.5,fontWeight:800,letterSpacing:'.04em',color:'#fff',background:yt?'rgba(220,38,38,.92)':'rgba(214,41,118,.92)'}},yt?(isShortEntry(e)?'SHORT':'VIDEO'):'REEL'):null;
+    const more=h('button',{onClick:ev=>{ev.stopPropagation();act('about',p)},'aria-label':'About this post',className:'act90',style:Object.assign({position:'absolute',right:10,bottom:10,zIndex:2,width:34,height:34,borderRadius:skR(17),display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'},chipBg)},SI.dots(18));
     const media=e.thumb?h('div',{role:'button',tabIndex:0,onClick:()=>vid?setReels(Math.max(0,videos.indexOf(p))):onOpen(p),style:{position:'relative',display:'block',width:'100%',background:'#111',cursor:'pointer'}},
         h('img',{src:e.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{display:'block',width:'100%',aspectRatio:yt&&!isShortEntry(e)?'16 / 9':vid?'4 / 5':'auto',maxHeight:'62vh',minHeight:170,objectFit:'cover'}}),
         h('span',{style:{position:'absolute',left:0,right:0,top:0,height:70,background:'linear-gradient(to bottom,rgba(0,0,0,.35),transparent)'}}),
         chip,tag,more,
-        vid?h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:58,height:58,borderRadius:29,background:'rgba(0,0,0,.38)',boxShadow:'0 0 0 1.5px rgba(255,255,255,.35) inset',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}},Icons.play(24,true)):null)
+        vid?h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:58,height:58,borderRadius:skR(29),background:'rgba(0,0,0,.38)',boxShadow:'0 0 0 1.5px rgba(255,255,255,.35) inset',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}},Icons.play(24,true)):null)
       :h('div',{role:'button',tabIndex:0,onClick:()=>onOpen(p),style:{position:'relative',display:'block',textAlign:'left',padding:'58px 18px 22px',background:P.text,color:P.fg,fontSize:17.5,lineHeight:1.45,fontWeight:500,whiteSpace:'pre-wrap',wordBreak:'break-word',cursor:'pointer'}},
         chip,more,h('span',{style:{display:'-webkit-box',WebkitLineClamp:8,WebkitBoxOrient:'vertical',overflow:'hidden'}},cap||e.title||'Post'));
-    return h('article',{key:e.url+i,className:'rt-card',style:{animationDelay:Math.min(i,5)*45+'ms',margin:'0 12px 16px',borderRadius:22,overflow:'hidden',background:P.card,boxShadow:P.dk?'none':'0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06)',opacity:done?.6:1,transition:'opacity 200ms'}},
+    return h('article',{key:e.url+i,className:'rt-card',style:{animationDelay:Math.min(i,5)*45+'ms',margin:'0 12px 16px',borderRadius:skR(22),overflow:'hidden',background:P.card,boxShadow:P.dk?'none':'0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.06)',opacity:done?.6:1,transition:'opacity 200ms'}},
       media,
       h('div',{style:{display:'flex',alignItems:'center',padding:'6px 8px 0'}},
         ib(SI.comment(23),'Caption and notes',()=>act('caption',p)),
@@ -325,11 +325,11 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
   };
   const card=(p,i)=>{
     const e=p.e,it=p.it,done=isDone(p),pl=PLAT[platformOf(it)]||{label:''},vid=isVideoPost(p),cap=captionOf(e),note=notesOf(e.url),exp=!!open[e.url];
-    if(p.card)return h('div',{key:'card'+it.id,style:{margin:'0 0 18px',padding:'14px',borderRadius:16,background:P.card,display:'flex',alignItems:'center',gap:12}},
+    if(p.card)return h('div',{key:'card'+it.id,style:{margin:'0 0 18px',padding:'14px',borderRadius:skR(16),background:P.card,display:'flex',alignItems:'center',gap:12}},
       h(Avatar,{it,size:40}),
       h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:14.5,fontWeight:700,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},displayName(it)),
         h('div',{style:{fontSize:12,color:P.a(.55),marginTop:2}},pl.label+' · no feed link yet — add one in Manage for new posts here')),
-      h('button',{onClick:()=>onOpen(p),className:'act95',style:{padding:'8px 12px',borderRadius:10,background:P.fg,color:P.bg,fontSize:13,fontWeight:700,flexShrink:0}},'View'));
+      h('button',{onClick:()=>onOpen(p),className:'act95',style:{padding:'8px 12px',borderRadius:skR(10),background:P.fg,color:P.bg,fontSize:13,fontWeight:700,flexShrink:0}},'View'));
     if(look==='cards')return cardV(p,i,{e,it,done,pl,vid,cap,note,exp});
     return h('article',{key:e.url+i,style:{marginBottom:22,opacity:done?.62:1,transition:'opacity 200ms'}},
       h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'0 12px 8px'}},
@@ -342,7 +342,7 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
           h('img',{src:e.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:x=>{x.target.style.display='none'},style:{display:'block',width:'100%',aspectRatio:vid?'4 / 5':'auto',maxHeight:'68vh',minHeight:180,objectFit:'cover'}}),
           vid?h(Fragment,null,
             h('span',{style:{position:'absolute',right:10,top:10,display:'flex',color:'#fff',filter:'drop-shadow(0 1px 3px rgba(0,0,0,.6))'}},SI.reel(22)),
-            h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:62,height:62,borderRadius:31,background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}},Icons.play(26,true))):null)
+            h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:62,height:62,borderRadius:skR(31),background:'rgba(0,0,0,.45)',display:'flex',alignItems:'center',justifyContent:'center',color:'#fff'}},Icons.play(26,true))):null)
         :h('button',{onClick:()=>onOpen(p),style:{display:'block',width:'100%',textAlign:'left',padding:'22px 18px',background:P.text,color:P.fg,fontSize:18,lineHeight:1.45,fontWeight:500,whiteSpace:'pre-wrap',wordBreak:'break-word'}},
           h('span',{style:{display:'-webkit-box',WebkitLineClamp:8,WebkitBoxOrient:'vertical',overflow:'hidden'}},cap||e.title||'Post')),
       h('div',{style:{display:'flex',alignItems:'center',padding:'4px 6px 0'}},
@@ -365,8 +365,8 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
         acctHead,
         needFeed.length&&onSetFeed?h('button',{onClick:()=>onFixFeeds?onFixFeeds():setSetup(true),style:{display:'block',margin:'0 14px 14px',fontSize:12.5,color:P.a(.6),textAlign:'left'}},
           needFeed.length+' of '+liveN+' account'+(liveN>1?'s':'')+' show'+(needFeed.length===1?'s':'')+' only a live profile · ',h('span',{style:{color:P.fg,fontWeight:650,textDecoration:'underline'}},'Get new posts')):null,
-        videos.length&&!noReelsBanner?h('button',{onClick:()=>setReels(0),className:'act98',style:{display:'flex',alignItems:'center',gap:10,margin:'2px 12px 16px',padding:'10px 14px',borderRadius:14,background:P.card,color:P.fg,width:'calc(100% - 24px)',textAlign:'left'}},
-          h('span',{style:{display:'flex',width:34,height:34,borderRadius:10,background:IG_RING,alignItems:'center',justifyContent:'center'}},SI.reel(19)),
+        videos.length&&!noReelsBanner?h('button',{onClick:()=>setReels(0),className:'act98',style:{display:'flex',alignItems:'center',gap:10,margin:'2px 12px 16px',padding:'10px 14px',borderRadius:skR(14),background:P.card,color:P.fg,width:'calc(100% - 24px)',textAlign:'left'}},
+          h('span',{style:{display:'flex',width:34,height:34,borderRadius:skR(10),background:IG_RING,alignItems:'center',justifyContent:'center'}},SI.reel(19)),
           h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:700}},platform==='youtube'?'Videos':'Reels'),h('span',{style:{display:'block',fontSize:12,color:P.a(.55)}},videos.length+' video'+(videos.length>1?'s':'')+' · swipe through full screen')),
           Icons.chevR?Icons.chevR(16):null):null,
         /* All: a header before each app's posts (posts arrive already grouped by app) */

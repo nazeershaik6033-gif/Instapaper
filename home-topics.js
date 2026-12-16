@@ -47,7 +47,7 @@ function LabelPill({T,name,n,on,onClick,onLongPress,labels}){
   const lk=labelLook(name,labels),c=tone(T,lk.color);
   const lp0=useLongPress(onLongPress||(()=>{}));const lp=onLongPress?lp0:null; // the hook always runs (same order every render)
   return h('button',Object.assign({onClick:()=>{if(lp&&lp.firedRef.current.fired)return;onClick()},'aria-pressed':on,className:'act95',
-    style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 14px 0 11px',borderRadius:17,fontSize:13.5,fontWeight:on?700:600,letterSpacing:'-.005em',whiteSpace:'nowrap',
+    style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 14px 0 11px',borderRadius:skR(17),fontSize:13.5,fontWeight:on?700:600,letterSpacing:'-.005em',whiteSpace:'nowrap',
       background:on?c.solid:'transparent',color:on?'#fff':T.fg,boxShadow:on?'0 3px 9px -3px '+hexA(c.solid,.6):'inset 0 0 0 1px '+T.hair,
       transition:'background 240ms ease,color 240ms ease,box-shadow 240ms ease,transform 320ms var(--spring)',WebkitTouchCallout:'none',userSelect:'none'}},
     lp?{onTouchStart:lp.onTouchStart,onTouchMove:lp.onTouchMove,onTouchEnd:lp.onTouchEnd,onMouseDown:lp.onMouseDown,onMouseUp:lp.onMouseUp,onMouseLeave:lp.onMouseLeave,onContextMenu:e=>{e.preventDefault();onLongPress()}}:{}),
@@ -65,26 +65,26 @@ function LabelEditor({T,name,labels,count,onSave,onDelete,onClose,taken}){
   return h(Sheet,{portal:true,T,title:name?'Edit label':'New label',onClose,z:96,maxH:'90%'},
     h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
       h('div',{style:{display:'flex',gap:12,alignItems:'center'}},
-        h('div',{style:{width:58,height:58,borderRadius:18,display:'flex',alignItems:'center',justifyContent:'center',fontSize:30,background:c.soft,flexShrink:0}},showEm),
+        h('div',{style:{width:58,height:58,borderRadius:skR(18),display:'flex',alignItems:'center',justifyContent:'center',fontSize:30,background:c.soft,flexShrink:0}},showEm),
         h('input',{value:nm,onChange:e=>setNm(e.target.value),placeholder:'Label name (e.g. Technology)',autoFocus:!name,autoCapitalize:'words',
-          style:{flex:1,minWidth:0,padding:'13px 14px',borderRadius:14,border:'1px solid '+(dup?T.danger:T.hair),background:T.search,color:T.fg,fontSize:16,fontWeight:650}})),
+          style:{flex:1,minWidth:0,padding:'13px 14px',borderRadius:skR(14),border:'1px solid '+(dup?T.danger:T.hair),background:T.search,color:T.fg,fontSize:16,fontWeight:650}})),
       dup?h('div',{style:{fontSize:12.5,color:T.danger,marginTop:6}},'You already have a label called '+clean+'.'):null,
       lbl('Symbol'),
       h('div',{style:{display:'grid',gridTemplateColumns:'repeat(8,1fr)',gap:6}},
         EMOJIS.map(x=>h('button',{key:x,onClick:()=>setEm(x),className:'act90','aria-pressed':showEm===x,
-          style:{height:40,borderRadius:12,fontSize:21,display:'flex',alignItems:'center',justifyContent:'center',background:showEm===x?c.soft:'transparent',boxShadow:showEm===x?'0 0 0 2px '+c.fg+' inset':'none'}},x))),
+          style:{height:40,borderRadius:skR(12),fontSize:21,display:'flex',alignItems:'center',justifyContent:'center',background:showEm===x?c.soft:'transparent',boxShadow:showEm===x?'0 0 0 2px '+c.fg+' inset':'none'}},x))),
       lbl('Colour'),
       h('div',{style:{display:'flex',gap:12,flexWrap:'wrap'}},PALETTE.map((p,i)=>{const t2=tone(T,i);return h('button',{key:i,onClick:()=>setCi(i),'aria-label':'Colour '+(i+1),'aria-pressed':ci===i,className:'act90',
-        style:{width:32,height:32,borderRadius:16,background:t2.solid,boxShadow:ci===i?'0 0 0 2.5px '+T.sheet+',0 0 0 5px '+t2.solid:'none',transition:'box-shadow 200ms ease'}})})),
+        style:{width:32,height:32,borderRadius:skR(16),background:t2.solid,boxShadow:ci===i?'0 0 0 2.5px '+T.sheet+',0 0 0 5px '+t2.solid:'none',transition:'box-shadow 200ms ease'}})})),
       h('div',{style:{display:'flex',gap:8,marginTop:20}},
-        name?h('button',{onClick:()=>setAsk(true),className:'act95',style:{flex:1,padding:'13px',borderRadius:14,background:hexA(T.danger,.1),color:T.danger,fontSize:15,fontWeight:700}},'Delete'):null,
+        name?h('button',{onClick:()=>setAsk(true),className:'act95',style:{flex:1,padding:'13px',borderRadius:skR(14),background:hexA(T.danger,.1),color:T.danger,fontSize:15,fontWeight:700}},'Delete'):null,
         h('button',{onClick:()=>{if(!clean||dup)return;onSave(name||null,clean,{emoji:em||null,color:ci})},disabled:!clean||dup,className:'act95',
-          style:{flex:1,padding:'13px',borderRadius:14,background:T.fg,color:T.bg,fontSize:15,fontWeight:700,opacity:!clean||dup?.4:1}},name?'Save':'Add label')),
-      ask?h('div',{style:{marginTop:12,padding:'12px 14px',borderRadius:14,background:hexA(T.danger,.08),fontSize:13.5,color:T.fg,lineHeight:1.5}},
+          style:{flex:1,padding:'13px',borderRadius:skR(14),background:T.fg,color:T.bg,fontSize:15,fontWeight:700,opacity:!clean||dup?.4:1}},name?'Save':'Add label')),
+      ask?h('div',{style:{marginTop:12,padding:'12px 14px',borderRadius:skR(14),background:hexA(T.danger,.08),fontSize:13.5,color:T.fg,lineHeight:1.5}},
         'Delete “'+name+'”? '+(count?count+' item'+(count===1?'':'s')+' keep everything; they just lose this label.':'Nothing uses it yet.'),
         h('div',{style:{display:'flex',gap:8,marginTop:10}},
-          h('button',{onClick:()=>setAsk(false),className:'act95',style:{flex:1,padding:'10px',borderRadius:12,background:T.card,color:T.fg,fontWeight:650}},'Keep'),
-          h('button',{onClick:()=>onDelete(name),className:'act95',style:{flex:1,padding:'10px',borderRadius:12,background:T.danger,color:'#fff',fontWeight:700}},'Delete label'))):null));
+          h('button',{onClick:()=>setAsk(false),className:'act95',style:{flex:1,padding:'10px',borderRadius:skR(12),background:T.card,color:T.fg,fontWeight:650}},'Keep'),
+          h('button',{onClick:()=>onDelete(name),className:'act95',style:{flex:1,padding:'10px',borderRadius:skR(12),background:T.danger,color:'#fff',fontWeight:700}},'Delete label'))):null));
 }
 
 /* every label: tap to edit, ↑ ↓ to reorder, + New label */
@@ -95,24 +95,25 @@ function LabelsSheet({T,list,labels,onEdit,onNew,onMove,onClose}){
       list.map(([n,c],i)=>{const lk=labelLook(n,labels),t=tone(T,lk.color);
         return h('div',{key:n,className:'rt-sheet-row',style:{display:'flex',alignItems:'center',gap:12,padding:'9px 4px',borderTop:i?'1px solid '+T.hair:'none'}},
           h('button',{onClick:()=>onEdit(n),className:'act98',style:{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:12,textAlign:'left',color:T.fg}},
-            h('span',{style:{width:42,height:42,borderRadius:13,background:t.soft,display:'flex',alignItems:'center',justifyContent:'center',fontSize:21,flexShrink:0}},lk.emoji),
+            h('span',{style:{width:42,height:42,borderRadius:skR(13),background:t.soft,display:'flex',alignItems:'center',justifyContent:'center',fontSize:21,flexShrink:0}},lk.emoji),
             h('span',{style:{minWidth:0}},h('span',{style:{display:'block',fontSize:15.5,fontWeight:650,color:t.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},n),
               h('span',{style:{display:'block',fontSize:12.5,color:T.sub}},c?c+' saved':'Empty'))),
           h('button',{onClick:()=>onMove(n,-1),disabled:i===0,'aria-label':'Move '+n+' up',className:'act90',style:{width:34,height:34,display:'flex',alignItems:'center',justifyContent:'center',color:T.sub,opacity:i===0?.3:1,transform:'rotate(-90deg)'}},Icons.chevR(15)),
           h('button',{onClick:()=>onMove(n,1),disabled:i===list.length-1,'aria-label':'Move '+n+' down',className:'act90',style:{width:34,height:34,display:'flex',alignItems:'center',justifyContent:'center',color:T.sub,opacity:i===list.length-1?.3:1,transform:'rotate(90deg)'}},Icons.chevR(15)),
           h('button',{onClick:()=>onEdit(n),'aria-label':'Edit '+n,className:'act90',style:{width:34,height:34,display:'flex',alignItems:'center',justifyContent:'center',color:T.accent}},Icons.pencil(16)))}),
-      h('button',{onClick:onNew,className:'act98',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',marginTop:12,padding:'13px',borderRadius:14,border:'1.5px dashed '+T.hair,color:T.accent,fontSize:15,fontWeight:700}},Icons.plus(17),'New label')));
+      h('button',{onClick:onNew,className:'act98',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',marginTop:12,padding:'13px',borderRadius:skR(14),border:'1.5px dashed '+T.hair,color:T.accent,fontSize:15,fontWeight:700}},Icons.plus(17),'New label')));
 }
 
 function Pill({T,label,n,on,onClick,icon}){
   return h('button',{onClick,'aria-pressed':on,className:'act95',
-    style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 15px',borderRadius:17,fontSize:13.5,fontWeight:on?700:600,letterSpacing:'-.005em',whiteSpace:'nowrap',
+    style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:34,padding:'0 15px',borderRadius:skR(17),fontSize:13.5,fontWeight:on?700:600,letterSpacing:'-.005em',whiteSpace:'nowrap',
       background:on?T.fg:'transparent',color:on?T.bg:T.fg,boxShadow:on?'0 3px 9px -4px rgba(0,0,0,.35)':'inset 0 0 0 1px '+T.hair,transition:'background 220ms ease,color 220ms ease,box-shadow 220ms ease,transform 320ms var(--spring)'}},
     icon||null,label,n!=null?h('span',{style:{fontSize:11,fontWeight:700,opacity:.55}},n):null);
 }
 
 /* ---------- premium Home pieces ---------- */
-const SERIF=typeof WORDMARK==='string'?WORDMARK:"'Playfair Display',Georgia,serif";
+/* headlines follow the interface: skins.js sets --dsp (Classic keeps Playfair) */
+const SERIF="var(--dsp,'Playfair Display',Georgia,serif)";
 const clampL=n=>({display:'-webkit-box',WebkitLineClamp:n,WebkitBoxOrient:'vertical',overflow:'hidden'});
 /* a rich gradient stands in for (and sits under) every picture, so a card never looks empty */
 const GRADS=[['#1d2b64','#f8cdda'],['#0f2027','#2c7744'],['#42275a','#d76d77'],['#232526','#9a8478'],['#16222a','#3a6073'],['#3a1c71','#ffaf7b'],['#134e5e','#71b280'],['#2b1b17','#c79081']];
@@ -121,7 +122,7 @@ const initialOf=a=>(String((a&&(a.source||a.title))||'E').trim().replace(/^[^\p{
 const fmtMins=m=>{m=Math.round(m);if(m<60)return m+' min';const hh=Math.floor(m/60),mm=m%60;return hh+' h'+(mm?' '+mm+' min':'')};
 const leftMin=a=>a.isVideo||!a.readMin?0:Math.max(1,Math.round(a.readMin*(1-(a.progress||0))));
 const greeting=()=>{const hr=new Date().getHours();return hr<5?'Good night':hr<12?'Good morning':hr<17?'Good afternoon':hr<22?'Good evening':'Good night'};
-const Cover=({a,radius,children,style,isz})=>h('div',{style:Object.assign({position:'relative',overflow:'hidden',borderRadius:radius,background:gradOf(a)},style||{})},
+const Cover=({a,radius,children,style,isz})=>h('div',{style:Object.assign({position:'relative',overflow:'hidden',borderRadius:skR(radius),background:gradOf(a)},style||{})},
   h('div',{'aria-hidden':true,style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:SERIF,fontWeight:700,fontSize:isz||40,color:'rgba(255,255,255,.22)'}},initialOf(a)),
   a.image?h('img',{src:a.image,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',display:'block'}}):null,
   children);
@@ -159,7 +160,7 @@ function Hero({T,a,onOpen}){
   return h('div',{role:'button',tabIndex:0,onClick:()=>onOpen(a.id),onKeyDown:e=>{if(e.key==='Enter')onOpen(a.id)},'aria-label':a.title||'Untitled',className:'act98 rt-rise',style:{margin:'2px 16px 26px',cursor:'pointer'}},
     h(Cover,{a,radius:26,isz:130,style:{aspectRatio:'4 / 3.55',maxHeight:470,width:'100%',boxShadow:'0 24px 48px -22px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.08)'}},
       h('div',{style:{position:'absolute',inset:0,background:'linear-gradient(to top,rgba(0,0,0,.86) 0%,rgba(0,0,0,.55) 34%,rgba(0,0,0,.08) 62%,rgba(0,0,0,0) 78%)'}}),
-      h('span',{style:{position:'absolute',left:14,top:14,display:'inline-flex',alignItems:'center',gap:7,padding:'6px 11px 6px 9px',borderRadius:14,background:'rgba(255,255,255,.18)',backdropFilter:'blur(14px) saturate(160%)',WebkitBackdropFilter:'blur(14px) saturate(160%)',border:'0.5px solid rgba(255,255,255,.35)',color:'#fff',fontSize:11.5,fontWeight:700,letterSpacing:'.02em'}},
+      h('span',{style:{position:'absolute',left:14,top:14,display:'inline-flex',alignItems:'center',gap:7,padding:'6px 11px 6px 9px',borderRadius:skR(14),background:'rgba(255,255,255,.18)',backdropFilter:'blur(14px) saturate(160%)',WebkitBackdropFilter:'blur(14px) saturate(160%)',border:'0.5px solid rgba(255,255,255,.35)',color:'#fff',fontSize:11.5,fontWeight:700,letterSpacing:'.02em'}},
         h('span',{style:{width:7,height:7,borderRadius:4,background:a.isVideo?'#ff4d4d':'#7cf0b4',boxShadow:'0 0 10px '+(a.isVideo?'#ff4d4d':'#7cf0b4')}}),chip),
       a.isVideo?h('div',{style:{position:'absolute',right:16,top:14}},playBadge(42)):null,
       h('div',{style:{position:'absolute',left:0,right:0,bottom:0,padding:'0 20px 20px',color:'#fff'}},
@@ -174,7 +175,7 @@ function Hero({T,a,onOpen}){
 function Continue({T,a,onOpen}){
   const prog=a.progress||0,lm=leftMin(a);
   return h('div',{role:'button',tabIndex:0,onClick:()=>onOpen(a.id),onKeyDown:e=>{if(e.key==='Enter')onOpen(a.id)},className:'act98 rt-rise',
-    style:{margin:'0 16px 28px',padding:10,borderRadius:22,background:T.card,display:'flex',alignItems:'center',gap:13,cursor:'pointer',boxShadow:'inset 0 0 0 1px '+hexA(T.fg,.04)}},
+    style:{margin:'0 16px 28px',padding:10,borderRadius:skR(22),background:T.card,display:'flex',alignItems:'center',gap:13,cursor:'pointer',boxShadow:'inset 0 0 0 1px '+hexA(T.fg,.04)}},
     h(Cover,{a,radius:15,isz:28,style:{width:58,height:58,flexShrink:0}}),
     h('div',{style:{flex:1,minWidth:0}},
       h('div',{style:{fontSize:10.5,fontWeight:750,letterSpacing:'.12em',textTransform:'uppercase',color:T.accent}},'Continue reading'),
@@ -182,7 +183,7 @@ function Continue({T,a,onOpen}){
       h('div',{style:{display:'flex',alignItems:'center',gap:9,marginTop:7}},
         h('div',{style:{flex:1,height:4,borderRadius:2,background:T.hair,overflow:'hidden'}},h('div',{style:{height:'100%',width:(prog*100)+'%',borderRadius:2,background:T.accent}})),
         h('span',{style:{fontSize:11.5,fontWeight:650,color:T.sub,whiteSpace:'nowrap'}},Math.round(prog*100)+'%'+(lm?' · '+lm+' min left':'')))),
-    h('span',{style:{width:36,height:36,borderRadius:18,background:T.fg,color:T.bg,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,marginRight:4}},a.isVideo?Icons.play(15,true):Icons.chevR(16)));
+    h('span',{style:{width:36,height:36,borderRadius:skR(18),background:T.fg,color:T.bg,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,marginRight:4}},a.isVideo?Icons.play(15,true):Icons.chevR(16)));
 }
 
 function ForYou({T,items,onOpen}){
@@ -194,7 +195,7 @@ function ForYou({T,items,onOpen}){
         style:{animationDelay:i*55+'ms',flexShrink:0,width:'66%',maxWidth:270,scrollSnapAlign:'start',cursor:'pointer'}},
         h(Cover,{a,radius:20,isz:76,style:{aspectRatio:'4 / 3',width:'100%',boxShadow:'0 14px 30px -18px rgba(0,0,0,.5)'}},
           a.isVideo?h('div',{style:{position:'absolute',left:10,bottom:10}},playBadge(32)):null,
-          leftMin(a)?h('span',{style:{position:'absolute',right:10,bottom:10,padding:'4px 8px',borderRadius:10,background:'rgba(0,0,0,.45)',backdropFilter:'blur(10px)',WebkitBackdropFilter:'blur(10px)',color:'#fff',fontSize:11,fontWeight:700}},leftMin(a)+' min'):null),
+          leftMin(a)?h('span',{style:{position:'absolute',right:10,bottom:10,padding:'4px 8px',borderRadius:skR(10),background:'rgba(0,0,0,.45)',backdropFilter:'blur(10px)',WebkitBackdropFilter:'blur(10px)',color:'#fff',fontSize:11,fontWeight:700}},leftMin(a)+' min'):null),
         h('div',{style:{padding:'12px 4px 0'}},
           (a.source||a.author)?h('div',{style:{fontSize:10.5,fontWeight:750,letterSpacing:'.12em',textTransform:'uppercase',color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},a.source||a.author):null,
           h('div',{style:Object.assign({fontSize:16,fontWeight:700,lineHeight:1.3,letterSpacing:'-.01em',color:T.fg,marginTop:5},clampL(3))},a.title||'Untitled'),
@@ -206,7 +207,7 @@ const secTitle=(T,t,n,eyebrow)=>h('div',{style:{display:'flex',alignItems:'flex-
   h('div',{style:{flex:1,minWidth:0}},
     eyebrow?h('div',{style:{fontSize:10.5,fontWeight:750,letterSpacing:'.13em',textTransform:'uppercase',color:T.sub,marginBottom:4}},eyebrow):null,
     h('div',{style:{fontFamily:SERIF,fontSize:23,fontWeight:700,letterSpacing:'-.01em',lineHeight:1.15,color:T.fg,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},t)),
-  n!=null?h('div',{style:{fontSize:12,color:T.sub,fontWeight:650,padding:'4px 10px',borderRadius:11,background:T.card,flexShrink:0}},n):null);
+  n!=null?h('div',{style:{fontSize:12,color:T.sub,fontWeight:650,padding:'4px 10px',borderRadius:skR(11),background:T.card,flexShrink:0}},n):null);
 
 /* the whole Home body. list: the filtered library (All); homeItems: everything on Home (for tags);
    renderRows(items): the app's own rows (swipe, long-press, select); editorial: the editions shelf element */
@@ -222,7 +223,7 @@ function HomeTopics({T,list,homeItems,renderRows,editorial,editorialCount,filter
   const prevRef=useRef(cur);const order=['all'].concat(tags.map(t=>t[0]),['editorial']);
   const dir=order.indexOf(cur)>=order.indexOf(prevRef.current)?'R':'L';
   useEffect(()=>{prevRef.current=cur},[cur]);
-  const round={flexShrink:0,width:34,height:34,borderRadius:17,display:'flex',alignItems:'center',justifyContent:'center',background:'transparent',boxShadow:'inset 0 0 0 1px '+T.hair};
+  const round={flexShrink:0,width:34,height:34,borderRadius:skR(17),display:'flex',alignItems:'center',justifyContent:'center',background:'transparent',boxShadow:'inset 0 0 0 1px '+T.hair};
   const tabsRow=h('div',{style:{display:'flex',alignItems:'center',gap:8,padding:'2px 16px 18px'}},
     onTopicSearch?h('button',{onClick:onTopicSearch,'aria-label':'Search topics',className:'act90',style:Object.assign({},round,{color:T.fg})},Icons.search(15)):null,
     h('div',{className:'sx',style:{flex:1,minWidth:0,display:'flex',gap:7,overflowX:'auto',padding:'4px 2px 12px',margin:'-4px 0 -12px',WebkitMaskImage:'linear-gradient(to right,#000 calc(100% - 22px),transparent)',maskImage:'linear-gradient(to right,#000 calc(100% - 22px),transparent)'}},
@@ -272,15 +273,15 @@ function TagAsk({T,a,tags,labels,onPick,onSkip}){
   return h(Sheet,{portal:true,T,title:'Tag this video',onClose:onSkip,z:90},
     h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
       h('div',{style:{display:'flex',gap:12,alignItems:'center',marginBottom:14}},
-        a.image?h('img',{src:a.image,alt:'',referrerPolicy:'no-referrer',style:{width:72,height:42,borderRadius:8,objectFit:'cover',flexShrink:0}}):null,
+        a.image?h('img',{src:a.image,alt:'',referrerPolicy:'no-referrer',style:{width:72,height:42,borderRadius:skR(8),objectFit:'cover',flexShrink:0}}):null,
         h('div',{style:{fontSize:14,fontWeight:600,color:T.fg,lineHeight:1.35,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},a.title||'Video')),
       tags.length?h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,marginBottom:14}},
         tags.map(([t,n])=>h(LabelPill,{key:t,T,name:t,n,labels,on:false,onClick:()=>pick(t)}))):
         h('div',{style:{fontSize:13,color:T.sub,marginBottom:12,lineHeight:1.5}},'Each tag becomes a tab on Home (Technology, Business, Health…).'),
       h('div',{style:{display:'flex',gap:8}},
         h('input',{value:nt,onChange:e=>setNt(e.target.value),onKeyDown:e=>{if(e.key==='Enter')pick(nt)},placeholder:'New tag',autoCapitalize:'words',enterKeyHint:'done',
-          style:{flex:1,minWidth:0,padding:'11px 13px',borderRadius:12,border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:15}}),
-        h('button',{onClick:()=>pick(nt),disabled:!nt.trim(),className:'act95',style:{padding:'0 16px',borderRadius:12,background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,opacity:nt.trim()?1:.4}},'Add')),
+          style:{flex:1,minWidth:0,padding:'11px 13px',borderRadius:skR(12),border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:15}}),
+        h('button',{onClick:()=>pick(nt),disabled:!nt.trim(),className:'act95',style:{padding:'0 16px',borderRadius:skR(12),background:T.fg,color:T.bg,fontSize:14.5,fontWeight:700,opacity:nt.trim()?1:.4}},'Add')),
       h('button',{onClick:onSkip,className:'act95',style:{display:'block',margin:'14px auto 0',fontSize:14,color:T.sub,fontWeight:600}},'Skip')));
 }
 

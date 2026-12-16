@@ -797,13 +797,13 @@ function BooksLibrary({T,query,toastFn}){
   return h('div',{style:{padding:'4px 16px 0'}},
     h('input',{ref:inputRef,type:'file',multiple:true,accept:ACCEPT,style:{display:'none'},onChange:e=>onFiles(e.target.files)}),
     /* stats strip */
-    h('button',{onClick:()=>setStatsOpen(true),className:'act98',style:{display:'flex',width:'100%',alignItems:'stretch',gap:0,borderRadius:16,background:T.card,color:T.fg,padding:'12px 4px',marginBottom:16,textAlign:'center'}},
+    h('button',{onClick:()=>setStatsOpen(true),className:'act98',style:{display:'flex',width:'100%',alignItems:'stretch',gap:0,borderRadius:skR(16),background:T.card,color:T.fg,padding:'12px 4px',marginBottom:16,textAlign:'center'}},
       [[fmtDur(today.sec),'today'],[String(Math.round(today.pages)),'pages today'],[str+(str===1?' day':' days'),'streak'],[String(books.filter(b=>b.shelf==='finished').length),'finished']].map(([v,l],i)=>
         h('div',{key:l,style:{flex:1,borderLeft:i?'1px solid '+T.hair:'none',padding:'0 4px'}},
           h('div',{style:{fontSize:16,fontWeight:750,letterSpacing:'-.01em'}},v),
           h('div',{style:{fontSize:11,color:T.sub,marginTop:2}},l)))),
     /* continue reading */
-    cont&&!q?h('button',{onClick:()=>open(cont),className:'act98',style:{display:'flex',gap:14,width:'100%',textAlign:'left',color:T.fg,padding:14,borderRadius:18,background:T.card,marginBottom:18,alignItems:'center'}},
+    cont&&!q?h('button',{onClick:()=>open(cont),className:'act98',style:{display:'flex',gap:14,width:'100%',textAlign:'left',color:T.fg,padding:14,borderRadius:skR(18),background:T.card,marginBottom:18,alignItems:'center'}},
       h('div',{style:{width:74,flexShrink:0}},h(Cover,{book:cont,radius:6})),
       h('div',{style:{flex:1,minWidth:0}},
         h('div',{style:{fontSize:11,fontWeight:700,letterSpacing:'.08em',textTransform:'uppercase',color:T.sub}},'Continue reading'),
@@ -820,14 +820,14 @@ function BooksLibrary({T,query,toastFn}){
     h('div',{style:{display:'flex',justifyContent:'flex-end',margin:'-6px 0 10px'}},
       h('button',{onClick:()=>setStorageOpen(true),className:'act95',style:{display:'flex',alignItems:'center',gap:6,fontSize:12.5,fontWeight:650,color:T.sub}},Icons.folder(15),
         'Storage · '+(()=>{const n=books.reduce((s2,b)=>s2+((b.stored==='file'||!b.stored)?(b.size||0):0),0);return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB'})())),
-    busy?h('div',{className:'fdin',style:{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',borderRadius:12,background:T.card,marginBottom:14,fontSize:13}},
+    busy?h('div',{className:'fdin',style:{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',borderRadius:skR(12),background:T.card,marginBottom:14,fontSize:13}},
       h(Spinner,{T,size:15}),h('span',{style:{flex:1,minWidth:0,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},'Adding '+(busy.n>1?(busy.i+1)+' of '+busy.n+' · ':'')+busy.name)):null,
     /* grid */
     h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',columnGap:14,rowGap:22}},
       h('button',{onClick:upload,className:'act98',style:{display:'block',width:'100%',color:T.sub,textAlign:'left'}},
-        h('div',{style:{position:'relative',width:'100%',paddingTop:'150%',borderRadius:8,border:'1.5px dashed '+T.hair}},
+        h('div',{style:{position:'relative',width:'100%',paddingTop:'150%',borderRadius:skR(8),border:'1.5px dashed '+T.hair}},
           h('div',{style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8}},
-            h('span',{style:{width:40,height:40,borderRadius:20,background:T.card,display:'flex',alignItems:'center',justifyContent:'center',color:T.fg}},Icons.plus(20)),
+            h('span',{style:{width:40,height:40,borderRadius:skR(20),background:T.card,display:'flex',alignItems:'center',justifyContent:'center',color:T.fg}},Icons.plus(20)),
             h('span',{style:{fontSize:12,fontWeight:650,color:T.fg}},'Add books'),
             h('span',{style:{fontSize:10,lineHeight:1.35,textAlign:'center',padding:'0 8px'}},'EPUB · PDF · MOBI · FB2 · DOCX · TXT')))),
       list.map(b=>h(BookCard,{key:b.id,T,b,onOpen:open,onAct:setAct}))),
@@ -851,7 +851,7 @@ function BookCard({T,b,onOpen,onAct}){
   return h('div',{style:{minWidth:0}},
     h('button',Object.assign({onClick:()=>{if(!lp.fired.current)onOpen(b)},className:'act98',style:{display:'block',width:'100%',textAlign:'left',color:T.fg}},lp.handlers),
       h('div',{style:{position:'relative'}},h(Cover,{book:b}),
-        b.shelf==='finished'?h('span',{style:{position:'absolute',right:6,top:6,width:22,height:22,borderRadius:11,background:'rgba(0,0,0,.6)',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.check(13)):null,
+        b.shelf==='finished'?h('span',{style:{position:'absolute',right:6,top:6,width:22,height:22,borderRadius:skR(11),background:'rgba(0,0,0,.6)',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.check(13)):null,
         b.fav?h('span',{style:{position:'absolute',right:8,top:0,color:'#f3c93b',filter:'drop-shadow(0 1px 2px rgba(0,0,0,.4))'}},BI.bookmark(18,true)):null),
       h('div',{style:{fontSize:13,fontWeight:650,lineHeight:1.25,marginTop:8,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},b.title),
       h('div',{style:{fontSize:11.5,color:T.sub,marginTop:2,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},b.author||FORMAT_LABEL[b.format])),
@@ -900,25 +900,25 @@ function StorageSheet({T,books,onClose,toastFn}){
   const link=async()=>{try{const dir=await linkFolder();setFolder({name:dir.name});setBusy('folder');const r=await scanFolder(dir);toastFn&&toastFn(r.added?r.added+' books added from “'+dir.name+'”':'Linked “'+dir.name+'” — no new books found')}catch(e){if(e&&e.name!=='AbortError')toastFn&&toastFn((e&&e.message)||'Couldn’t link the folder')}setBusy(null)};
   const rescan=async()=>{const rec=await folderRec();if(!rec)return;if(!(await folderPerm(rec,true))){toastFn&&toastFn('Allow access to the folder to rescan');return}
     setBusy('folder');try{const r=await scanFolder(rec.handle);toastFn&&toastFn(r.added?r.added+' new books added':'No new books in the folder')}catch(e){toastFn&&toastFn('Couldn’t read the folder')}setBusy(null)};
-  const seg=(opts,val,on)=>h('div',{style:{display:'flex',gap:4,background:T.card,borderRadius:11,padding:3}},
-    opts.map(([v,l])=>h('button',{key:v,onClick:()=>on(v),className:'act95',style:{flex:1,padding:'8px 4px',borderRadius:8,fontSize:13,fontWeight:650,background:val===v?T.bg:'transparent',color:val===v?T.fg:T.sub,boxShadow:val===v?'0 1px 3px rgba(0,0,0,.12)':'none'}},l)));
+  const seg=(opts,val,on)=>h('div',{style:{display:'flex',gap:4,background:T.card,borderRadius:skR(11),padding:3}},
+    opts.map(([v,l])=>h('button',{key:v,onClick:()=>on(v),className:'act95',style:{flex:1,padding:'8px 4px',borderRadius:skR(8),fontSize:13,fontWeight:650,background:val===v?T.bg:'transparent',color:val===v?T.fg:T.sub,boxShadow:val===v?'0 1px 3px rgba(0,0,0,.12)':'none'}},l)));
   const lab=t=>h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub,margin:'18px 0 8px'}},t);
   return h(Sheet,{T,onClose,title:'Storage',z:90,maxH:'90%'},
     h('input',{ref:relinkRef,type:'file',accept:ACCEPT,style:{display:'none'},onChange:e=>{const f=e.target.files&&e.target.files[0];e.target.value='';const b=relinkFor.current;if(f&&b)run(b,()=>relinkBook(b,f))}}),
     h('div',{style:{padding:'0 18px 20px'}},
       h('div',{style:{display:'flex',gap:10}},
         [[mb(total),'book files in the app'],[est&&est.usage?mb(est.usage):'—','used by this app'],[est&&est.quota?mb(est.quota):'—','available']].map(([v,l])=>
-          h('div',{key:l,style:{flex:1,background:T.card,borderRadius:14,padding:'11px 12px'}},h('div',{style:{fontSize:16,fontWeight:750}},v),h('div',{style:{fontSize:11,color:T.sub,marginTop:2}},l)))),
+          h('div',{key:l,style:{flex:1,background:T.card,borderRadius:skR(14),padding:'11px 12px'}},h('div',{style:{fontSize:16,fontWeight:750}},v),h('div',{style:{fontSize:11,color:T.sub,marginTop:2}},l)))),
       lab('New books'),
       seg([['copy','Keep a copy'],['text','Text only']],mode,setMode),
       h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,marginTop:8}},mode==='text'?'Only the text, your progress, bookmarks and highlights are kept — no duplicate of the file. Pictures and PDF pages need the original: re-link it from the book’s ⋯ menu when you want them.':'The whole file is copied into the app so books open offline with every picture and page.'),
       lab('Linked folder'),
-      canLinkFolder()?(folder?h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'11px 12px',borderRadius:14,background:T.card}},
+      canLinkFolder()?(folder?h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'11px 12px',borderRadius:skR(14),background:T.card}},
           h('span',{style:{display:'flex',color:T.sub}},Icons.folder(20)),h('div',{style:{flex:1,minWidth:0,fontSize:14.5,fontWeight:650,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},folder.name),
           h('button',{onClick:rescan,disabled:busy==='folder',className:'act95',style:{fontSize:13,fontWeight:650,color:T.accent,padding:'4px 6px'}},busy==='folder'?'Scanning…':'Rescan'),
           h('button',{onClick:async()=>{await dbDel('files','__folder');setFolder(null);toastFn&&toastFn('Folder unlinked — its books stay listed but need the folder to open')},className:'act95',style:{fontSize:13,fontWeight:650,color:T.danger,padding:'4px 6px'}},'Unlink'))
-        :h('button',{onClick:link,className:'act95',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'12px',borderRadius:14,background:T.fg,color:T.bg,fontSize:14.5,fontWeight:650}},Icons.folder(18),'Link a folder of books'))
-        :h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,padding:'11px 12px',borderRadius:14,background:T.card}},'Safari on iPhone doesn’t let web apps keep a link to a Files folder — every file you pick is handed over as a copy. Choose “Text only” above to avoid duplicates, and re-link the original when you need pages or pictures. On a Mac, PC or Android phone (Chrome), you can link a folder here and books are read straight from it.'),
+        :h('button',{onClick:link,className:'act95',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,width:'100%',padding:'12px',borderRadius:skR(14),background:T.fg,color:T.bg,fontSize:14.5,fontWeight:650}},Icons.folder(18),'Link a folder of books'))
+        :h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,padding:'11px 12px',borderRadius:skR(14),background:T.card}},'Safari on iPhone doesn’t let web apps keep a link to a Files folder — every file you pick is handed over as a copy. Choose “Text only” above to avoid duplicates, and re-link the original when you need pages or pictures. On a Mac, PC or Android phone (Chrome), you can link a folder here and books are read straight from it.'),
       canLinkFolder()?h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.5,marginTop:8}},'Books in the folder are read in place — nothing is copied except the text for quick opening. New files appear when you rescan.'):null,
       lab('Books'),
       list.map(b=>h('div',{key:b.id,style:{display:'flex',alignItems:'center',gap:12,padding:'10px 0',borderBottom:'0.5px solid '+T.hair}},
@@ -940,7 +940,7 @@ function StatsSheet({T,books,onClose}){
   const yr=new Date().getFullYear();
   const fin=books.filter(b=>b.shelf==='finished'&&b.finishedAt&&new Date(b.finishedAt).getFullYear()===yr).length;
   const top=[...books].filter(b=>b.readSec>0).sort((a,b)=>b.readSec-a.readSec).slice(0,6);
-  const tile=(v,l)=>h('div',{style:{flex:1,background:T.card,borderRadius:14,padding:'12px 12px'}},h('div',{style:{fontSize:19,fontWeight:760}},v),h('div',{style:{fontSize:11.5,color:T.sub,marginTop:2}},l));
+  const tile=(v,l)=>h('div',{style:{flex:1,background:T.card,borderRadius:skR(14),padding:'12px 12px'}},h('div',{style:{fontSize:19,fontWeight:760}},v),h('div',{style:{fontSize:11.5,color:T.sub,marginTop:2}},l));
   return h(Sheet,{T,onClose,title:'Reading stats',z:90,maxH:'86%'},
     h('div',{style:{padding:'6px 18px 18px'}},
       h('div',{style:{display:'flex',gap:10}},tile(readStreak(s)+' 🔥','day streak'),tile(fmtDur(week),'this week'),tile(String(fin),'finished in '+yr)),
@@ -948,7 +948,7 @@ function StatsSheet({T,books,onClose}){
       h('div',{style:{display:'flex',alignItems:'flex-end',gap:8,height:120}},
         days.map(x=>h('div',{key:x.k,style:{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:6,height:'100%',justifyContent:'flex-end'}},
           h('div',{style:{fontSize:10,color:T.sub}},x.sec>=60?Math.round(x.sec/60)+'m':''),
-          h('div',{style:{width:'100%',maxWidth:28,height:Math.max(3,(x.sec/max)*84),borderRadius:6,background:x.k===dayKey()?T.fg:hexA(T.fg,.35)}}),
+          h('div',{style:{width:'100%',maxWidth:28,height:Math.max(3,(x.sec/max)*84),borderRadius:skR(6),background:x.k===dayKey()?T.fg:hexA(T.fg,.35)}}),
           h('div',{style:{fontSize:11,color:x.k===dayKey()?T.fg:T.sub,fontWeight:x.k===dayKey()?700:500}},x.l)))),
       h('div',{style:{fontSize:13,color:T.sub,marginTop:14}},'Pages this week: '+Math.round(days.reduce((a,x)=>a+x.pages,0))+' · All-time reading: '+fmtDur(total)),
       top.length?h(Fragment,null,
@@ -1111,7 +1111,7 @@ function ImageViewer({src,onClose}){
   return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:70,background:'#000'}},
     h(ZoomPan,{resetKey:src,onTap:(x,W,z)=>{if(z<=1.02)onClose()},onZoomOut:onClose,maxZ:8},
       h('img',{src,alt:'',style:{width:'100%',height:'100%',objectFit:'contain',display:'block',userSelect:'none',WebkitUserSelect:'none'}})),
-    h('button',{onClick:onClose,'aria-label':'Close image',className:'act90',style:{position:'absolute',left:12,top:'calc(10px + env(safe-area-inset-top))',width:38,height:38,borderRadius:19,
+    h('button',{onClick:onClose,'aria-label':'Close image',className:'act90',style:{position:'absolute',left:12,top:'calc(10px + env(safe-area-inset-top))',width:38,height:38,borderRadius:skR(19),
       background:'rgba(255,255,255,.16)',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},Icons.x(19)),
     h('div',{style:{position:'absolute',left:0,right:0,bottom:'calc(16px + env(safe-area-inset-bottom))',textAlign:'center',color:'rgba(255,255,255,.55)',fontSize:12,fontFamily:UIF,pointerEvents:'none'}},'Pinch or double-tap to zoom'));
 }
@@ -1281,7 +1281,7 @@ function ReflowView({T,prefs,model,session,start,hls,apiRef,onPos,onTap,onHlTap,
     hud?h(SizeHud,{T,size:hud}):null);
 }
 function SizeHud({T,size}){
-  return h('div',{className:'fdin',style:{position:'fixed',left:'50%',top:'42%',transform:'translate(-50%,-50%)',zIndex:9,padding:'10px 18px',borderRadius:16,
+  return h('div',{className:'fdin',style:{position:'fixed',left:'50%',top:'42%',transform:'translate(-50%,-50%)',zIndex:9,padding:'10px 18px',borderRadius:skR(16),
     background:'rgba(30,30,34,.82)',color:'#fff',fontFamily:UIF,fontSize:15,fontWeight:650,backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)',pointerEvents:'none'}},
     h('span',{style:{fontSize:Math.min(26,size*.8),fontFamily:'Georgia,serif',marginRight:8}},'Aa'),size+' pt');
 }
@@ -1388,7 +1388,7 @@ function PdfPage({doc,i,width,ratio,lazy,T,scale,marks,thumb}){
   useEffect(()=>{if(lazy&&!vis&&ref.current){ref.current.width=0;ref.current.height=0}},[vis]);
   useEffect(()=>{let dead=false;if(!marks||!marks.length){setRects(null);return}
     pdfPageText(doc,i).then(pt=>{if(!dead)setRects(pdfMarkRects(pt,marks))});return()=>{dead=true}},[marks&&marks.map(m=>m.start+':'+m.cur).join(),doc,i]);
-  return h('div',{ref:box,'data-pg':i,style:{position:'relative',width,height:Math.round(width*r),margin:lazy&&!thumb?'0 auto 10px':0,background:'#fff',boxShadow:thumb?'0 1px 6px rgba(0,0,0,.18)':'0 2px 14px rgba(0,0,0,.18)',borderRadius:thumb?4:2,overflow:'hidden'}},
+  return h('div',{ref:box,'data-pg':i,style:{position:'relative',width,height:Math.round(width*r),margin:lazy&&!thumb?'0 auto 10px':0,background:'#fff',boxShadow:thumb?'0 1px 6px rgba(0,0,0,.18)':'0 2px 14px rgba(0,0,0,.18)',borderRadius:skR(thumb?4:2),overflow:'hidden'}},
     h('canvas',{ref,style:{width:'100%',height:'100%',display:'block'}}),
     rects?rects.map((x,k)=>h('div',{key:k,style:{position:'absolute',left:x.left+'%',top:x.top+'%',width:x.width+'%',height:x.height+'%',borderRadius:2,
       background:x.cur?'rgba(255,149,0,.55)':'rgba(255,214,70,.45)',mixBlendMode:'multiply',boxShadow:x.cur?'0 0 0 2px rgba(255,149,0,.9)':'none'}})):null);
@@ -1601,7 +1601,7 @@ function BookReader({T:appT,S,bookId,onClose,toastFn}){
           .filter(Boolean).map(([ic,l,fn])=>h('button',{key:l,onClick:fn,'aria-label':l==='Text'?'Text & layout':l,className:'act90',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:3,minWidth:56,padding:'4px 2px',color:T.fg}},ic,
             h('span',{style:{fontSize:10.5,fontWeight:550,color:T.sub}},l))))):null,
     isPdf&&pdf&&(ocrJob||(scanned&&chrome&&!sr&&Object.keys(book.ocrPages||{}).length<nPages))?h('div',{className:'fdin',style:{position:'absolute',left:12,right:12,top:'calc(56px + env(safe-area-inset-top))',zIndex:4,
-        display:'flex',alignItems:'center',gap:10,padding:'10px 12px',borderRadius:14,background:hexA(T.bg,.96),boxShadow:'0 6px 22px rgba(0,0,0,.16)',border:'0.5px solid '+T.hair,fontFamily:UIF,
+        display:'flex',alignItems:'center',gap:10,padding:'10px 12px',borderRadius:skR(14),background:hexA(T.bg,.96),boxShadow:'0 6px 22px rgba(0,0,0,.16)',border:'0.5px solid '+T.hair,fontFamily:UIF,
         backdropFilter:'blur(18px)',WebkitBackdropFilter:'blur(18px)'}},
       ocrJob?h(Fragment,null,h(Spinner,{T,size:16}),
           h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:13.5,fontWeight:650}},'Reading page '+(ocrJob.i+1)+' of '+ocrJob.n+'…'),
@@ -1612,8 +1612,8 @@ function BookReader({T:appT,S,bookId,onClose,toastFn}){
           h('button',{onClick:runPdfOcr,className:'act95',style:{padding:'8px 12px',borderRadius:999,background:T.fg,color:T.bg,fontSize:13,fontWeight:650,flexShrink:0}},Object.keys(book.ocrPages||{}).length?'Continue':'Make searchable'))):null,
     /* selection toolbar */
     sel?h('div',{className:'fdin',style:{position:'fixed',zIndex:8,left:Math.max(10,Math.min(window.innerWidth-292,sel.x-141)),top:Math.min(window.innerHeight-120,sel.y+14),width:282,
-        display:'flex',alignItems:'center',gap:4,padding:6,borderRadius:14,background:'#26262a',color:'#f2f2f3',boxShadow:'0 10px 30px rgba(0,0,0,.4)',fontFamily:UIF}},
-      HL_COLORS.map(([k,,dot])=>h('button',{key:k,onMouseDown:e=>e.preventDefault(),onClick:()=>addHl(k),'aria-label':'Highlight',className:'act90',style:{width:30,height:30,borderRadius:15,background:dot,flexShrink:0,margin:'0 2px'}})),
+        display:'flex',alignItems:'center',gap:4,padding:6,borderRadius:skR(14),background:'#26262a',color:'#f2f2f3',boxShadow:'0 10px 30px rgba(0,0,0,.4)',fontFamily:UIF}},
+      HL_COLORS.map(([k,,dot])=>h('button',{key:k,onMouseDown:e=>e.preventDefault(),onClick:()=>addHl(k),'aria-label':'Highlight',className:'act90',style:{width:30,height:30,borderRadius:skR(15),background:dot,flexShrink:0,margin:'0 2px'}})),
       h('div',{style:{width:1,alignSelf:'stretch',background:'#3a3a3f',margin:'0 4px'}}),
       h('button',{onMouseDown:e=>e.preventDefault(),onClick:()=>{const v=sel;try{window.getSelection().removeAllRanges()}catch(e){}setSel(null);setAi({preset:v})},'aria-label':'Ask AI about this',className:'act90',style:{display:'flex',color:'#fff',padding:4}},Icons.ai(17)),
       h('button',{onMouseDown:e=>e.preventDefault(),onClick:()=>addHl('y',true),className:'act90',style:{display:'flex',alignItems:'center',gap:4,color:'#fff',fontSize:13,fontWeight:600,padding:'4px 6px'}},Icons.note(16),'Note'),
@@ -1671,12 +1671,12 @@ function AiPanel({T,S,book,isPdf,getCtx,preset,onClose,toastFn}){
   const md=t=>{try{return typeof mdToHtml==='function'?mdToHtml(t):esc(t)}catch(e){return esc(t)}};
   return h(Sheet,{T,onClose,title:null,z:62,maxH:'90%'},
     h('div',{style:{padding:'6px 18px 4px',display:'flex',alignItems:'center',gap:10}},
-      h('span',{style:{width:34,height:34,borderRadius:11,background:hexA(T.accent,.14),color:T.accent,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.ai(19)),
+      h('span',{style:{width:34,height:34,borderRadius:skR(11),background:hexA(T.accent,.14),color:T.accent,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.ai(19)),
       h('div',{style:{flex:1,minWidth:0}},
         h('div',{style:{fontSize:17,fontWeight:700}},'Ask AI'),
         h('div',{style:{fontSize:11.5,color:T.sub,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},(ready||claude)?('Spoiler-free · '+(typeof aiModelLabel==='function'?aiModelLabel(S):'AI')):'Not set up yet')),
       h('button',{onClick:onClose,'aria-label':'Close',className:'act90',style:{display:'flex',color:T.sub,padding:6}},Icons.x(19))),
-    !ready&&!claude?h('div',{style:{margin:'10px 18px',padding:'14px 16px',borderRadius:14,background:T.card,fontSize:13.5,lineHeight:1.5}},
+    !ready&&!claude?h('div',{style:{margin:'10px 18px',padding:'14px 16px',borderRadius:skR(14),background:T.card,fontSize:13.5,lineHeight:1.5}},
       h('div',{style:{fontWeight:700,marginBottom:4}},'Turn on AI to use these'),
       'Open Settings → AI Assistant and add a free Gemini or OpenRouter key, or choose the Claude app. Your book text is only sent to the AI when you tap an action.'):null,
     preset?h('div',{style:{margin:'10px 18px 2px',padding:'10px 12px',borderLeft:'3px solid '+T.accent,background:T.card,borderRadius:'0 10px 10px 0',fontSize:14,lineHeight:1.45,fontFamily:"'Lora',Georgia,serif",
@@ -1693,8 +1693,8 @@ function AiPanel({T,S,book,isPdf,getCtx,preset,onClose,toastFn}){
         background:(k==='explain'&&preset)?T.fg:T.card,color:(k==='explain'&&preset)?T.bg:T.fg,opacity:busy?.5:1,border:'0.5px solid '+T.hair}},LABEL[k]))),
     h('div',{style:{display:'flex',gap:8,alignItems:'center',padding:'8px 18px 10px'}},
       h('input',{value:input,onChange:e=>setInput(e.target.value),onKeyDown:e=>{if(e.key==='Enter')send()},placeholder:msgs.length?'Ask a follow-up…':'Ask anything about this book…',enterKeyHint:'send',
-        style:{flex:1,minWidth:0,padding:'11px 14px',borderRadius:14,border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:16,outline:'none'}}),
-      h('button',{onClick:send,disabled:!input.trim()||!!busy,'aria-label':'Send',className:'act90',style:{width:42,height:42,borderRadius:21,background:input.trim()?T.fg:T.card,color:input.trim()?T.bg:T.sub,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.send(18))),
+        style:{flex:1,minWidth:0,padding:'11px 14px',borderRadius:skR(14),border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:16,outline:'none'}}),
+      h('button',{onClick:send,disabled:!input.trim()||!!busy,'aria-label':'Send',className:'act90',style:{width:42,height:42,borderRadius:skR(21),background:input.trim()?T.fg:T.card,color:input.trim()?T.bg:T.sub,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.send(18))),
     h('div',{ref:endRef,style:{height:4}}));
 }
 
@@ -1705,7 +1705,7 @@ function SearchBar({T,sr,isPdf,chTitle,onInput,onStep,onPick,onClose,onEnter}){
   return h('div',null,
     h('div',{style:{display:'flex',alignItems:'center',gap:4,height:48,padding:'0 6px'}},
       nb(Icons.x(20),onClose,'Close search'),
-      h('div',{style:{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:7,background:T.search||T.card,borderRadius:11,padding:'7px 10px'}},
+      h('div',{style:{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:7,background:T.search||T.card,borderRadius:skR(11),padding:'7px 10px'}},
         h('span',{style:{display:'flex',color:T.sub,flexShrink:0}},Icons.search(15)),
         h('input',{autoFocus:true,value:sr.q||'',onChange:e=>onInput(e.target.value),onKeyDown:e=>{if(e.key==='Enter')onEnter()},placeholder:isPdf?'Find in document':'Find in book',enterKeyHint:'search',
           autoCapitalize:'none',autoCorrect:'off',spellCheck:false,style:{flex:1,minWidth:0,border:'none',background:'transparent',color:T.fg,fontSize:16,outline:'none',padding:0}}),
@@ -1751,8 +1751,8 @@ function ContentsPanel({T,book,toc,pos,isPdf,nPages,chTitle,onGo,onClose,onDelBm
   const tabs=[['toc','Contents'],['bm','Bookmarks · '+bms.length],['hl','Highlights · '+hls.length]].filter(([k])=>!(isPdf&&k==='hl'));
   const empty=t=>h('div',{style:{padding:'36px 24px',textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},t);
   return h(Sheet,{T,onClose,title:null,z:60,maxH:'90%'},
-    h('div',{style:{display:'flex',gap:4,margin:'8px 16px 6px',background:T.card,borderRadius:11,padding:3}},
-      tabs.map(([k,l])=>h('button',{key:k,onClick:()=>setTab(k),style:{flex:1,padding:'7px 4px',borderRadius:8,fontSize:12.5,fontWeight:650,background:tab===k?T.bg:'transparent',color:tab===k?T.fg:T.sub,boxShadow:tab===k?'0 1px 3px rgba(0,0,0,.12)':'none'}},l))),
+    h('div',{style:{display:'flex',gap:4,margin:'8px 16px 6px',background:T.card,borderRadius:skR(11),padding:3}},
+      tabs.map(([k,l])=>h('button',{key:k,onClick:()=>setTab(k),style:{flex:1,padding:'7px 4px',borderRadius:skR(8),fontSize:12.5,fontWeight:650,background:tab===k?T.bg:'transparent',color:tab===k?T.fg:T.sub,boxShadow:tab===k?'0 1px 3px rgba(0,0,0,.12)':'none'}},l))),
     h('div',{ref:listRef,style:{minHeight:200}},
       tab==='toc'?(toc.length?toc.map((e,i)=>h('button',{key:i,'data-cur':i===curIdx?'1':'0',onClick:()=>onGo(e.ch,0,e.id),className:'act98',
           style:{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'12px 18px 12px '+(18+e.level*16)+'px',borderBottom:'1px solid '+T.hair,color:i===curIdx?T.accent:T.fg,fontWeight:i===curIdx?650:e.level?400:500,fontSize:e.level?14:15}},
@@ -1780,17 +1780,17 @@ function HlPanel({T,book,id,edit,onClose,onGo,chTitle}){
       h('div',{style:{fontSize:12,color:T.sub,marginBottom:6}},chTitle(hl.ch)),
       h('div',{style:{fontSize:15,lineHeight:1.5,fontFamily:"'Lora',Georgia,serif"}},h('span',{style:{background:hlBg(hl.color),borderRadius:2}},hl.text)),
       h('div',{style:{display:'flex',gap:10,margin:'16px 0 12px'}},
-        HL_COLORS.map(([k,,dot])=>h('button',{key:k,onClick:()=>save({color:k}),'aria-label':'Colour',className:'act90',style:{width:30,height:30,borderRadius:15,background:dot,boxShadow:hl.color===k?'0 0 0 2.5px '+T.bg+', 0 0 0 4.5px '+dot:'none'}}))),
+        HL_COLORS.map(([k,,dot])=>h('button',{key:k,onClick:()=>save({color:k}),'aria-label':'Colour',className:'act90',style:{width:30,height:30,borderRadius:skR(15),background:dot,boxShadow:hl.color===k?'0 0 0 2.5px '+T.bg+', 0 0 0 4.5px '+dot:'none'}}))),
       h('textarea',{value:note,autoFocus:!!edit,onChange:e=>setNote(e.target.value),placeholder:'Add a note…',rows:3,
-        style:{width:'100%',boxSizing:'border-box',border:'1px solid '+T.hair,borderRadius:12,padding:'10px 12px',background:T.card,color:T.fg,fontSize:15,fontFamily:UIF,resize:'vertical'}}),
+        style:{width:'100%',boxSizing:'border-box',border:'1px solid '+T.hair,borderRadius:skR(12),padding:'10px 12px',background:T.card,color:T.fg,fontSize:15,fontFamily:UIF,resize:'vertical'}}),
       h('div',{style:{display:'flex',gap:10,marginTop:12}},
-        h('button',{onClick:()=>{save({note});onClose()},className:'act95',style:{flex:1,padding:'12px',borderRadius:12,background:T.fg,color:T.bg,fontWeight:650,fontSize:15}},'Save'),
-        h('button',{onClick:()=>{navigator.clipboard&&navigator.clipboard.writeText(hl.text+(note?'\n\n'+note:'')).catch(()=>{});},className:'act95',style:{padding:'12px 16px',borderRadius:12,background:T.card,color:T.fg,display:'flex'}},Icons.copy(18)),
-        h('button',{onClick:()=>{Store.patch(book.id,b=>({highlights:(b.highlights||[]).filter(x=>x.id!==id)}));onClose()},className:'act95',style:{padding:'12px 16px',borderRadius:12,background:T.card,color:T.danger,display:'flex'}},Icons.trash(18)))));
+        h('button',{onClick:()=>{save({note});onClose()},className:'act95',style:{flex:1,padding:'12px',borderRadius:skR(12),background:T.fg,color:T.bg,fontWeight:650,fontSize:15}},'Save'),
+        h('button',{onClick:()=>{navigator.clipboard&&navigator.clipboard.writeText(hl.text+(note?'\n\n'+note:'')).catch(()=>{});},className:'act95',style:{padding:'12px 16px',borderRadius:skR(12),background:T.card,color:T.fg,display:'flex'}},Icons.copy(18)),
+        h('button',{onClick:()=>{Store.patch(book.id,b=>({highlights:(b.highlights||[]).filter(x=>x.id!==id)}));onClose()},className:'act95',style:{padding:'12px 16px',borderRadius:skR(12),background:T.card,color:T.danger,display:'flex'}},Icons.trash(18)))));
 }
 function AaPanel({T,prefs,setPrefs,isPdf,onClose}){
-  const seg=(opts,val,on)=>h('div',{style:{display:'flex',gap:4,background:T.card,borderRadius:11,padding:3}},
-    opts.map(([v,l])=>h('button',{key:String(v),onClick:()=>on(v),className:'act95',style:{flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:6,padding:'8px 4px',borderRadius:8,fontSize:13,fontWeight:650,
+  const seg=(opts,val,on)=>h('div',{style:{display:'flex',gap:4,background:T.card,borderRadius:skR(11),padding:3}},
+    opts.map(([v,l])=>h('button',{key:String(v),onClick:()=>on(v),className:'act95',style:{flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:6,padding:'8px 4px',borderRadius:skR(8),fontSize:13,fontWeight:650,
       background:val===v?T.bg:'transparent',color:val===v?T.fg:T.sub,boxShadow:val===v?'0 1px 3px rgba(0,0,0,.12)':'none'}},l)));
   const lab=t=>h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub,margin:'16px 0 8px'}},t);
   const step=(d)=>setPrefs({size:Math.max(13,Math.min(32,prefs.size+d))});
@@ -1802,7 +1802,7 @@ function AaPanel({T,prefs,setPrefs,isPdf,onClose}){
       h('div',{style:{display:'flex',gap:12}},[['app','App']].concat(Object.values(THEMES).map(t=>[t.id,t.label])).map(([id,l])=>{
         const th=id==='app'?null:THEMES[id];const on=prefs.theme===id;
         return h('button',{key:id,onClick:()=>setPrefs({theme:id}),className:'act90',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:5,flex:1}},
-          h('span',{style:{width:40,height:40,borderRadius:20,background:th?th.bg:'linear-gradient(135deg,#fff 50%,#1c1c1e 50%)',color:th?th.fg:'#888',border:on?'2.5px solid '+T.accent:'1px solid '+T.hair,display:'flex',alignItems:'center',justifyContent:'center',fontSize:14,fontWeight:700,fontFamily:'Georgia,serif'}},th?'Aa':''),
+          h('span',{style:{width:40,height:40,borderRadius:skR(20),background:th?th.bg:'linear-gradient(135deg,#fff 50%,#1c1c1e 50%)',color:th?th.fg:'#888',border:on?'2.5px solid '+T.accent:'1px solid '+T.hair,display:'flex',alignItems:'center',justifyContent:'center',fontSize:14,fontWeight:700,fontFamily:'Georgia,serif'}},th?'Aa':''),
           h('span',{style:{fontSize:11,color:on?T.fg:T.sub,fontWeight:on?650:500}},l))})),
       isPdf?h(Fragment,null,
         lab('Zoom (scroll mode)'),
@@ -1810,12 +1810,12 @@ function AaPanel({T,prefs,setPrefs,isPdf,onClose}){
       h(Fragment,null,
         lab('Text size'),
         h('div',{style:{display:'flex',alignItems:'center',gap:10}},
-          h('button',{onClick:()=>step(-1),className:'act90',style:{width:48,height:40,borderRadius:11,background:T.card,color:T.fg,fontSize:14,fontWeight:700}},'A−'),
+          h('button',{onClick:()=>step(-1),className:'act90',style:{width:48,height:40,borderRadius:skR(11),background:T.card,color:T.fg,fontSize:14,fontWeight:700}},'A−'),
           h('div',{style:{flex:1,textAlign:'center',fontSize:14,fontWeight:650}},prefs.size+' pt'),
-          h('button',{onClick:()=>step(1),className:'act90',style:{width:48,height:40,borderRadius:11,background:T.card,color:T.fg,fontSize:18,fontWeight:700}},'A+')),
+          h('button',{onClick:()=>step(1),className:'act90',style:{width:48,height:40,borderRadius:skR(11),background:T.card,color:T.fg,fontSize:18,fontWeight:700}},'A+')),
         lab('Font'),
         h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:2}},FONTS.map(f=>h('button',{key:f.id,onClick:()=>setPrefs({font:f.id}),className:'act95',
-          style:{flexShrink:0,padding:'8px 13px',borderRadius:10,fontFamily:f.css,fontSize:14.5,background:prefs.font===f.id?T.fg:T.card,color:prefs.font===f.id?T.bg:T.fg}},f.label))),
+          style:{flexShrink:0,padding:'8px 13px',borderRadius:skR(10),fontFamily:f.css,fontSize:14.5,background:prefs.font===f.id?T.fg:T.card,color:prefs.font===f.id?T.bg:T.fg}},f.label))),
         lab('Line spacing'),
         seg([[1.4,'Tight'],[1.6,'Normal'],[1.85,'Loose']],prefs.line,v=>setPrefs({line:v})),
         lab('Margins'),
