@@ -67,11 +67,28 @@ SKINS.bento={id:'bento',label:'Dark Bento',blurb:'Bold tiles, big numbers and a 
     bar:'#f2f3ee',
     navBg:'rgba(255,255,254,.94)',navBorder:'#e0e3d9',navActive:'#b6f55a',navOn:'#0f110e',navPlus:'#0f110e',navPlusFg:'#b6f55a'},
   black:{bg:'#000000',statusbar:'#000000',swatch:'#000000',bar:'#000000'}};
-const ORDER=['classic','glass','bento'];
+SKINS.editorial={id:'editorial',label:'Editorial',blurb:'Cream paper, serif headlines, a red accent.',
+  preview:['#f6f1e7','#efe7d8','#1a1714','#c8371e'],
+  uif:"'Inter',"+SYS,dsp:"'Newsreader','Playfair Display',Georgia,serif",
+  /* sharp, printed corners; circles drawn as '50%' stay round */
+  radius:n=>n<6||n>=99?n:Math.max(2,Math.round(n*0.33)),
+  /* cards are found by their colour (#efe7d8 day, #1d1a15 night) so index.html can give each a hairline rule */
+  light:{bg:'#f6f1e7',fg:'#1a1714',sub:'#6b6256',meta:'#4a433a',hair:'#d8cfbd',
+    card:'#efe7d8',search:'#ece4d4',sheet:'#f9f5ee',overlay:'rgba(26,23,20,.4)',
+    menuBg:'#fbf8f2',menuFg:'#1a1714',menuHair:'#e2d9c7',accent:'#c8371e',onAccent:'#fff8ee',danger:'#b42318',
+    hl:'rgba(245,215,110,.6)',thumbBg:'#e7dfcf',statusbar:'#f6f1e7',swatch:'#f6f1e7',
+    navBg:'rgba(246,241,231,.95)',navBorder:'#1a1714',navActive:'rgba(26,23,20,.08)',navOn:'#1a1714',navPlus:'#c8371e',navPlusFg:'#fff8ee'},
+  dark:{bg:'#15130f',fg:'#ece4d6',sub:'#9c9282',meta:'#c2b8a6',hair:'#2e2a23',
+    card:'#1d1a15',search:'#221e18',sheet:'#1b1814',overlay:'rgba(0,0,0,.6)',
+    menuBg:'#24201a',menuFg:'#ece4d6',menuHair:'#332e26',accent:'#e5654a',onAccent:'#15130f',danger:'#ff7a66',
+    hl:'rgba(245,215,110,.3)',thumbBg:'#26221b',statusbar:'#15130f',swatch:'#15130f',
+    navBg:'rgba(21,19,15,.95)',navBorder:'#3a342b',navActive:'rgba(236,228,214,.1)',navOn:'#ece4d6',navPlus:'#e5654a',navPlusFg:'#15130f'},
+  black:{bg:'#000000',statusbar:'#000000',swatch:'#000000'}};
+const ORDER=['classic','glass','bento','editorial'];
 
 let cur=SKINS.classic;
 /* corner radius in the current skin (n is the Classic value in px) */
-window.skR=n=>cur.radius(n);
+window.skR=n=>typeof n==='number'?cur.radius(n):n;
 
 const isDark=id=>id==='dark'||id==='black';
 /* T0: the theme from THEMES; S: settings. Returns T with the skin laid over it. */
