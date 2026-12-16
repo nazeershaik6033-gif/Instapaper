@@ -13,7 +13,7 @@
        bar       sticky headers and bars over that backdrop
        bgIn      in-flow fills that used the page colour (transparent over a backdrop)
        glass     true when bars and sheets are frosted (sheetFx: the see-through sheet colour)
-       navBg / navBorder / navActive   the floating tab bar
+       navBg / navBorder / navActive / navOn / navPlus / navPlusFg   the floating tab bar
    - skR(n) maps a corner radius (in Classic px) to the skin's roundness.
    - The UI font (--uif) and the headline font (--dsp) are CSS variables set per skin.
    Glass cards use a unique alpha (.101 dark, .661 light) so index.html's CSS can find them and
@@ -49,7 +49,25 @@ const SKINS={
       bgFx:'radial-gradient(75% 45% at 0% 0%,rgba(108,72,255,.45),transparent 72%),radial-gradient(65% 42% at 100% 36%,rgba(255,79,139,.26),transparent 72%),radial-gradient(75% 45% at 8% 100%,rgba(18,181,201,.26),transparent 72%),#000000',
       bar:'rgba(0,0,0,.6)',sheetFx:'rgba(20,18,43,.84)'}}
 };
-const ORDER=['classic','glass'];
+SKINS.bento={id:'bento',label:'Dark Bento',blurb:'Bold tiles, big numbers and a lime accent.',
+  preview:['#0a0b0a','#151715','#f2f5ef','#b6f55a'],
+  uif:"'Inter',"+SYS,dsp:"'Space Grotesk','Inter',"+SYS,
+  radius:n=>n<6||n>=99?n:Math.min(28,Math.round(n*1.25)),
+  /* tiles are found by their colour (#151715 dark, #fffffe light) so index.html can give each a hairline edge */
+  dark:{bg:'#0a0b0a',fg:'#f2f5ef',sub:'#8d948a',meta:'#b0b7ac',hair:'#232723',
+    card:'#151715',search:'#151715',sheet:'#121412',overlay:'rgba(0,0,0,.62)',
+    menuBg:'#1a1d1a',menuFg:'#f2f5ef',menuHair:'#2a2f2a',accent:'#b6f55a',onAccent:'#0a0b0a',danger:'#ff6b5c',
+    hl:'rgba(182,245,90,.28)',thumbBg:'#1d201d',statusbar:'#0a0b0a',swatch:'#0a0b0a',
+    bar:'#0a0b0a',
+    navBg:'rgba(21,23,21,.92)',navBorder:'#2a2f2a',navActive:'rgba(182,245,90,.16)',navOn:'#b6f55a',navPlus:'#b6f55a',navPlusFg:'#0a0b0a'},
+  light:{bg:'#f2f3ee',fg:'#0f110e',sub:'#666d62',meta:'#4b5248',hair:'#e0e3d9',
+    card:'#fffffe',search:'#fffffe',sheet:'#ffffff',overlay:'rgba(15,17,14,.35)',
+    menuBg:'#ffffff',menuFg:'#0f110e',menuHair:'#e6e8df',accent:'#4d7c0f',onAccent:'#ffffff',danger:'#d4372c',
+    hl:'rgba(182,245,90,.55)',thumbBg:'#e8eae3',statusbar:'#f2f3ee',swatch:'#f2f3ee',
+    bar:'#f2f3ee',
+    navBg:'rgba(255,255,254,.94)',navBorder:'#e0e3d9',navActive:'#b6f55a',navOn:'#0f110e',navPlus:'#0f110e',navPlusFg:'#b6f55a'},
+  black:{bg:'#000000',statusbar:'#000000',swatch:'#000000',bar:'#000000'}};
+const ORDER=['classic','glass','bento'];
 
 let cur=SKINS.classic;
 /* corner radius in the current skin (n is the Classic value in px) */
@@ -60,11 +78,15 @@ const isDark=id=>id==='dark'||id==='black';
 function make(T0,S,preview){
   const sk=SKINS[S&&S.skin]||SKINS.classic;
   if(!preview)cur=sk; /* a preview (the Interface picker) doesn't change the live roundness */
-  const base={skin:sk.id,onAccent:'#ffffff',bgFx:T0.bg,bar:T0.bg,bgIn:T0.bg,glass:false,navBg:null,navBorder:null,navActive:null};
+  const base={skin:sk.id,onAccent:'#ffffff',bgFx:T0.bg,bar:T0.bg,bgIn:T0.bg,glass:false,navBg:null,navBorder:null,navActive:null,navOn:null,navPlus:null,navPlusFg:null};
   if(sk.id==='classic')return Object.assign({},T0,base);
   const pal=sk[isDark(T0.id)?'dark':'light']||{};
   const extra=T0.id==='black'&&sk.black?sk.black:null;
-  return Object.assign({},T0,base,pal,extra,{id:T0.id,label:T0.label,skin:sk.id});
+  const T=Object.assign({},T0,base,pal,extra,{id:T0.id,label:T0.label,skin:sk.id});
+  /* backdrop, bars and in-flow fills default to the skin's own page colour */
+  const own=Object.assign({},pal,extra);
+  ['bgFx','bar','bgIn'].forEach(k=>{if(own[k]==null)T[k]=T.bg});
+  return T;
 }
 /* the frosted look for bars and sheets, as style props (empty in skins without glass) */
 const frost=T=>T&&T.glass?{backdropFilter:'saturate(180%) blur(24px)',WebkitBackdropFilter:'saturate(180%) blur(24px)'}:{};
