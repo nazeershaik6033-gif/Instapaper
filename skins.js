@@ -84,7 +84,28 @@ SKINS.editorial={id:'editorial',label:'Editorial',blurb:'Cream paper, serif head
     hl:'rgba(245,215,110,.3)',thumbBg:'#26221b',statusbar:'#15130f',swatch:'#15130f',
     navBg:'rgba(21,19,15,.95)',navBorder:'#3a342b',navActive:'rgba(236,228,214,.1)',navOn:'#ece4d6',navPlus:'#e5654a',navPlusFg:'#15130f'},
   black:{bg:'#000000',statusbar:'#000000',swatch:'#000000'}};
-const ORDER=['classic','glass','bento','editorial'];
+SKINS.pastel={id:'pastel',label:'Soft Pastel',blurb:'Airy, rounded and calm, with soft lavender and mint.',
+  preview:['#fbfaf8','#f4f2fd','#22212b','#6c5ce7'],
+  uif:"'Plus Jakarta Sans',"+SYS,dsp:"'Plus Jakarta Sans',"+SYS,
+  radius:n=>n<6||n>=99?n:Math.min(32,Math.round(n*1.5)),
+  /* cards are found by their colour (#f4f2fd light, #211f2d dark) so index.html can float each on a soft shadow */
+  light:{bg:'#fbfaf8',fg:'#22212b',sub:'#6d6b7a',meta:'#4f4d5c',hair:'#ecebf1',
+    card:'#f4f2fd',search:'#f1eff5',sheet:'#ffffff',overlay:'rgba(34,33,43,.32)',
+    menuBg:'#ffffff',menuFg:'#22212b',menuHair:'#efedf3',accent:'#6c5ce7',onAccent:'#ffffff',danger:'#d93a5f',
+    hl:'rgba(255,214,120,.55)',thumbBg:'#eeebf7',statusbar:'#fbfaf8',swatch:'#fbfaf8',
+    bgFx:'radial-gradient(70% 32% at 100% 0%,rgba(225,219,255,.9),transparent 72%),radial-gradient(70% 32% at 0% 100%,rgba(214,242,228,.85),transparent 72%),#fbfaf8',
+    bgIn:'transparent',
+    navBg:'rgba(255,255,255,.96)',navBorder:'rgba(34,33,43,.06)',navActive:'#ede9ff',navOn:'#6c5ce7',navPlus:'#6c5ce7',navPlusFg:'#ffffff'},
+  dark:{bg:'#17161f',fg:'#efeef6',sub:'#9a98ab',meta:'#c4c2d4',hair:'#2a2936',
+    card:'#211f2d',search:'#25233a',sheet:'#1d1b28',overlay:'rgba(0,0,0,.55)',
+    menuBg:'#262435',menuFg:'#efeef6',menuHair:'#33313f',accent:'#a99cff',onAccent:'#17161f',danger:'#ff7a95',
+    hl:'rgba(255,214,120,.3)',thumbBg:'#26243a',statusbar:'#17161f',swatch:'#17161f',
+    bgFx:'radial-gradient(70% 32% at 100% 0%,rgba(108,92,231,.26),transparent 72%),radial-gradient(70% 32% at 0% 100%,rgba(47,138,99,.18),transparent 72%),#17161f',
+    bgIn:'transparent',
+    navBg:'rgba(33,31,45,.96)',navBorder:'rgba(255,255,255,.07)',navActive:'rgba(169,156,255,.18)',navOn:'#a99cff',navPlus:'#a99cff',navPlusFg:'#17161f'},
+  black:{bg:'#000000',statusbar:'#000000',swatch:'#000000',bar:'#000000',
+    bgFx:'radial-gradient(70% 32% at 100% 0%,rgba(108,92,231,.2),transparent 72%),#000000'}};
+const ORDER=['classic','glass','bento','editorial','pastel'];
 
 let cur=SKINS.classic;
 /* corner radius in the current skin (n is the Classic value in px) */
