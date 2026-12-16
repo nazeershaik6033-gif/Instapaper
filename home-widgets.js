@@ -65,6 +65,7 @@ function Card({T,k,title,sub,right,onHead,children,pad}){
       h('button',{onClick:onHead||undefined,disabled:!onHead,className:onHead?'act98':undefined,style:{flex:1,minWidth:0,textAlign:'left',color:T.fg,padding:0,background:'transparent'}},
         h('span',{style:{display:'block',fontSize:15,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},title||kind[1]),
         sub?h('span',{style:{display:'block',fontSize:11.5,color:T.sub,marginTop:1,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},sub):null),
+      onHead&&!right?h('span',{'aria-hidden':true,style:{display:'flex',color:T.sub,flexShrink:0}},Icons.chevR(15)):null,
       right||null),
     children);
 }
@@ -99,7 +100,7 @@ function routinePosts(brief,filter,since){
 /* ======================== the widgets ======================== */
 function WContinue({T,w,ctx}){
   const list=lib(ctx.data).filter(a=>!a.archived&&(a.progress||0)>0.01&&(a.progress||0)<0.97).sort((x,y)=>(y.lastOpened||y.addedAt||0)-(x.lastOpened||x.addedAt||0)).slice(0,w.size==='l'?3:1);
-  return h(Card,{T,k:'continue',sub:'Pick up where you left off'},
+  return h(Card,{T,k:'continue',onHead:()=>ctx.openScope('home'),sub:'Pick up where you left off'},
     !list.length?quiet(T,'Nothing half-read right now. Open something from your Library and it shows up here.')
     :list.map((a,i)=>rowBtn(a.id,()=>ctx.openArticle(a.id),[
       w.size!=='s'?h(Thumb,{key:'t',T,src:a.image,w:i?52:64,hgt:i?40:64,r:10}):null,
@@ -113,12 +114,13 @@ function WUpNext({T,w,ctx,onCfg}){
   const g=groups.find(x=>x.id===gid)||null;
   const posts=useMemo(()=>routinePosts(brief,g?(it=>it.groupId===g.id):null,Date.now()-7*DAY).filter(p=>!(brief.seen||{})[p.e.url]),[brief.items,brief.feeds,brief.seen,gid]);
   const n=w.size==='s'?2:w.size==='l'?6:3;
-  return h(Card,{T,k:'upnext',title:'Up next · '+(g?g.name:'All'),sub:posts.length?posts.length+' new this week':'All caught up',
+  return h(Card,{T,k:'upnext',onHead:()=>ctx.openRoutine({col:g?'g:'+g.id:'all'}),title:'Up next · '+(g?g.name:'All'),sub:posts.length?posts.length+' new this week':'All caught up',
       right:more(T,'Open ›',()=>ctx.openRoutine({col:g?'g:'+g.id:'all'}))},
     !posts.length?quiet(T,'No new posts'+(g?' in '+g.name:'')+'. Pick another group with ⚙ in Edit Home.')
     :h('div',{style:{display:'grid',gridTemplateColumns:'repeat('+(w.size==='s'?2:3)+', minmax(0,1fr))',gap:8}},
-      posts.slice(0,n).map(p=>h('button',{key:p.e.url,onClick:()=>{vib(5);ctx.openPost(p)},className:'act97',style:{textAlign:'left',minWidth:0,background:'transparent',padding:0}},
-        h(Thumb,{T,src:thumbE(p.e),w:'100%',hgt:w.size==='s'?70:62,bg:typeof groupColor==='function'?groupColor(p.it.id):undefined}),
+      posts.slice(0,n).map((p,j)=>h('button',{key:p.e.url,onClick:()=>{vib(5);ctx.watch?ctx.watch(posts.slice(0,30),j):ctx.openPost(p)},className:'act97',style:{textAlign:'left',minWidth:0,background:'transparent',padding:0}},
+        h('span',{style:{position:'relative',display:'block'}},h(Thumb,{T,src:thumbE(p.e),w:'100%',hgt:w.size==='s'?70:62,bg:typeof groupColor==='function'?groupColor(p.it.id):undefined}),
+          window.InstaPlat?InstaPlat.tag(p.it,11,false,{position:'absolute',left:4,bottom:4,padding:3}):null),
         h('span',{style:{display:'block',marginTop:5}},line(T,titleOfE(p.e,p.it),12,600,2)),subline(T,nameOf(p.it)+' · '+ago(p.e.publishedMs))))));
 }
 
@@ -127,7 +129,7 @@ function WNews({T,w,ctx}){
   useEffect(()=>{let ok=true;if(typeof loadBriefCached!=='function'){setItems([]);return}
     loadBriefCached('IN',ctx.S.headlinesSources||null).then(l=>{if(ok)setItems(l||[])},()=>{if(ok)setItems([])});return()=>{ok=false}},[]);
   const n=w.size==='s'?2:w.size==='l'?8:4;
-  return h(Card,{T,k:'news',sub:'Top stories',right:more(T,'All ›',()=>ctx.openScope('headlines'))},
+  return h(Card,{T,k:'news',onHead:()=>ctx.openScope('headlines'),sub:'Top stories',right:more(T,'All ›',()=>ctx.openScope('headlines'))},
     items==null?quiet(T,'Loading headlines…'):!items.length?quiet(T,'No headlines right now. Pull to refresh in Headlines.')
     :items.slice(0,n).map((it,i)=>h('button',{key:it.url||i,onClick:()=>{vib(5);ctx.openUrl(it.url)},className:'act98',
         style:{display:'flex',gap:10,width:'100%',textAlign:'left',padding:'8px 0',borderTop:i?'1px solid '+A(T.fg,.08):'none',background:'transparent',alignItems:'center'}},
@@ -143,15 +145,16 @@ function WFavorites({T,w,ctx}){
   const list=accts.map(it=>({it,n:fresh(it)})).sort((a,b)=>(b.n>0)-(a.n>0));
   const posted=list.filter(x=>x.n).length;
   const S2=w.size==='s'?44:52;
-  return h(Card,{T,k:'favorites',sub:accts.length?(posted?posted+' posted today':'Nothing new today'):'',right:accts.length?more(T,'Open ›',()=>ctx.openRoutine({fav:true})):null},
+  return h(Card,{T,k:'favorites',onHead:()=>ctx.openRoutine({fav:true}),sub:accts.length?(posted?posted+' posted today':'Nothing new today'):'',right:accts.length?more(T,'Open ›',()=>ctx.openRoutine({fav:true})):null},
     !accts.length?quiet(T,'Pick the accounts you never want to miss.',more(T,'Choose favorites ›',()=>ctx.openRoutine({fav:true,tab:'manage'})))
     :h('div',{className:'sx',style:{display:w.size==='l'?'grid':'flex',gridTemplateColumns:w.size==='l'?'repeat(5, minmax(0,1fr))':undefined,gap:w.size==='l'?10:6,overflowX:w.size==='l'?'visible':'auto'}},
-      list.slice(0,w.size==='l'?15:12).map(({it,n})=>h('button',{key:it.id,onClick:()=>{vib(5);ctx.openRoutine({fav:true})},className:'act95',
+      list.slice(0,w.size==='l'?15:12).map(({it,n})=>h('button',{key:it.id,'aria-label':nameOf(it)+(n?', '+n+' new':''),onClick:()=>{vib(5);ctx.openChannel?ctx.openChannel(it):ctx.openRoutine({fav:true})},className:'act95',
           style:{flexShrink:0,width:w.size==='l'?'auto':S2+14,display:'flex',flexDirection:'column',alignItems:'center',gap:4,background:'transparent',padding:0,color:T.fg}},
-        h('span',{style:{padding:2,borderRadius:'50%',background:n?'linear-gradient(45deg,#feda75,#fa7e1e 30%,#d62976 60%,#962fbf 80%,#4f5bd5)':'transparent'}},
+        h('span',{style:{position:'relative',padding:2,borderRadius:'50%',background:n?'linear-gradient(45deg,#feda75,#fa7e1e 30%,#d62976 60%,#962fbf 80%,#4f5bd5)':'transparent'}},
           h('span',{style:{display:'block',padding:2,borderRadius:'50%',background:T.card}},
             h('span',{style:{width:S2,height:S2,borderRadius:'50%',overflow:'hidden',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,color:'#fff',
-              background:typeof groupColor==='function'?groupColor(it.id):'#666'}},typeof AvatarPic==='function'?h(AvatarPic,{it,fallback:nameOf(it).replace(/^@/,'').charAt(0).toUpperCase()}):nameOf(it).charAt(0)))),
+              background:typeof groupColor==='function'?groupColor(it.id):'#666'}},typeof AvatarPic==='function'?h(AvatarPic,{it,fallback:nameOf(it).replace(/^@/,'').charAt(0).toUpperCase()}):nameOf(it).charAt(0))),
+          window.InstaPlat?InstaPlat.corner(T,it,w.size==='s'?17:20):null),
         h('span',{style:{fontSize:10.5,maxWidth:S2+12,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',fontWeight:n?700:500}},nameOf(it))))));
 }
 
@@ -175,7 +178,7 @@ function WAi({T,w,ctx}){
       all['all:24h']=Object.assign(out,{at:Date.now()});try{localStorage.setItem(KEY,JSON.stringify(all))}catch(e){}
       setAi(all['all:24h']);
     }catch(e){setErr((e&&e.message)||'The AI could not answer right now')}finally{setBusy(false)}};
-  return h(Card,{T,k:'ai',sub:ai?'Updated '+ago(ai.at):'From your feeds',
+  return h(Card,{T,k:'ai',onHead:()=>ctx.openRoutine({fav:true,tab:'trend'}),sub:ai?'Updated '+ago(ai.at):'From your feeds',
       right:h('button',{onClick:ask,disabled:busy,className:'act95',style:{flexShrink:0,height:30,padding:'0 12px',borderRadius:skR(15),fontSize:12.5,fontWeight:700,background:A(T.fg,.08),color:T.fg,opacity:busy?.6:1}},busy?'Thinking…':ai?'↻ Refresh':'Ask AI')},
     err?quiet(T,err):ai?h(Fragment,null,
       h('div',{style:{fontSize:13.5,lineHeight:1.5,color:T.fg,display:w.size==='s'?'-webkit-box':'block',WebkitLineClamp:w.size==='s'?3:undefined,WebkitBoxOrient:'vertical',overflow:'hidden'}},ai.summary),
@@ -186,7 +189,7 @@ function WAi({T,w,ctx}){
 
 function WPaper({T,w,ctx}){
   const p=ctx.paperToday||null,last=(ctx.papers||[])[0]||null,show=p||last;
-  return h(Card,{T,k:'paper',sub:p?'Ready to read':show?'Your latest paper':'Your favorites’ videos, printed'},
+  return h(Card,{T,k:'paper',onHead:show?()=>ctx.openPaper(show.id):()=>ctx.openRoutine({fav:true,tab:'paper'}),sub:p?'Ready to read':show?'Your latest paper':'Your favorites’ videos, printed'},
     show?h('button',{onClick:()=>{vib(5);ctx.openPaper(show.id)},className:'act98',style:{display:'flex',gap:12,width:'100%',textAlign:'left',background:'transparent',padding:0,alignItems:'flex-start'}},
       h('span',{style:{width:w.size==='s'?64:88,height:w.size==='s'?80:112,borderRadius:skR(6),background:'#efe9dc',color:'#222',padding:7,boxSizing:'border-box',fontFamily:'Lora, Georgia, serif',fontSize:10,fontWeight:700,lineHeight:1.2,flexShrink:0,overflow:'hidden'}},
         'THE DAILY',h('br'),h('span',{style:{fontSize:8,fontWeight:500}},new Date(show.at||show.date||Date.now()).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}))),
@@ -201,7 +204,7 @@ function WTopics({T,w,ctx}){
   const TR=window.InstaTrending;
   const topics=useMemo(()=>{if(!TR||!TR.rankWindow)return[];const now=Date.now();
     const known=routinePosts(ctx.brief,null,now-2*DAY).map(p=>({e:p.e,it:p.it}));return TR.rankWindow(known,DAY,now).topics||[]},[ctx.brief.feeds,ctx.brief.items]);
-  return h(Card,{T,k:'topics',sub:'Across your accounts · 24 hours',right:more(T,'Trending ›',()=>ctx.openRoutine({fav:true,tab:'trend'}))},
+  return h(Card,{T,k:'topics',onHead:()=>ctx.openRoutine({fav:true,tab:'trend'}),sub:'Across your accounts · 24 hours',right:more(T,'Trending ›',()=>ctx.openRoutine({fav:true,tab:'trend'}))},
     !topics.length?quiet(T,'No shared topics yet. They show up when several accounts post about the same thing.')
     :h('div',{style:{display:'flex',flexWrap:'wrap',gap:7}},topics.slice(0,w.size==='s'?4:w.size==='l'?14:8).map(t=>h('button',{key:t.term,onClick:()=>ctx.openRoutine({fav:true,tab:'trend'}),className:'act95',
       style:{borderRadius:skR(15),padding:'6px 11px',fontSize:12.5,fontWeight:650,background:A('#ff6b3d',.14),color:T.fg}},t.term,
@@ -211,7 +214,7 @@ function WTopics({T,w,ctx}){
 function WLater({T,w,ctx}){
   const list=lib(ctx.data).filter(a=>a.isVideo&&!a.archived&&(a.progress||0)<0.9).sort((x,y)=>(y.addedAt||0)-(x.addedAt||0));
   const n=w.size==='s'?3:w.size==='l'?8:4;
-  return h(Card,{T,k:'later',sub:list.length?list.length+' video'+(list.length===1?'':'s')+' waiting':'',right:list.length?more(T,'All ›',()=>ctx.openScope('videos')):null},
+  return h(Card,{T,k:'later',onHead:()=>ctx.openScope('videos'),sub:list.length?list.length+' video'+(list.length===1?'':'s')+' waiting':'',right:list.length?more(T,'All ›',()=>ctx.openScope('videos')):null},
     !list.length?quiet(T,'Save a video (bookmark on a slide, or + → Save a link) and it waits here.')
     :w.size==='l'?list.slice(0,n).map(a=>rowBtn(a.id,()=>ctx.openArticle(a.id),[h(Thumb,{key:'t',T,src:a.image,w:72,hgt:42}),h('span',{key:'x',style:{flex:1,minWidth:0}},line(T,a.title||'Video',13,600,1),subline(T,a.author||a.source||''))]))
     :h('div',{style:{display:'grid',gridTemplateColumns:'repeat('+n+', minmax(0,1fr))',gap:6}},list.slice(0,n).map(a=>h('button',{key:a.id,onClick:()=>{vib(5);ctx.openArticle(a.id)},className:'act97',style:{padding:0,background:'transparent',minWidth:0}},
@@ -226,11 +229,11 @@ function WStats({T,w,ctx}){
     let watched=0;for(const u in seen){const t=seen[u];if(t>=wk){watched++;days.add(dk(t))}}
     let streak=0;for(let i=0;i<60;i++){if(days.has(dk(now-i*DAY)))streak++;else if(i>0||!days.has(dk(now)))break}
     return{opened,finished,mins,watched,streak}},[ctx.data.articles,ctx.brief.seen]);
-  const cell=(v,l)=>h('span',{key:l,style:{flex:1,minWidth:0,background:A(T.fg,.06),borderRadius:skR(12),padding:'9px 10px'}},
+  const cell=(v,l)=>h('button',{key:l,onClick:()=>{vib(5);ctx.openScope('insights')},className:'act97',style:{flex:1,minWidth:0,textAlign:'left',background:A(T.fg,.06),borderRadius:skR(12),padding:'9px 10px'}},
     h('span',{style:{display:'block',fontSize:20,fontWeight:800,color:T.fg}},v),h('span',{style:{display:'block',fontSize:11,color:T.sub,marginTop:1}},l));
   const cells=[cell(s.streak,s.streak===1?'day streak':'day streak'),cell(s.opened,'opened'),cell(s.finished,'finished')];
   if(w.size==='l')cells.push(cell(s.watched,'routine posts'));
-  return h(Card,{T,k:'stats',sub:'The last 7 days'},h('div',{style:{display:'grid',gridTemplateColumns:'repeat('+(w.size==='s'?3:w.size==='l'?2:3)+', minmax(0,1fr))',gap:8}},cells),
+  return h(Card,{T,k:'stats',onHead:()=>ctx.openScope('insights'),sub:'The last 7 days'},h('div',{style:{display:'grid',gridTemplateColumns:'repeat('+(w.size==='s'?3:w.size==='l'?2:3)+', minmax(0,1fr))',gap:8}},cells),
     w.size!=='s'&&s.mins?h('div',{style:{fontSize:12,color:T.sub,marginTop:8}},'About '+Math.round(s.mins)+' min of reading finished'):null);
 }
 
@@ -238,7 +241,7 @@ function WBook({T,w,ctx}){
   const B=window.InstaBooks;const books=B&&B.useBooks?B.useBooks():null;
   const list=(books||[]).filter(b=>b.shelf!=='finished').sort((a,b)=>(b.openedAt||b.addedAt||0)-(a.openedAt||a.addedAt||0));
   const cur=list[0]||null;
-  return h(Card,{T,k:'book',sub:cur?(cur.author||'Your current book'):'',right:more(T,'Shelf ›',()=>ctx.openBooks())},
+  return h(Card,{T,k:'book',onHead:()=>ctx.openBooks(),sub:cur?(cur.author||'Your current book'):'',right:more(T,'Shelf ›',()=>ctx.openBooks())},
     books==null?quiet(T,'Loading your books…'):!cur?quiet(T,'No book in progress. Add an EPUB or PDF from + → Files & books.')
     :h(Fragment,null,rowBtn(cur.id,()=>ctx.openBook(cur.id),[
       h('span',{key:'c',style:{width:46,height:64,borderRadius:4,flexShrink:0,background:typeof groupColor==='function'?groupColor(cur.id):'#7a4a10',color:'#fff',fontSize:9,fontWeight:800,padding:5,boxSizing:'border-box',overflow:'hidden',fontFamily:'Lora, Georgia, serif'}},cur.title||''),
@@ -272,7 +275,7 @@ function WSaved({T,w,ctx}){
   const wk=Date.now()-7*DAY;
   const list=lib(ctx.data).filter(a=>(a.addedAt||0)>=wk).sort((x,y)=>(y.addedAt||0)-(x.addedAt||0));
   const n=w.size==='s'?2:w.size==='l'?7:4;
-  return h(Card,{T,k:'saved',sub:list.length?list.length+' this week':'',right:list.length?more(T,'Library ›',()=>ctx.openScope('home')):null},
+  return h(Card,{T,k:'saved',onHead:()=>ctx.openScope('home'),sub:list.length?list.length+' this week':'',right:list.length?more(T,'Library ›',()=>ctx.openScope('home')):null},
     !list.length?quiet(T,'Nothing saved in the last 7 days.')
     :list.slice(0,n).map(a=>rowBtn(a.id,()=>ctx.openArticle(a.id),[
       w.size!=='s'?h(Thumb,{key:'t',T,src:a.image,w:52,hgt:40}):null,
@@ -284,7 +287,7 @@ const TW_SIZE={s:'compact',m:'medium',l:'large'},TW_BACK={compact:'s',medium:'m'
 function WTrending({T,w,ctx,onCfg,onSize}){
   const TWX=window.InstaTrendWidget;if(!TWX||!window.InstaTrending)return null;
   const S2=Object.assign({},ctx.S,w.cfg||{},{twSize:TW_SIZE[w.size]||'large'});
-  return h(TWX.TrendWidget,Object.assign({},ctx.trendProps,{T,S:S2,brief:ctx.brief,noPos:true,wid:w.id,
+  return h(TWX.TrendWidget,Object.assign({},ctx.trendProps,{T,S:S2,brief:ctx.brief,noPos:true,wid:w.id,onWatch:ctx.watch,onChannel:ctx.openChannel,
     onSetting:patch=>{const p=Object.assign({},patch);if(p.twSize){onSize(TW_BACK[p.twSize]||'l');delete p.twSize}if(Object.keys(p).length)onCfg(p)}}));
 }
 
@@ -418,5 +421,43 @@ function HomeWidgets(props){
     setup?(()=>{const w=list.find(x=>x.id===setup);return w?h(WSetup,{T,w,ctx,onCfg:p=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},p)})),onClose:()=>setSetup(null)}):null})():null);
 }
 
-window.InstaHomeWidgets={HomeWidgets,KINDS};
+/* ======================== a channel, over Home ========================
+   Opened from a channel's name or picture anywhere on Home: its newest posts (tap to play them in the
+   in-app player, from that one), Favorite on/off, its group in My Routine and the channel on its app. */
+function ChannelSheet({T,it,brief,onPlay,onFav,onRoutine,onExternal,onClose}){
+  const P=window.InstaPlat,app=P?P.of(it):'web',appName=P?P.label(app):'';
+  const seen=(brief&&brief.seen)||{},fav=((brief&&brief.favorites)||[]).includes(it.id);
+  const posts=useMemo(()=>(((brief.feeds||{})[it.id]||{}).entries||[]).filter(e=>e&&e.url).slice()
+    .sort((x,y)=>(y.publishedMs||0)-(x.publishedMs||0)).slice(0,30).map(e=>({e,it})),[brief.feeds,it.id]);
+  const fresh=posts.filter(p=>!seen[p.e.url]&&(p.e.publishedMs||0)>=Date.now()-DAY).length;
+  const g=((brief.groups||[]).find(x=>x.id===it.groupId)||null);
+  const btn=(label,icon,fn,primary)=>h('button',{onClick:()=>{vib(6);fn()},className:'act95',style:{flex:1,minWidth:0,height:42,borderRadius:skR(12),display:'flex',alignItems:'center',justifyContent:'center',gap:7,
+      fontSize:13.5,fontWeight:700,background:primary?T.fg:A(T.fg,.08),color:primary?T.bg:T.fg,whiteSpace:'nowrap',overflow:'hidden'}},icon,label);
+  return h(Sheet,{portal:true,T,onClose,z:95,maxH:'86%'},
+    h('div',{style:{padding:'2px 18px calc(18px + env(safe-area-inset-bottom))'}},
+      h('div',{style:{display:'flex',alignItems:'center',gap:14}},
+        h('span',{style:{position:'relative',flexShrink:0,display:'flex'}},
+          h('span',{style:{width:60,height:60,borderRadius:'50%',overflow:'hidden',display:'flex',alignItems:'center',justifyContent:'center',fontWeight:800,fontSize:22,color:'#fff',
+            background:typeof groupColor==='function'?groupColor(it.id):'#666'}},typeof AvatarPic==='function'?h(AvatarPic,{it,fallback:nameOf(it).replace(/^@/,'').charAt(0).toUpperCase()}):nameOf(it).charAt(0)),
+          P?P.corner(T,it,22):null),
+        h('div',{style:{flex:1,minWidth:0}},
+          h('div',{style:{fontSize:19,fontWeight:800,color:T.fg,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},nameOf(it)),
+          h('div',{style:{fontSize:12.5,color:T.sub,marginTop:2}},[appName,g?g.name:'',fresh?fresh+' new today':''].filter(Boolean).join(' · '))),
+        h('button',{onClick:()=>{vib(8);onFav(it)},'aria-pressed':fav,'aria-label':fav?'Remove from Favorites':'Add to Favorites',className:'act90',
+          style:{width:44,height:44,borderRadius:skR(22),flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',background:fav?A(PINK,.16):A(T.fg,.08),color:fav?PINK:T.fg}},Icons.heart(20,fav))),
+      h('div',{style:{display:'flex',gap:8,marginTop:16}},
+        posts.length?btn('Play',Icons.play(15,true),()=>onPlay(posts,0),true):null,
+        onRoutine?btn('My Routine',Icons.chevR(15),()=>onRoutine(it)):null,
+        it.url?btn(appName&&app!=='web'?appName:'Website',P?P.glyph(app,16):null,()=>onExternal(it)):null),
+      h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'20px 2px 8px'}},posts.length?'Latest posts':'No posts yet'),
+      !posts.length?quiet(T,'Nothing from '+nameOf(it)+' has come in yet. Pull to refresh in My Routine.')
+      :h('div',{style:{display:'grid',gridTemplateColumns:'repeat(2, minmax(0,1fr))',gap:10}},
+        posts.slice(0,12).map((p,j)=>h('button',{key:p.e.url,onClick:()=>{vib(5);onPlay(posts,j)},className:'act97',style:{textAlign:'left',minWidth:0,background:'transparent',padding:0,color:T.fg,opacity:seen[p.e.url]?.62:1}},
+          h('span',{style:{position:'relative',display:'block'}},h(Thumb,{T,src:thumbE(p.e),w:'100%',hgt:96,r:skR(12),bg:typeof groupColor==='function'?groupColor(it.id):undefined}),
+            P?P.tag(it,11,false,{position:'absolute',left:6,bottom:6,padding:3}):null),
+          h('span',{style:{display:'block',marginTop:6}},line(T,titleOfE(p.e,it),12.5,600,2)),
+          subline(T,ago(p.e.publishedMs)+(seen[p.e.url]?' · watched':'')))))));
+}
+
+window.InstaHomeWidgets={HomeWidgets,KINDS,ChannelSheet};
 })();
