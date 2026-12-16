@@ -1,10 +1,13 @@
-name: Refresh feeds (schedule)
-# GitHub only runs scheduled workflows from the repo's DEFAULT branch, and this repo's default
-# branch is not `main`. So the cron lives here, and the job checks out `main` for the real work
-# (routine-sources.json + scripts/refresh-feeds.mjs). Output goes to the `feeds-data` branch.
+name: Refresh feeds
+# Keeps My Routine's sources fresh from a server, so the app does not depend on public CORS proxies.
+# Result goes to a single-commit branch `feeds-data` (feeds.json) — main stays clean.
 on:
+  push:
+    branches: [main]
+    paths: [routine-sources.json, .github/workflows/refresh-feeds.yml, scripts/refresh-feeds.mjs]
   schedule:
-    # off-peak odd minutes, several per hour, so at least one lands
+    # GitHub drops/delays crons on busy marks (:00/:20/:40) and may skip */N entirely,
+    # so use odd minutes, several per hour, so at least one lands.
     - cron: '7,37 * * * *'
     - cron: '17 */3 * * *'
   workflow_dispatch:
@@ -12,21 +15,19 @@ permissions:
   contents: write
 concurrency:
   group: refresh-feeds
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: Fetch feeds
         run: |
-          if [ ! -f routine-sources.json ]; then echo "No routine-sources.json on main."; exit 0; fi
+          if [ ! -f routine-sources.json ]; then echo "No routine-sources.json yet — see README (Server-side refresh)."; exit 0; fi
           node scripts/refresh-feeds.mjs routine-sources.json "$RUNNER_TEMP/feeds.json"
       - name: Publish to feeds-data
         run: |

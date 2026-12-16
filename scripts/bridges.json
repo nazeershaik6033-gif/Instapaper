@@ -1,0 +1,22 @@
+{
+  "_about": "Free feed sources tried, in order, for accounts that have no public feed (scripts/bridge-social.mjs). {handle} is the account handle; {RSSBRIDGE} and {RSSHUB} are the bridges the feed job starts next to itself (skipped when one is not running). \"format\": \"fxtwitter\" means the answer is FxTwitter's JSON, turned into RSS by the script; \"tries\" retries a source that fails now and then; \"needs\" skips a source unless that secret is set. An account's own RSS.app link, if it has one, is always tried last, as the backup. Add or reorder entries freely; a source that dies just gets skipped. Checked from a GitHub runner in Dec 2026: every public Nitter mirror was gone or behind a bot wall, so they are no longer listed.",
+  "instagram": [
+    { "via": "RSS-Bridge", "url": "{RSSBRIDGE}/?action=display&bridge=Instagram&context=Username&u={handle}&media_type=all&format=Atom", "tries": 2 },
+    { "via": "RSS-Bridge · Picuki", "url": "{RSSBRIDGE}/?action=display&bridge=Picuki&context=Username&u={handle}&format=Atom" },
+    { "via": "RSSHub · Picnob", "url": "{RSSHUB}/picnob/user/{handle}" },
+    { "via": "RSSHub · Picuki", "url": "{RSSHUB}/picuki/profile/{handle}" }
+  ],
+  "x": [
+    { "via": "FxTwitter", "url": "https://api.fxtwitter.com/2/profile/{handle}/statuses", "format": "fxtwitter", "tries": 3 },
+    { "via": "RSSHub (your X login)", "url": "{RSSHUB}/twitter/user/{handle}", "needs": "TWITTER_AUTH_TOKEN" },
+    { "via": "RSSHub (rsshub.ktachibana.party)", "url": "https://rsshub.ktachibana.party/twitter/user/{handle}" },
+    { "via": "RSSHub (rsshub.cups.moe)", "url": "https://rsshub.cups.moe/twitter/user/{handle}" },
+    { "via": "RSSHub (rsshub.woodland.cafe)", "url": "https://rsshub.woodland.cafe/twitter/user/{handle}" },
+    { "via": "RSS-Bridge", "url": "{RSSBRIDGE}/?action=display&bridge=Twitter&context=By+username&u={handle}&format=Atom" }
+  ],
+  "threads": [
+    { "via": "RSS-Bridge", "url": "{RSSBRIDGE}/?action=display&bridge=Threads&context=By+username&u={handle}&format=Atom", "tries": 2 },
+    { "via": "RSSHub", "url": "{RSSHUB}/threads/{handle}" },
+    { "via": "RSSHub (rsshub.ktachibana.party)", "url": "https://rsshub.ktachibana.party/threads/{handle}" }
+  ]
+}
