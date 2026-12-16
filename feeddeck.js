@@ -355,7 +355,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
     cols.map(c=>chipBtn(c.id,c.title,!fav&&c.id===active,()=>{setFav(false);jump(c.id)}))):null;
   const floatBar=h(FloatBar,{T,active:'',onHome:fav?()=>setFav(false):onHome,
     onFs:()=>{setFav(false);setFs(true)},onManage,onAddAccount,onBulkImport,onNewGroup,items});
-  const column=(c,fill)=>h('div',{key:c.id,'data-col':c.id,style:{height:'100%',flexShrink:0,display:'flex',borderRadius:wide?10:0,overflow:'hidden',
+  const column=(c,fill)=>h('div',{key:c.id,'data-col':c.id,style:{height:'100%',flexShrink:0,display:'flex',borderRadius:skR(wide?10:0),overflow:'hidden',
       width:fill?'100%':undefined,minWidth:0,
       border:wide?'1px solid '+T.hair:'none'},onClick:()=>{if(wide&&active!==c.id)setAct(c.id)}},
     h(DeckColumn,{T,col:c,feeds,seen,cfg:colCfg(c.id),refreshing,onRefresh,onOpen:open,onSeen,onUnseen,
@@ -372,7 +372,7 @@ function FeedDeckView({T,S,items,groups,feeds,seen,refreshing,statusText,onRefre
   const RT=window.InstaRoutineTabs;
   const FTABS=[['posts','Posts']].concat(favTrend?[['trend','Trending']]:[],[['paper','Newspaper'],['manage','Manage']]);
   const favPadB=!wide&&!fs?'calc(96px + env(safe-area-inset-bottom))':'calc(16px + env(safe-area-inset-bottom))';
-  const favPane=fav?h('div',{style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column',background:T.bgIn,borderRadius:wide?10:0,overflow:'hidden'}},
+  const favPane=fav?h('div',{style:{flex:1,minWidth:0,minHeight:0,display:'flex',flexDirection:'column',background:T.bgIn,borderRadius:skR(wide?10:0),overflow:'hidden'}},
     appBar&&chips&&favTab!=='trend'?h('div',{style:{paddingTop:10}},chips):null, /* Trending has its own group chips: one row, not two */
     RT&&RT.RoutineTabBar?h(RT.RoutineTabBar,{T,tabs:FTABS,active:favTab,onTab:setFavTab,even:true,
       trail:favHeader&&(favTab!=='posts'||!favCol.items.length)?h('button',{onClick:toggleFav,'aria-label':'Back to your columns',title:'Back to your columns',className:'act90',

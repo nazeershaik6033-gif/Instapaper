@@ -1388,7 +1388,7 @@ function PdfPage({doc,i,width,ratio,lazy,T,scale,marks,thumb}){
   useEffect(()=>{if(lazy&&!vis&&ref.current){ref.current.width=0;ref.current.height=0}},[vis]);
   useEffect(()=>{let dead=false;if(!marks||!marks.length){setRects(null);return}
     pdfPageText(doc,i).then(pt=>{if(!dead)setRects(pdfMarkRects(pt,marks))});return()=>{dead=true}},[marks&&marks.map(m=>m.start+':'+m.cur).join(),doc,i]);
-  return h('div',{ref:box,'data-pg':i,style:{position:'relative',width,height:Math.round(width*r),margin:lazy&&!thumb?'0 auto 10px':0,background:'#fff',boxShadow:thumb?'0 1px 6px rgba(0,0,0,.18)':'0 2px 14px rgba(0,0,0,.18)',borderRadius:thumb?4:2,overflow:'hidden'}},
+  return h('div',{ref:box,'data-pg':i,style:{position:'relative',width,height:Math.round(width*r),margin:lazy&&!thumb?'0 auto 10px':0,background:'#fff',boxShadow:thumb?'0 1px 6px rgba(0,0,0,.18)':'0 2px 14px rgba(0,0,0,.18)',borderRadius:skR(thumb?4:2),overflow:'hidden'}},
     h('canvas',{ref,style:{width:'100%',height:'100%',display:'block'}}),
     rects?rects.map((x,k)=>h('div',{key:k,style:{position:'absolute',left:x.left+'%',top:x.top+'%',width:x.width+'%',height:x.height+'%',borderRadius:2,
       background:x.cur?'rgba(255,149,0,.55)':'rgba(255,214,70,.45)',mixBlendMode:'multiply',boxShadow:x.cur?'0 0 0 2px rgba(255,149,0,.9)':'none'}})):null);

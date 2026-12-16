@@ -122,7 +122,7 @@ const initialOf=a=>(String((a&&(a.source||a.title))||'E').trim().replace(/^[^\p{
 const fmtMins=m=>{m=Math.round(m);if(m<60)return m+' min';const hh=Math.floor(m/60),mm=m%60;return hh+' h'+(mm?' '+mm+' min':'')};
 const leftMin=a=>a.isVideo||!a.readMin?0:Math.max(1,Math.round(a.readMin*(1-(a.progress||0))));
 const greeting=()=>{const hr=new Date().getHours();return hr<5?'Good night':hr<12?'Good morning':hr<17?'Good afternoon':hr<22?'Good evening':'Good night'};
-const Cover=({a,radius,children,style,isz})=>h('div',{style:Object.assign({position:'relative',overflow:'hidden',borderRadius:radius,background:gradOf(a)},style||{})},
+const Cover=({a,radius,children,style,isz})=>h('div',{style:Object.assign({position:'relative',overflow:'hidden',borderRadius:skR(radius),background:gradOf(a)},style||{})},
   h('div',{'aria-hidden':true,style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:SERIF,fontWeight:700,fontSize:isz||40,color:'rgba(255,255,255,.22)'}},initialOf(a)),
   a.image?h('img',{src:a.image,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:e=>{e.target.style.display='none'},style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',display:'block'}}):null,
   children);
