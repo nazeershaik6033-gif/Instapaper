@@ -1,0 +1,82 @@
+/* ============================== skins.js ==============================
+   Interfaces you can switch between in Settings → Display & Motion → Interface.
+   A skin never changes what the app can do: every screen and feature stays the same,
+   only the look changes. Each skin has a light and a dark version; your theme choice
+   (Light · Sepia → light, Dark · Black → dark) picks which one you see.
+
+   How it works
+   - The app builds its colour object T from THEMES (app.js) and passes T to every screen.
+     InstaSkins.make() lays the skin's colours over T, so everything that reads T follows.
+   - Extra tokens every skin defines (Classic keeps today's look):
+       onAccent  text/icons on an accent-coloured fill
+       bgFx      the full-screen backdrop (a colour, or colour + soft glows)
+       bar       sticky headers and bars over that backdrop
+       bgIn      in-flow fills that used the page colour (transparent over a backdrop)
+       glass     true when bars and sheets are frosted (sheetFx: the see-through sheet colour)
+       navBg / navBorder / navActive   the floating tab bar
+   - skR(n) maps a corner radius (in Classic px) to the skin's roundness.
+   - The UI font (--uif) and the headline font (--dsp) are CSS variables set per skin.
+   Glass cards use a unique alpha (.101 dark, .661 light) so index.html's CSS can find them and
+   add the bright glass rim without touching every card in the code.
+   Hex-only tokens: bg, fg, accent and danger must stay 6-digit hex (hexA() mixes them). */
+(function(){
+const SYS="-apple-system,BlinkMacSystemFont,'SF Pro Text',system-ui,sans-serif";
+const SYS_DSP="-apple-system,BlinkMacSystemFont,'SF Pro Display',system-ui,sans-serif";
+
+const SKINS={
+  classic:{id:'classic',label:'Classic',blurb:'The look you know: clean, white, serif headlines.',
+    preview:['#ffffff','#f4f4f6','#1c1c1e','#3478c6'],
+    radius:n=>n},
+  glass:{id:'glass',label:'Liquid Glass',blurb:'Frosted cards and a floating glass bar over soft colour.',
+    preview:['#120f2e','rgba(255,255,255,.16)','#ffffff','#7fd3ff'],
+    uif:SYS,dsp:SYS_DSP,dspWeight:800,
+    radius:n=>n<6||n>=99?n:Math.min(32,Math.round(n*1.4)),
+    light:{bg:'#eef0fa',fg:'#15172c',sub:'#5f6480',meta:'#4b5070',hair:'rgba(21,23,44,.09)',
+      card:'rgba(255,255,255,.661)',search:'rgba(255,255,255,.72)',sheet:'#f6f7fd',overlay:'rgba(21,23,44,.34)',
+      menuBg:'#ffffff',menuFg:'#15172c',menuHair:'rgba(21,23,44,.08)',accent:'#4257f5',onAccent:'#ffffff',danger:'#e5484d',
+      hl:'rgba(255,214,70,.45)',thumbBg:'rgba(21,23,44,.06)',statusbar:'#eef0fa',swatch:'#eef0fa',
+      bgFx:'radial-gradient(70% 42% at 0% 0%,rgba(124,132,255,.42),transparent 72%),radial-gradient(60% 40% at 100% 34%,rgba(255,128,180,.30),transparent 72%),radial-gradient(70% 42% at 12% 100%,rgba(70,214,224,.30),transparent 72%),#eef0fa',
+      bar:'rgba(238,240,250,.72)',bgIn:'transparent',glass:true,sheetFx:'rgba(246,247,253,.84)',menuFx:'rgba(255,255,255,.80)',
+      navBg:'rgba(255,255,255,.62)',navBorder:'rgba(255,255,255,.8)',navActive:'rgba(21,23,44,.08)'},
+    dark:{bg:'#120f2e',fg:'#ffffff',sub:'#a9a5cf',meta:'#cbc8e6',hair:'rgba(255,255,255,.13)',
+      card:'rgba(255,255,255,.101)',search:'rgba(255,255,255,.12)',sheet:'#1c1842',overlay:'rgba(6,4,22,.55)',
+      menuBg:'#241f52',menuFg:'#ffffff',menuHair:'rgba(255,255,255,.12)',accent:'#7fd3ff',onAccent:'#0b1030',danger:'#ff6b81',
+      hl:'rgba(255,214,70,.32)',thumbBg:'rgba(255,255,255,.07)',statusbar:'#120f2e',swatch:'#120f2e',
+      bgFx:'radial-gradient(75% 45% at 0% 0%,rgba(108,72,255,.70),transparent 72%),radial-gradient(65% 42% at 100% 36%,rgba(255,79,139,.42),transparent 72%),radial-gradient(75% 45% at 8% 100%,rgba(18,181,201,.42),transparent 72%),#120f2e',
+      bar:'rgba(18,15,46,.62)',bgIn:'transparent',glass:true,sheetFx:'rgba(30,26,70,.80)',menuFx:'rgba(40,34,90,.80)',
+      navBg:'rgba(255,255,255,.12)',navBorder:'rgba(255,255,255,.24)',navActive:'rgba(255,255,255,.16)'},
+    black:{bg:'#000000',statusbar:'#000000',swatch:'#000000',sheet:'#14122b',
+      bgFx:'radial-gradient(75% 45% at 0% 0%,rgba(108,72,255,.45),transparent 72%),radial-gradient(65% 42% at 100% 36%,rgba(255,79,139,.26),transparent 72%),radial-gradient(75% 45% at 8% 100%,rgba(18,181,201,.26),transparent 72%),#000000',
+      bar:'rgba(0,0,0,.6)',sheetFx:'rgba(20,18,43,.84)'}}
+};
+const ORDER=['classic','glass'];
+
+let cur=SKINS.classic;
+/* corner radius in the current skin (n is the Classic value in px) */
+window.skR=n=>cur.radius(n);
+
+const isDark=id=>id==='dark'||id==='black';
+/* T0: the theme from THEMES; S: settings. Returns T with the skin laid over it. */
+function make(T0,S,preview){
+  const sk=SKINS[S&&S.skin]||SKINS.classic;
+  if(!preview)cur=sk; /* a preview (the Interface picker) doesn't change the live roundness */
+  const base={skin:sk.id,onAccent:'#ffffff',bgFx:T0.bg,bar:T0.bg,bgIn:T0.bg,glass:false,navBg:null,navBorder:null,navActive:null};
+  if(sk.id==='classic')return Object.assign({},T0,base);
+  const pal=sk[isDark(T0.id)?'dark':'light']||{};
+  const extra=T0.id==='black'&&sk.black?sk.black:null;
+  return Object.assign({},T0,base,pal,extra,{id:T0.id,label:T0.label,skin:sk.id});
+}
+/* the frosted look for bars and sheets, as style props (empty in skins without glass) */
+const frost=T=>T&&T.glass?{backdropFilter:'saturate(180%) blur(24px)',WebkitBackdropFilter:'saturate(180%) blur(24px)'}:{};
+/* page-level: fonts, a class for CSS, and the colour behind the app */
+function applyDoc(S,T){
+  const r=document.documentElement,sk=SKINS[S&&S.skin]||SKINS.classic;
+  Object.keys(SKINS).forEach(k=>r.classList.remove('skin-'+k));r.classList.add('skin-'+sk.id);
+  if(sk.dsp)r.style.setProperty('--dsp',sk.dsp);else r.style.removeProperty('--dsp');
+  if(sk.dspWeight)r.style.setProperty('--dspw',String(sk.dspWeight));else r.style.removeProperty('--dspw');
+}
+/* the UI font: your Display & Motion pick wins; otherwise the skin's own */
+const uiFontFor=(S,fallback)=>{const sk=SKINS[S&&S.skin]||SKINS.classic;return S&&S.uiFont?fallback:(sk.uif||fallback)};
+
+window.InstaSkins={SKINS,ORDER,make,frost,applyDoc,uiFontFor,isDark};
+})();

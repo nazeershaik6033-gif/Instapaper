@@ -229,17 +229,17 @@ function useLoad(fn,deps,key){
   return st;
 }
 function Pill({T,children,onClick,primary}){
-  return h('button',{onClick,className:'act95',style:{padding:'8px 13px',borderRadius:18,background:primary?T.fg:T.card,color:primary?T.bg:T.fg,fontSize:13,fontWeight:600,whiteSpace:'nowrap',flexShrink:0}},children);
+  return h('button',{onClick,className:'act95',style:{padding:'8px 13px',borderRadius:skR(18),background:primary?T.fg:T.card,color:primary?T.bg:T.fg,fontSize:13,fontWeight:600,whiteSpace:'nowrap',flexShrink:0}},children);
 }
 function Note({T,children}){return h('div',{style:{fontSize:12.5,color:T.sub,lineHeight:1.5,margin:'10px 0'}},children)}
 function Loading({T,label}){return h('div',{style:{display:'flex',alignItems:'center',gap:10,color:T.sub,fontSize:13.5,padding:'22px 2px'}},h(Spinner,{T,size:16}),label||'Loading…')}
 /* video-shaped placeholders while a list loads, so the page doesn't jump when it arrives */
 function Skeleton({T,label,rows}){
-  const bar=(w,hh,mt)=>h('span',{className:'shimmer',style:{display:'block',width:w,height:hh,borderRadius:5,marginTop:mt||0}});
+  const bar=(w,hh,mt)=>h('span',{className:'shimmer',style:{display:'block',width:w,height:hh,borderRadius:skR(5),marginTop:mt||0}});
   return h('div',{'aria-busy':true,'aria-label':label||'Loading'},
     label?h('div',{style:{fontSize:12.5,color:T.sub,padding:'4px 0 6px'}},label):null,
     Array.from({length:rows||6}).map((_,i)=>h('div',{key:i,style:{display:'flex',gap:11,padding:'8px 0',opacity:1-i*.12}},
-      h('span',{className:'shimmer',style:{width:150,height:84,borderRadius:9,flexShrink:0}}),
+      h('span',{className:'shimmer',style:{width:150,height:84,borderRadius:skR(9),flexShrink:0}}),
       h('span',{style:{flex:1,paddingTop:4}},bar('92%',13),bar('64%',13,7),bar('40%',10,10)))));
 }
 /* images fade in once decoded instead of popping in */
@@ -253,12 +253,12 @@ function SearchBar({T,placeholder,initial,onSearch}){
   const [q,setQ]=useState(initial||'');
   return h('form',{onSubmit:e=>{e.preventDefault();const v=q.trim();if(v){onSearch(v);try{document.activeElement.blur()}catch(err){}}},style:{display:'flex',gap:8,margin:'2px 0 12px'}},
     h('input',{value:q,onChange:e=>setQ(e.target.value),placeholder,enterKeyHint:'search',autoCapitalize:'none',autoCorrect:'off',
-      style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:10,border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:16}}),
-    h('button',{type:'submit',className:'act95',style:{padding:'0 15px',borderRadius:10,background:T.fg,color:T.bg,fontWeight:600,fontSize:14.5}},'Search'));
+      style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:skR(10),border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:16}}),
+    h('button',{type:'submit',className:'act95',style:{padding:'0 15px',borderRadius:skR(10),background:T.fg,color:T.bg,fontWeight:600,fontSize:14.5}},'Search'));
 }
 function VideoRow({T,v,onNav}){
   return h('button',{onClick:()=>onNav(v.short?'https://www.youtube.com/shorts/'+v.id:watchUrl(v.id)),onPointerDown:()=>prefetchVideo(v.id),className:'act98',style:{display:'flex',gap:11,width:'100%',textAlign:'left',padding:'8px 0',color:T.fg}},
-    h('span',{style:{position:'relative',width:150,height:84,borderRadius:9,overflow:'hidden',background:T.card,flexShrink:0}},
+    h('span',{style:{position:'relative',width:150,height:84,borderRadius:skR(9),overflow:'hidden',background:T.card,flexShrink:0}},
       h(FadeImg,{src:thumb(v.id),alt:'',loading:'lazy',style:{width:'100%',height:'100%',objectFit:'cover',display:'block'}}),
       v.len||v.short?h('span',{style:{position:'absolute',right:5,bottom:5,background:'rgba(0,0,0,.8)',color:'#fff',fontSize:10.5,fontWeight:600,padding:'1px 5px',borderRadius:4}},v.short?'SHORT':v.len):null),
     h('span',{style:{flex:1,minWidth:0}},
@@ -279,7 +279,7 @@ function RecentList({T,kind,onNav,title}){
   return h(Fragment,null,
     h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:T.sub,margin:'16px 0 4px'}},title||'Recently opened'),
     l.map(x=>h('button',{key:x.url,onClick:()=>onNav(x.url),className:'act98',style:{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',padding:'9px 0',borderBottom:'1px solid '+T.hair,color:T.fg}},
-      x.thumb?h('img',{src:x.thumb,alt:'',style:{width:56,height:32,objectFit:'cover',borderRadius:5,flexShrink:0}}):null,
+      x.thumb?h('img',{src:x.thumb,alt:'',style:{width:56,height:32,objectFit:'cover',borderRadius:skR(5),flexShrink:0}}):null,
       h('span',{style:{flex:1,minWidth:0,fontSize:14,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},x.title||x.url))));
 }
 /* embeds that report their height by postMessage (Instagram, X) */
@@ -298,9 +298,9 @@ function AutoFrame({src,minH,host,title,T}){
   },[]);
   const [ok,setOk]=useState(false);
   return h('div',{style:{position:'relative'}},
-    ok?null:h('div',{className:'shimmer',style:{position:'absolute',inset:0,borderRadius:12}}),
+    ok?null:h('div',{className:'shimmer',style:{position:'absolute',inset:0,borderRadius:skR(12)}}),
     h('iframe',{ref,src,title,onLoad:()=>setOk(true),allow:'autoplay; encrypted-media; picture-in-picture; fullscreen; clipboard-write',allowFullScreen:true,referrerPolicy:'strict-origin-when-cross-origin',
-      style:{width:'100%',height:hgt,border:0,borderRadius:12,background:T.card,display:'block',opacity:ok?1:0,transition:'opacity 240ms ease-out'}}));
+      style:{width:'100%',height:hgt,border:0,borderRadius:skR(12),background:T.card,display:'block',opacity:ok?1:0,transition:'opacity 240ms ease-out'}}));
 }
 
 /* ---------- YouTube ---------- */
@@ -342,15 +342,15 @@ function YtVideo({T,m,url,onNav,onSaveUrl,toastFn,onTitle,top}){
   /* the thumbnail sits behind the player, so there's no black flash while YouTube's player starts */
   return h(Fragment,null,
     h('div',{style:{position:'relative',width:'calc(100% + 32px)',margin:'-14px -16px 0',paddingTop:m.short?'min(160%, 72vh)':'56.25%',background:'#000 center/cover no-repeat url("https://i.ytimg.com/vi/'+m.id+'/hqdefault.jpg")'}},
-      ready?null:h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:56,height:56,borderRadius:28,background:'rgba(0,0,0,.55)',display:'flex',alignItems:'center',justifyContent:'center'}},h(Spinner,{T:Object.assign({},T,{fg:'#fff'}),size:20})),
+      ready?null:h('span',{style:{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:56,height:56,borderRadius:skR(28),background:'rgba(0,0,0,.55)',display:'flex',alignItems:'center',justifyContent:'center'}},h(Spinner,{T:Object.assign({},T,{fg:'#fff'}),size:20})),
       h('iframe',{key:m.id,src,title:title||'YouTube video',onLoad:()=>setReady(true),allow:'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen',allowFullScreen:true,referrerPolicy:'strict-origin-when-cross-origin',
         style:{position:'absolute',inset:0,width:'100%',height:'100%',border:0,opacity:ready?1:0,transition:'opacity 220ms ease-out'}})),
     h('div',{style:{fontSize:17,fontWeight:700,lineHeight:1.3,marginTop:12}},title||(st.loading?'':'YouTube video')),
     h('div',{style:{fontSize:12.5,color:T.sub,marginTop:4}},[d.views,d.date].filter(Boolean).join(' · ')),
     (d.author||lite.author)?h('button',{onClick:()=>d.channelId&&onNav('https://www.youtube.com/channel/'+d.channelId),className:'act98',style:{display:'flex',alignItems:'center',gap:8,marginTop:10,color:T.fg,fontSize:14.5,fontWeight:650}},
-      h('span',{style:{width:30,height:30,borderRadius:15,background:T.card,display:'flex',alignItems:'center',justifyContent:'center',fontSize:13}},(d.author||lite.author||'?')[0]),d.author||lite.author,d.channelId?h('span',{style:{color:T.sub,fontWeight:400}},' ›'):null):null,
+      h('span',{style:{width:30,height:30,borderRadius:skR(15),background:T.card,display:'flex',alignItems:'center',justifyContent:'center',fontSize:13}},(d.author||lite.author||'?')[0]),d.author||lite.author,d.channelId?h('span',{style:{color:T.sub,fontWeight:400}},' ›'):null):null,
     h(Actions,{T,url:watchUrl(m.id),onSaveUrl,toastFn,label:'YouTube'}),
-    d.desc?h('div',{onClick:()=>setMore(v=>!v),style:{background:T.card,borderRadius:12,padding:'10px 12px',marginTop:8,fontSize:13,lineHeight:1.5,whiteSpace:'pre-wrap',wordBreak:'break-word',
+    d.desc?h('div',{onClick:()=>setMore(v=>!v),style:{background:T.card,borderRadius:skR(12),padding:'10px 12px',marginTop:8,fontSize:13,lineHeight:1.5,whiteSpace:'pre-wrap',wordBreak:'break-word',
       maxHeight:more?'none':84,overflow:'hidden',position:'relative',cursor:'pointer'}},d.desc,more?null:h('span',{style:{position:'absolute',right:10,bottom:6,background:T.card,color:T.accent,fontWeight:600,paddingLeft:6}},'…more')):null,
     h('div',{style:{marginTop:14}},top),
     st.loading?h(Skeleton,{T,rows:4,label:st.slow?'Still loading — trying other sources…':'Up next'}):st.err?h(Failed,{T,retry:st.retry}):d.related&&d.related.length?h(Fragment,null,
@@ -363,7 +363,7 @@ function YtChannel({T,m,url,onNav,onSaveUrl,toastFn,onTitle}){
   useEffect(()=>{if(d.name){onTitle&&onTitle(d.name+' — YouTube');addRecent({kind:'yt',url:'https://www.youtube.com'+m.path,title:d.name,thumb:d.avatar})}},[d.name]);
   return h(Fragment,null,
     h('div',{style:{display:'flex',alignItems:'center',gap:12,margin:'2px 0 4px'}},
-      d.avatar?h('img',{src:d.avatar,alt:'',style:{width:54,height:54,borderRadius:27}}):null,
+      d.avatar?h('img',{src:d.avatar,alt:'',style:{width:54,height:54,borderRadius:skR(27)}}):null,
       h('div',null,h('div',{style:{fontSize:19,fontWeight:750}},d.name||m.path.slice(1)),d.subs?h('div',{style:{fontSize:12.5,color:T.sub}},d.subs):null)),
     h(Actions,{T,url:'https://www.youtube.com'+m.path,onSaveUrl:null,toastFn,label:'YouTube'}),
     st.loading?h(Skeleton,{T,label:st.slow?'Still loading — trying other sources…':''}):st.err?h(Failed,{T,retry:st.retry,url:'https://www.youtube.com'+m.path}):
@@ -373,7 +373,7 @@ function YtPlaylist({T,m,url,onNav,onSaveUrl,toastFn,onTitle}){
   const st=useLoad(()=>ytPlaylist(m.list),[m.list],'p:'+m.list);const d=st.data||{};
   useEffect(()=>{if(d.title)onTitle&&onTitle(d.title+' — YouTube')},[d.title]);
   return h(Fragment,null,
-    h('div',{style:{position:'relative',width:'100%',paddingTop:'56.25%',background:'#000',borderRadius:12,overflow:'hidden'}},
+    h('div',{style:{position:'relative',width:'100%',paddingTop:'56.25%',background:'#000',borderRadius:skR(12),overflow:'hidden'}},
       h('iframe',{src:'https://www.youtube-nocookie.com/embed/videoseries?list='+encodeURIComponent(m.list)+'&playsinline=1&rel=0',title:'Playlist',allow:'autoplay; encrypted-media; picture-in-picture; fullscreen',allowFullScreen:true,referrerPolicy:'strict-origin-when-cross-origin',style:{position:'absolute',inset:0,width:'100%',height:'100%',border:0}})),
     h('div',{style:{fontSize:17,fontWeight:700,marginTop:12}},d.title||'Playlist'),
     h(Actions,{T,url,onSaveUrl:null,toastFn,label:'YouTube'}),
@@ -387,9 +387,9 @@ function PasteBox({T,placeholder,onGo,hint}){
   return h('div',null,
     h('div',{style:{display:'flex',gap:8,margin:'2px 0 4px'}},
       h('input',{value:v,onChange:e=>setV(e.target.value),placeholder,enterKeyHint:'go',autoCapitalize:'none',autoCorrect:'off',onKeyDown:e=>{if(e.key==='Enter')go()},
-        style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:10,border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:16}}),
-      h('button',{onClick:async()=>{try{const t=await navigator.clipboard.readText();const u=extractUrl(t);if(u){setV(u);onGo(u)}}catch(e){}},className:'act95',style:{padding:'0 13px',borderRadius:10,background:T.card,color:T.fg,fontWeight:600,fontSize:14}},'Paste'),
-      h('button',{onClick:go,className:'act95',style:{padding:'0 15px',borderRadius:10,background:T.fg,color:T.bg,fontWeight:600,fontSize:14}},'Open')),
+        style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:skR(10),border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:16}}),
+      h('button',{onClick:async()=>{try{const t=await navigator.clipboard.readText();const u=extractUrl(t);if(u){setV(u);onGo(u)}}catch(e){}},className:'act95',style:{padding:'0 13px',borderRadius:skR(10),background:T.card,color:T.fg,fontWeight:600,fontSize:14}},'Paste'),
+      h('button',{onClick:go,className:'act95',style:{padding:'0 15px',borderRadius:skR(10),background:T.fg,color:T.bg,fontWeight:600,fontSize:14}},'Open')),
     hint?h(Note,{T},hint):null);
 }
 const extractUrl=t=>{const m=/https?:\/\/\S+/.exec(String(t||''));return m?m[0]:''};
@@ -426,8 +426,8 @@ function XView({T,m,url,onNav,onSaveUrl,toastFn,onTitle}){
   },[url]);
   const paste=h(PasteBox,{T,placeholder:'X link or @username',onGo:u=>onNav(u)});
   const user=h('form',{onSubmit:e=>{e.preventDefault();const v=e.target.elements.u.value.trim().replace(/^@/,'');if(v)onNav('https://x.com/'+v)},style:{display:'flex',gap:8,margin:'8px 0'}},
-    h('input',{name:'u',placeholder:'@username',autoCapitalize:'none',autoCorrect:'off',style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:10,border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:16}}),
-    h('button',{type:'submit',className:'act95',style:{padding:'0 15px',borderRadius:10,background:T.fg,color:T.bg,fontWeight:600,fontSize:14}},'View posts'));
+    h('input',{name:'u',placeholder:'@username',autoCapitalize:'none',autoCorrect:'off',style:{flex:1,minWidth:0,padding:'10px 12px',borderRadius:skR(10),border:'1px solid '+T.hair,background:T.search,color:T.fg,fontSize:16}}),
+    h('button',{type:'submit',className:'act95',style:{padding:'0 15px',borderRadius:skR(10),background:T.fg,color:T.bg,fontWeight:600,fontSize:14}},'View posts'));
   if(m.type==='post')return h(Fragment,null,
     h(AutoFrame,{T,key:m.id,src:'https://platform.twitter.com/embed/Tweet.html?id='+m.id+'&theme='+theme+'&dnt=true&lang=en',minH:420,title:'Post on X'}),
     h(Actions,{T,url:'https://x.com/'+m.user+'/status/'+m.id,onSaveUrl,toastFn,label:'X'}),
@@ -437,7 +437,7 @@ function XView({T,m,url,onNav,onSaveUrl,toastFn,onTitle}){
     h('div',{style:{fontSize:19,fontWeight:750,margin:'2px 0 8px'}},'@'+m.user),
     h(Actions,{T,url:'https://x.com/'+m.user,onSaveUrl:null,toastFn,label:'X'}),
     h('iframe',{key:m.user,src:'https://syndication.twitter.com/srv/timeline-profile/screen-name/'+encodeURIComponent(m.user)+'?dnt=true&theme='+theme+'&lang=en',title:'Posts by @'+m.user,referrerPolicy:'strict-origin-when-cross-origin',
-      style:{width:'100%',height:'72vh',border:0,borderRadius:12,background:T.card,display:'block',marginTop:6}}),
+      style:{width:'100%',height:'72vh',border:0,borderRadius:skR(12),background:T.card,display:'block',marginTop:6}}),
     h(Note,{T},'X shows recent posts by public accounts here (it sometimes shows only the most popular ones). Replies, search and your timeline need your account.'),
     paste,h(RecentList,{T,kind:'x',onNav}));
   return h(Fragment,null,
@@ -462,7 +462,7 @@ function View({T,url,onNav,onSaveUrl,toastFn,onTitle}){
   },[url]);
   const onScroll=e=>{scrollMem.set(prev.current,e.currentTarget.scrollTop);if(scrollMem.size>80)scrollMem.delete(scrollMem.keys().next().value)};
   const body=!m?null:m.kind==='yt'?h(YouTube,{T,m,url,onNav,onSaveUrl,toastFn,onTitle}):m.kind==='ig'?h(Instagram,{T,m,url,onNav,onSaveUrl,toastFn,onTitle}):h(XView,{T,m,url,onNav,onSaveUrl,toastFn,onTitle});
-  return h('div',{ref,onScroll,className:'sy bu-scroll',style:{position:'absolute',inset:0,overflowY:'auto',overscrollBehavior:'contain',padding:'14px 16px 40px',background:T.bg,color:T.fg,fontFamily:UIF}},
+  return h('div',{ref,onScroll,className:'sy bu-scroll',style:{position:'absolute',inset:0,overflowY:'auto',overscrollBehavior:'contain',padding:'14px 16px 40px',background:T.bgFx,color:T.fg,fontFamily:UIF}},
     h('div',{key:url,className:'soc-in'},body));
 }
 

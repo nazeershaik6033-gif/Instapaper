@@ -59,9 +59,9 @@ const icon=(k,s)=>(IC[k]||IC.spark)(s);
 /* ---------- pieces every widget uses ---------- */
 function Card({T,k,title,sub,right,onHead,children,pad}){
   const kind=KIND[k]||KINDS[0],col=kind[4];
-  return h('section',{'aria-label':title||kind[1],style:{margin:'0 16px 14px',background:T.card,borderRadius:22,padding:pad||'13px 14px 14px',position:'relative'}},
+  return h('section',{'aria-label':title||kind[1],style:{margin:'0 16px 14px',background:T.card,borderRadius:skR(22),padding:pad||'13px 14px 14px',position:'relative'}},
     h('div',{style:{display:'flex',alignItems:'center',gap:9,marginBottom:10}},
-      h('span',{style:{width:28,height:28,borderRadius:14,flexShrink:0,background:A(col,.18),color:col,display:'flex',alignItems:'center',justifyContent:'center'}},icon(kind[3],15)),
+      h('span',{style:{width:28,height:28,borderRadius:skR(14),flexShrink:0,background:A(col,.18),color:col,display:'flex',alignItems:'center',justifyContent:'center'}},icon(kind[3],15)),
       h('button',{onClick:onHead||undefined,disabled:!onHead,className:onHead?'act98':undefined,style:{flex:1,minWidth:0,textAlign:'left',color:T.fg,padding:0,background:'transparent'}},
         h('span',{style:{display:'block',fontSize:15,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},title||kind[1]),
         sub?h('span',{style:{display:'block',fontSize:11.5,color:T.sub,marginTop:1,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},sub):null),
@@ -176,7 +176,7 @@ function WAi({T,w,ctx}){
       setAi(all['all:24h']);
     }catch(e){setErr((e&&e.message)||'The AI could not answer right now')}finally{setBusy(false)}};
   return h(Card,{T,k:'ai',sub:ai?'Updated '+ago(ai.at):'From your feeds',
-      right:h('button',{onClick:ask,disabled:busy,className:'act95',style:{flexShrink:0,height:30,padding:'0 12px',borderRadius:15,fontSize:12.5,fontWeight:700,background:A(T.fg,.08),color:T.fg,opacity:busy?.6:1}},busy?'Thinking…':ai?'↻ Refresh':'Ask AI')},
+      right:h('button',{onClick:ask,disabled:busy,className:'act95',style:{flexShrink:0,height:30,padding:'0 12px',borderRadius:skR(15),fontSize:12.5,fontWeight:700,background:A(T.fg,.08),color:T.fg,opacity:busy?.6:1}},busy?'Thinking…':ai?'↻ Refresh':'Ask AI')},
     err?quiet(T,err):ai?h(Fragment,null,
       h('div',{style:{fontSize:13.5,lineHeight:1.5,color:T.fg,display:w.size==='s'?'-webkit-box':'block',WebkitLineClamp:w.size==='s'?3:undefined,WebkitBoxOrient:'vertical',overflow:'hidden'}},ai.summary),
       w.size==='l'&&ai.trends&&ai.trends.length?h('div',{style:{marginTop:8,display:'flex',flexDirection:'column',gap:5}},ai.trends.slice(0,4).map((x,i)=>h('div',{key:i,style:{fontSize:12.5,lineHeight:1.4}},
@@ -188,7 +188,7 @@ function WPaper({T,w,ctx}){
   const p=ctx.paperToday||null,last=(ctx.papers||[])[0]||null,show=p||last;
   return h(Card,{T,k:'paper',sub:p?'Ready to read':show?'Your latest paper':'Your favorites’ videos, printed'},
     show?h('button',{onClick:()=>{vib(5);ctx.openPaper(show.id)},className:'act98',style:{display:'flex',gap:12,width:'100%',textAlign:'left',background:'transparent',padding:0,alignItems:'flex-start'}},
-      h('span',{style:{width:w.size==='s'?64:88,height:w.size==='s'?80:112,borderRadius:6,background:'#efe9dc',color:'#222',padding:7,boxSizing:'border-box',fontFamily:'Lora, Georgia, serif',fontSize:10,fontWeight:700,lineHeight:1.2,flexShrink:0,overflow:'hidden'}},
+      h('span',{style:{width:w.size==='s'?64:88,height:w.size==='s'?80:112,borderRadius:skR(6),background:'#efe9dc',color:'#222',padding:7,boxSizing:'border-box',fontFamily:'Lora, Georgia, serif',fontSize:10,fontWeight:700,lineHeight:1.2,flexShrink:0,overflow:'hidden'}},
         'THE DAILY',h('br'),h('span',{style:{fontSize:8,fontWeight:500}},new Date(show.at||show.date||Date.now()).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}))),
       h('span',{style:{flex:1,minWidth:0}},line(T,show.title||show.label||'Today’s paper',14.5,750,2),
         subline(T,((show.stories||[]).length?(show.stories||[]).length+' stories':'')+(show.label&&show.title?' · '+show.label:'')),
@@ -204,7 +204,7 @@ function WTopics({T,w,ctx}){
   return h(Card,{T,k:'topics',sub:'Across your accounts · 24 hours',right:more(T,'Trending ›',()=>ctx.openRoutine({fav:true,tab:'trend'}))},
     !topics.length?quiet(T,'No shared topics yet. They show up when several accounts post about the same thing.')
     :h('div',{style:{display:'flex',flexWrap:'wrap',gap:7}},topics.slice(0,w.size==='s'?4:w.size==='l'?14:8).map(t=>h('button',{key:t.term,onClick:()=>ctx.openRoutine({fav:true,tab:'trend'}),className:'act95',
-      style:{borderRadius:15,padding:'6px 11px',fontSize:12.5,fontWeight:650,background:A('#ff6b3d',.14),color:T.fg}},t.term,
+      style:{borderRadius:skR(15),padding:'6px 11px',fontSize:12.5,fontWeight:650,background:A('#ff6b3d',.14),color:T.fg}},t.term,
       h('span',{style:{fontSize:11,color:T.sub,marginLeft:5}},t.accounts),t.rising?h('span',{style:{color:'#3ddc97',marginLeft:4,fontWeight:800}},'↑'):null))));
 }
 
@@ -226,7 +226,7 @@ function WStats({T,w,ctx}){
     let watched=0;for(const u in seen){const t=seen[u];if(t>=wk){watched++;days.add(dk(t))}}
     let streak=0;for(let i=0;i<60;i++){if(days.has(dk(now-i*DAY)))streak++;else if(i>0||!days.has(dk(now)))break}
     return{opened,finished,mins,watched,streak}},[ctx.data.articles,ctx.brief.seen]);
-  const cell=(v,l)=>h('span',{key:l,style:{flex:1,minWidth:0,background:A(T.fg,.06),borderRadius:12,padding:'9px 10px'}},
+  const cell=(v,l)=>h('span',{key:l,style:{flex:1,minWidth:0,background:A(T.fg,.06),borderRadius:skR(12),padding:'9px 10px'}},
     h('span',{style:{display:'block',fontSize:20,fontWeight:800,color:T.fg}},v),h('span',{style:{display:'block',fontSize:11,color:T.sub,marginTop:1}},l));
   const cells=[cell(s.streak,s.streak===1?'day streak':'day streak'),cell(s.opened,'opened'),cell(s.finished,'finished')];
   if(w.size==='l')cells.push(cell(s.watched,'routine posts'));
@@ -263,9 +263,9 @@ function WQuick({T,w,ctx}){
   return h(Card,{T,k:'quick',pad:'12px 14px 13px'},
     h('div',{style:{display:'flex',gap:8}},
       h('input',{value:v,onChange:e=>setV(e.target.value),onKeyDown:e=>{if(e.key==='Enter')go()},placeholder:'Paste a link to save…',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',enterKeyHint:'done','aria-label':'Link to save',
-        style:{flex:1,minWidth:0,height:40,borderRadius:11,border:'1px solid '+A(T.fg,.12),background:A(T.fg,.05),color:T.fg,padding:'0 12px',fontSize:14.5}}),
+        style:{flex:1,minWidth:0,height:40,borderRadius:skR(11),border:'1px solid '+A(T.fg,.12),background:A(T.fg,.05),color:T.fg,padding:'0 12px',fontSize:14.5}}),
       h('button',{onClick:()=>{if(!v.trim()&&navigator.clipboard&&navigator.clipboard.readText){navigator.clipboard.readText().then(t=>{if(t&&/^https?:\/\//i.test(t.trim())){ctx.addUrl(t.trim())}else ctx.toast&&ctx.toast('No link on the clipboard')},()=>ctx.toast&&ctx.toast('Paste the link in the box'))}else go()},
-        className:'act95',style:{height:40,padding:'0 15px',borderRadius:11,background:T.fg,color:T.bg,fontSize:14,fontWeight:750,flexShrink:0}},v.trim()?'Save':'Paste')));
+        className:'act95',style:{height:40,padding:'0 15px',borderRadius:skR(11),background:T.fg,color:T.bg,fontSize:14,fontWeight:750,flexShrink:0}},v.trim()?'Save':'Paste')));
 }
 
 function WSaved({T,w,ctx}){
@@ -299,7 +299,7 @@ function WSetup({T,w,ctx,onCfg,onClose}){
     h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
       w.kind==='upnext'?h(Fragment,null,
         h('div',{style:{fontSize:12,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em',margin:'4px 2px 8px'}},'Group'),
-        h('div',{style:{background:A(T.fg,.05),borderRadius:12,overflow:'hidden'}},[['','All groups']].concat(groups.map(g=>[g.id,g.name])).map(([id,name])=>
+        h('div',{style:{background:A(T.fg,.05),borderRadius:skR(12),overflow:'hidden'}},[['','All groups']].concat(groups.map(g=>[g.id,g.name])).map(([id,name])=>
           h('button',{key:id||'all',onClick:()=>{vib(5);onCfg({group:id});onClose()},className:'act98',
             style:{display:'flex',alignItems:'center',width:'100%',padding:'12px 14px',textAlign:'left',color:T.fg,fontSize:15,fontWeight:600,borderBottom:'1px solid '+A(T.fg,.08)}},
             h('span',{style:{flex:1}},name),cur===id?h('span',{style:{color:T.accent||'#0a84ff',display:'flex'}},Icons.check(17)):null))))
@@ -311,8 +311,8 @@ function Gallery({T,onAdd,onClose}){
   return h(Sheet,{portal:true,T,title:'Add widget',onClose,z:95,maxH:'90%'},
     h('div',{style:{padding:'0 14px calc(18px + env(safe-area-inset-bottom))',display:'grid',gridTemplateColumns:'repeat(2, minmax(0,1fr))',gap:10}},
       KINDS.map(([k,name,desc,ic,col,_s,top])=>h('button',{key:k,onClick:()=>{vib(8);onAdd(k)},className:'act96',
-          style:{position:'relative',textAlign:'left',background:A(T.fg,.06),borderRadius:16,padding:12,display:'flex',flexDirection:'column',gap:6,color:T.fg}},
-        h('span',{style:{width:34,height:34,borderRadius:10,background:A(col,.18),color:col,display:'flex',alignItems:'center',justifyContent:'center'}},icon(ic,18)),
+          style:{position:'relative',textAlign:'left',background:A(T.fg,.06),borderRadius:skR(16),padding:12,display:'flex',flexDirection:'column',gap:6,color:T.fg}},
+        h('span',{style:{width:34,height:34,borderRadius:skR(10),background:A(col,.18),color:col,display:'flex',alignItems:'center',justifyContent:'center'}},icon(ic,18)),
         h('span',{style:{fontSize:14,fontWeight:750}},name),
         h('span',{style:{fontSize:11.5,color:T.sub,lineHeight:1.35}},desc),
         top?h('span',{style:{position:'absolute',top:10,right:10,fontSize:9.5,fontWeight:800,color:'#2fbf7f',letterSpacing:'.04em'}},'TOP PICK'):null))));
@@ -383,28 +383,28 @@ function HomeWidgets(props){
 
   const css=h('style',null,'@keyframes wwig{0%{transform:rotate(-.6deg)}50%{transform:rotate(.6deg)}100%{transform:rotate(-.6deg)}}');
   const editBar=edit?h('div',{style:{position:'sticky',top:0,zIndex:6,display:'flex',alignItems:'center',gap:8,padding:'8px 16px 10px',background:A(T.bg,.94),backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},
-      h('button',{onClick:()=>setGal(true),className:'act95',style:{display:'flex',alignItems:'center',gap:6,height:38,padding:'0 15px',borderRadius:19,background:T.card,color:T.fg,fontSize:14,fontWeight:700}},Icons.plus(16),'Add widget'),
+      h('button',{onClick:()=>setGal(true),className:'act95',style:{display:'flex',alignItems:'center',gap:6,height:38,padding:'0 15px',borderRadius:skR(19),background:T.card,color:T.fg,fontSize:14,fontWeight:700}},Icons.plus(16),'Add widget'),
       h('span',{style:{flex:1,fontSize:12,color:T.sub,textAlign:'center'}},'Drag ⠿ to move'),
-      h('button',{onClick:()=>{vib(6);setEdit(false)},className:'act95',style:{height:38,padding:'0 18px',borderRadius:19,background:T.fg,color:T.bg,fontSize:14,fontWeight:800}},'Done'))
+      h('button',{onClick:()=>{vib(6);setEdit(false)},className:'act95',style:{height:38,padding:'0 18px',borderRadius:skR(19),background:T.fg,color:T.bg,fontSize:14,fontWeight:800}},'Done'))
     :null;
   /* Edit Home: a toolbar above each widget (✕ · name · ⚙ · S M L · ⠿); the widget itself can't be tapped meanwhile */
   const chrome=w=>{const hasSet=w.kind==='upnext';
     return h(Fragment,null,
       h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'0 16px 6px',height:34}},
         h('button',{onClick:()=>{vib(8);save(list.filter(x=>x.id!==w.id))},'aria-label':'Remove '+KIND[w.kind][1],className:'act90',
-          style:{width:30,height:30,borderRadius:15,flexShrink:0,background:'#ff453a',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(14)),
+          style:{width:30,height:30,borderRadius:skR(15),flexShrink:0,background:'#ff453a',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(14)),
         h('span',{style:{flex:1,minWidth:0,fontSize:13,fontWeight:750,color:T.fg,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},KIND[w.kind][1]),
-        hasSet?h('button',{onClick:()=>setSetup(w.id),'aria-label':'Set up '+KIND[w.kind][1],className:'act90',style:{width:32,height:32,borderRadius:16,flexShrink:0,background:A(T.fg,.1),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(15)):null,
-        h('div',{role:'group','aria-label':'Size',style:{display:'flex',padding:2,borderRadius:16,flexShrink:0,background:A(T.fg,.1)}},
+        hasSet?h('button',{onClick:()=>setSetup(w.id),'aria-label':'Set up '+KIND[w.kind][1],className:'act90',style:{width:32,height:32,borderRadius:skR(16),flexShrink:0,background:A(T.fg,.1),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(15)):null,
+        h('div',{role:'group','aria-label':'Size',style:{display:'flex',padding:2,borderRadius:skR(16),flexShrink:0,background:A(T.fg,.1)}},
           ['s','m','l'].map(z=>h('button',{key:z,onClick:()=>{vib(5);patchW(w.id,()=>({size:z}))},'aria-pressed':w.size===z,'aria-label':{s:'Small',m:'Medium',l:'Large'}[z],
-            style:{width:30,height:28,borderRadius:14,fontSize:11.5,fontWeight:800,background:w.size===z?T.fg:'transparent',color:w.size===z?T.bg:T.fg}},z.toUpperCase()))),
+            style:{width:30,height:28,borderRadius:skR(14),fontSize:11.5,fontWeight:800,background:w.size===z?T.fg:'transparent',color:w.size===z?T.bg:T.fg}},z.toUpperCase()))),
         h('span',{onPointerDown:e=>onGrip(e,w.id),onPointerMove:onMove,onPointerUp:onUp,onPointerCancel:onUp,role:'button','aria-label':'Drag to move '+KIND[w.kind][1],
-          style:{width:40,height:32,borderRadius:16,flexShrink:0,background:A(T.fg,.1),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center',touchAction:'none',cursor:'grab'}},icon('grip',18))),
-      h('div',{style:{position:'absolute',left:16,right:16,top:40,bottom:0,zIndex:3,borderRadius:22}}))};
+          style:{width:40,height:32,borderRadius:skR(16),flexShrink:0,background:A(T.fg,.1),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center',touchAction:'none',cursor:'grab'}},icon('grip',18))),
+      h('div',{style:{position:'absolute',left:16,right:16,top:40,bottom:0,zIndex:3,borderRadius:skR(22)}}))};
 
   return h('div',{style:{position:'relative'}},css,editBar,
-    shown.length?null:h('div',{style:{margin:'10px 16px 16px',padding:'26px 18px',borderRadius:22,border:'2px dashed '+A(T.fg,.18),textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
-      'Your Home is empty.',h('div',{style:{marginTop:10}},h('button',{onClick:()=>{setEdit(true);setGal(true)},className:'act95',style:{height:38,padding:'0 16px',borderRadius:19,background:T.fg,color:T.bg,fontWeight:750}},'+ Add widget'))),
+    shown.length?null:h('div',{style:{margin:'10px 16px 16px',padding:'26px 18px',borderRadius:skR(22),border:'2px dashed '+A(T.fg,.18),textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
+      'Your Home is empty.',h('div',{style:{marginTop:10}},h('button',{onClick:()=>{setEdit(true);setGal(true)},className:'act95',style:{height:38,padding:'0 16px',borderRadius:skR(19),background:T.fg,color:T.bg,fontWeight:750}},'+ Add widget'))),
     shown.map((w,i)=>{const V=VIEWS[w.kind];const dragging=drag&&drag.id===w.id;
       return h('div',{key:w.id,ref:el=>{if(el)boxes.current[w.id]=el;else delete boxes.current[w.id]},onPointerDown:holdStart,
           style:{position:'relative',transform:dragging?'translateY('+drag.dy+'px) scale(1.02)':'none',zIndex:dragging?5:1,
@@ -413,7 +413,7 @@ function HomeWidgets(props){
         edit?chrome(w):null,
         h(V,{T,w,ctx,onCfg:patch=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},patch)})),onSize:z=>patchW(w.id,()=>({size:z}))}))}),
     !edit?h('div',{style:{display:'flex',justifyContent:'center',padding:'2px 0 10px'}},
-      h('button',{onClick:()=>{vib(6);setEdit(true)},className:'act95',style:{height:36,padding:'0 16px',borderRadius:18,background:A(T.fg,.07),color:T.sub,fontSize:13,fontWeight:700}},'Edit Home')):null,
+      h('button',{onClick:()=>{vib(6);setEdit(true)},className:'act95',style:{height:36,padding:'0 16px',borderRadius:skR(18),background:A(T.fg,.07),color:T.sub,fontSize:13,fontWeight:700}},'Edit Home')):null,
     gal?h(Gallery,{T,onAdd:addKind,onClose:()=>setGal(false)}):null,
     setup?(()=>{const w=list.find(x=>x.id===setup);return w?h(WSetup,{T,w,ctx,onCfg:p=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},p)})),onClose:()=>setSetup(null)}):null})():null);
 }

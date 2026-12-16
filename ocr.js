@@ -177,9 +177,9 @@ function exportMany(list,name){
 const lab=(T,t)=>h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub,margin:'16px 0 8px'}},t);
 const chip=(T,on,label,onClick,key)=>h('button',{key:key||label,onClick,className:'act95',style:{flexShrink:0,padding:'7px 13px',borderRadius:999,fontSize:13,fontWeight:600,
   background:on?T.fg:'transparent',color:on?T.bg:T.fg,border:'1px solid '+(on?T.fg:T.hair)}},label);
-const pill=(T,label,onClick,primary,disabled,icon)=>h('button',{onClick,disabled,className:'act95',style:{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:7,padding:'12px 16px',borderRadius:14,
+const pill=(T,label,onClick,primary,disabled,icon)=>h('button',{onClick,disabled,className:'act95',style:{display:'inline-flex',alignItems:'center',justifyContent:'center',gap:7,padding:'12px 16px',borderRadius:skR(14),
   background:primary?T.fg:T.card,color:primary?T.bg:T.fg,fontSize:14.5,fontWeight:650,opacity:disabled?.45:1,flexShrink:0}},icon||null,label);
-const field=(T,props)=>h('input',Object.assign({style:{width:'100%',boxSizing:'border-box',padding:'11px 13px',borderRadius:12,border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:16,outline:'none'}},props));
+const field=(T,props)=>h('input',Object.assign({style:{width:'100%',boxSizing:'border-box',padding:'11px 13px',borderRadius:skR(12),border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:16,outline:'none'}},props));
 function Screen({T,title,onBack,right,children,z}){
   return h('div',{className:'fdin',style:{position:'fixed',inset:0,zIndex:z||92,background:T.bg,color:T.fg,display:'flex',flexDirection:'column',fontFamily:UIF}},
     h('div',{style:{display:'flex',alignItems:'center',gap:4,padding:'calc(6px + env(safe-area-inset-top)) 8px 6px',flexShrink:0,borderBottom:'0.5px solid '+T.hair}},
@@ -269,9 +269,9 @@ function OcrFlow({T,S,folders,initial,onClose,onSave,toastFn}){
     h('input',{ref:pdfRef,type:'file',accept:'application/pdf,.pdf,image/*',multiple:true,style:{display:'none'},onChange:e=>{addFiles(e.target.files);e.target.value=''}}));
   const srcBtns=h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
     [[Icons.camera(24),'Camera',()=>camRef.current.click()],[Icons.image(24),'Photos',()=>libRef.current.click()],[Icons.file(24),'PDF / files',()=>pdfRef.current.click()]].map(([ic,l,fn])=>
-      h('button',{key:l,onClick:fn,className:'act95',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:7,padding:'16px 6px',borderRadius:16,background:T.card,color:T.fg,fontSize:13,fontWeight:600}},ic,l)));
-  const busyBar=busy?h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'12px 14px',borderRadius:14,background:T.card,margin:'12px 0',fontSize:13.5}},h(Spinner,{T,size:16}),h('span',{style:{flex:1}},busy)):null;
-  const errBar=err?h('div',{style:{padding:'10px 14px',borderRadius:12,background:hexA(T.danger,.1),color:T.danger,fontSize:13.5,margin:'12px 0'}},err):null;
+      h('button',{key:l,onClick:fn,className:'act95',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:7,padding:'16px 6px',borderRadius:skR(16),background:T.card,color:T.fg,fontSize:13,fontWeight:600}},ic,l)));
+  const busyBar=busy?h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'12px 14px',borderRadius:skR(14),background:T.card,margin:'12px 0',fontSize:13.5}},h(Spinner,{T,size:16}),h('span',{style:{flex:1}},busy)):null;
+  const errBar=err?h('div',{style:{padding:'10px 14px',borderRadius:skR(12),background:hexA(T.danger,.1),color:T.danger,fontSize:13.5,margin:'12px 0'}},err):null;
   if(step==='review'){
     const tpls=allTemplates();
     return h(Screen,{T,title:'Review text',onBack:()=>setStep('pages')},
@@ -282,21 +282,21 @@ function OcrFlow({T,S,folders,initial,onClose,onSave,toastFn}){
           h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub}},'Text · '+pages.length+(pages.length>1?' pages':' page')),
           pages.length>1?h('button',{onClick:()=>enhance(null),className:'act95',style:{display:'flex',alignItems:'center',gap:5,fontSize:12.5,fontWeight:650,color:T.accent}},Icons.ai(14),'Enhance all with AI'):null),
         pages.map((p,i)=>h('div',{key:p.id,style:{display:'flex',gap:10,marginBottom:12,alignItems:'flex-start'}},
-          h('div',{style:{width:54,flexShrink:0}},h('img',{src:p.thumb,alt:'',style:{width:'100%',borderRadius:6,display:'block',boxShadow:'0 1px 5px rgba(0,0,0,.2)'}}),
+          h('div',{style:{width:54,flexShrink:0}},h('img',{src:p.thumb,alt:'',style:{width:'100%',borderRadius:skR(6),display:'block',boxShadow:'0 1px 5px rgba(0,0,0,.2)'}}),
             h('div',{style:{fontSize:10.5,color:p.conf!=null&&p.conf<65?T.danger:T.sub,textAlign:'center',marginTop:4}},p.engine==='ai'?'AI':p.conf!=null?p.conf+'%':'')),
           h('div',{style:{flex:1,minWidth:0}},
             h('textarea',{value:p.text,onChange:e=>{const v=e.target.value;setPages(ps=>ps.map((x,k)=>k===i?{...x,text:v}:x))},rows:Math.min(12,Math.max(4,Math.ceil((p.text||'').length/40))),
-              style:{width:'100%',boxSizing:'border-box',padding:'10px 12px',borderRadius:12,border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:14.5,lineHeight:1.5,fontFamily:UIF,resize:'vertical'}}),
+              style:{width:'100%',boxSizing:'border-box',padding:'10px 12px',borderRadius:skR(12),border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:14.5,lineHeight:1.5,fontFamily:UIF,resize:'vertical'}}),
             h('button',{onClick:()=>enhance(i),disabled:p.status==='ai',className:'act95',style:{display:'inline-flex',alignItems:'center',gap:5,marginTop:6,fontSize:12.5,fontWeight:650,color:p.conf!=null&&p.conf<65?T.danger:T.accent}},
               p.status==='ai'?h(Spinner,{T,size:12}):Icons.ai(14),p.status==='ai'?'Reading with AI…':(p.conf!=null&&p.conf<65?'Low confidence — enhance with AI':'Enhance with AI'))))),
         lab(T,'Template'),
         h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',paddingBottom:2}},
           chip(T,!tpl,'None',()=>{setTpl(null);setFields({})},'none'),
           tpls.map(t=>chip(T,tpl&&tpl.id===t.id,(t.icon?t.icon+' ':'')+t.name,()=>{setTpl(t);setFields(f=>Object.fromEntries(t.fields.map(k=>[k,f[k]||''])))},t.id))),
-        tpl?h('div',{style:{marginTop:12,padding:14,borderRadius:16,background:T.card}},
+        tpl?h('div',{style:{marginTop:12,padding:14,borderRadius:skR(16),background:T.card}},
           tpl.fields.map(f=>h('div',{key:f,style:{marginBottom:10}},
             h('div',{style:{fontSize:12,color:T.sub,marginBottom:4,fontWeight:600}},f),
-            h('input',{value:fields[f]||'',onChange:e=>{const v=e.target.value;setFields(x=>({...x,[f]:v}))},style:{width:'100%',boxSizing:'border-box',padding:'9px 11px',borderRadius:10,border:'1px solid '+T.hair,background:T.bg,color:T.fg,fontSize:15,outline:'none'}}))),
+            h('input',{value:fields[f]||'',onChange:e=>{const v=e.target.value;setFields(x=>({...x,[f]:v}))},style:{width:'100%',boxSizing:'border-box',padding:'9px 11px',borderRadius:skR(10),border:'1px solid '+T.hair,background:T.bg,color:T.fg,fontSize:15,outline:'none'}}))),
           h('button',{onClick:fillAi,className:'act95',style:{display:'inline-flex',alignItems:'center',gap:6,fontSize:13,fontWeight:650,color:T.accent,marginTop:2}},Icons.ai(15),'Fill fields with AI')):null,
         lab(T,'Tags'),field(T,{value:tags,onChange:e=>setTags(e.target.value),placeholder:'e.g. economics, exam, receipts (comma-separated)',autoCapitalize:'none'}),
         (folders||[]).length?h(Fragment,null,lab(T,'Folder'),
@@ -310,7 +310,7 @@ function OcrFlow({T,S,folders,initial,onClose,onSave,toastFn}){
     inputs,
     h('div',{style:{padding:'14px 16px calc(40px + env(safe-area-inset-bottom))'}},
       !pages.length?h('div',{style:{textAlign:'center',padding:'10px 10px 18px'}},
-        h('div',{style:{display:'inline-flex',width:58,height:58,borderRadius:18,background:T.card,alignItems:'center',justifyContent:'center',color:T.fg,marginBottom:10}},ScanIcon(30)),
+        h('div',{style:{display:'inline-flex',width:58,height:58,borderRadius:skR(18),background:T.card,alignItems:'center',justifyContent:'center',color:T.fg,marginBottom:10}},ScanIcon(30)),
         h('div',{style:{fontSize:20,fontWeight:750,letterSpacing:'-.01em'}},'Turn pages into text'),
         h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5,marginTop:6}},'Photograph book pages, notes or receipts, or pick photos and scanned PDFs. Add as many pages as you like — they become one article.')):null,
       srcBtns,
@@ -319,14 +319,14 @@ function OcrFlow({T,S,folders,initial,onClose,onSave,toastFn}){
         lab(T,pages.length+(pages.length>1?' pages — in this order':' page')),
         h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:12}},
           pages.map((p,i)=>h('div',{key:p.id,style:{position:'relative'}},
-            h('img',{src:p.thumb,alt:'',style:{width:'100%',aspectRatio:'3/4',objectFit:'cover',borderRadius:10,display:'block',boxShadow:'0 2px 8px rgba(0,0,0,.18)',background:'#fff'}}),
+            h('img',{src:p.thumb,alt:'',style:{width:'100%',aspectRatio:'3/4',objectFit:'cover',borderRadius:skR(10),display:'block',boxShadow:'0 2px 8px rgba(0,0,0,.18)',background:'#fff'}}),
             p.status==='run'||p.status==='done'?h('div',{style:{position:'absolute',left:6,right:6,bottom:6,height:4,borderRadius:2,background:'rgba(0,0,0,.25)',overflow:'hidden'}},
               h('div',{style:{height:'100%',width:((p.status==='done'?1:p.prog||0)*100)+'%',background:'#34c759',transition:'width 200ms'}})):null,
-            h('span',{style:{position:'absolute',left:6,top:6,minWidth:20,height:20,borderRadius:10,background:'rgba(0,0,0,.6)',color:'#fff',fontSize:11,fontWeight:700,display:'flex',alignItems:'center',justifyContent:'center',padding:'0 5px'}},i+1),
+            h('span',{style:{position:'absolute',left:6,top:6,minWidth:20,height:20,borderRadius:skR(10),background:'rgba(0,0,0,.6)',color:'#fff',fontSize:11,fontWeight:700,display:'flex',alignItems:'center',justifyContent:'center',padding:'0 5px'}},i+1),
             step==='pages'?h('div',{style:{position:'absolute',right:4,top:4,display:'flex',gap:3}},
-              i>0?h('button',{onClick:()=>move(i,-1),'aria-label':'Move earlier',style:{width:24,height:24,borderRadius:12,background:'rgba(0,0,0,.55)',color:'#fff',fontSize:13,lineHeight:'24px'}},'‹'):null,
-              i<pages.length-1?h('button',{onClick:()=>move(i,1),'aria-label':'Move later',style:{width:24,height:24,borderRadius:12,background:'rgba(0,0,0,.55)',color:'#fff',fontSize:13,lineHeight:'24px'}},'›'):null,
-              h('button',{onClick:()=>setPages(ps=>ps.filter(x=>x.id!==p.id)),'aria-label':'Remove page',style:{width:24,height:24,borderRadius:12,background:'rgba(0,0,0,.55)',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(12))):null))),
+              i>0?h('button',{onClick:()=>move(i,-1),'aria-label':'Move earlier',style:{width:24,height:24,borderRadius:skR(12),background:'rgba(0,0,0,.55)',color:'#fff',fontSize:13,lineHeight:'24px'}},'‹'):null,
+              i<pages.length-1?h('button',{onClick:()=>move(i,1),'aria-label':'Move later',style:{width:24,height:24,borderRadius:skR(12),background:'rgba(0,0,0,.55)',color:'#fff',fontSize:13,lineHeight:'24px'}},'›'):null,
+              h('button',{onClick:()=>setPages(ps=>ps.filter(x=>x.id!==p.id)),'aria-label':'Remove page',style:{width:24,height:24,borderRadius:skR(12),background:'rgba(0,0,0,.55)',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(12))):null))),
         lab(T,'Language of the text'),
         h('div',{style:{display:'flex',flexWrap:'wrap',gap:8}},
           OCR_LANGS.filter(([k],i)=>i<3||moreLangs||langs.includes(k)).map(([k,l])=>chip(T,langs.includes(k),l,()=>setLangs(langs.includes(k)?langs.filter(x=>x!==k):langs.concat(k)),k)),
@@ -358,13 +358,13 @@ function AskDocs({T,S,articles,onOpen,onClose,toastFn}){
   return h(Sheet,{T,onClose,title:null,z:96,maxH:'92%'},
     h('div',{style:{padding:'6px 18px 0'}},
       h('div',{style:{display:'flex',alignItems:'center',gap:10}},
-        h('span',{style:{width:34,height:34,borderRadius:11,background:hexA(T.accent,.14),color:T.accent,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.ai(19)),
+        h('span',{style:{width:34,height:34,borderRadius:skR(11),background:hexA(T.accent,.14),color:T.accent,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.ai(19)),
         h('div',{style:{flex:1}},h('div',{style:{fontSize:17,fontWeight:700}},'Ask my docs'),h('div',{style:{fontSize:11.5,color:T.sub}},corpus.length+' documents · answers cite their sources')),
         h('button',{onClick:onClose,'aria-label':'Close',className:'act90',style:{display:'flex',color:T.sub,padding:6}},Icons.x(19))),
       h('div',{style:{display:'flex',gap:6,margin:'14px 0 10px'}},chip(T,scope==='scans','Scans & notes',()=>setScope('scans')),chip(T,scope==='all','Everything saved',()=>setScope('all'))),
       h('div',{style:{display:'flex',gap:8}},
         field(T,{value:q,onChange:e=>setQ(e.target.value),onKeyDown:e=>{if(e.key==='Enter')ask()},placeholder:'e.g. What did my notes say about inflation?',enterKeyHint:'send'}),
-        h('button',{onClick:ask,disabled:!q.trim()||!!busy,'aria-label':'Ask',className:'act90',style:{width:44,height:44,borderRadius:22,background:q.trim()?T.fg:T.card,color:q.trim()?T.bg:T.sub,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.send(18))),
+        h('button',{onClick:ask,disabled:!q.trim()||!!busy,'aria-label':'Ask',className:'act90',style:{width:44,height:44,borderRadius:skR(22),background:q.trim()?T.fg:T.card,color:q.trim()?T.bg:T.sub,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.send(18))),
       busy?h('div',{style:{display:'flex',alignItems:'center',gap:9,color:T.sub,fontSize:13.5,padding:'16px 0'}},h(Spinner,{T,size:15}),busy):null,
       res?h('div',{style:{padding:'14px 0 4px'}},
         h('div',{className:'bkai',style:{fontSize:15,lineHeight:1.55,color:res.err?T.danger:T.fg},dangerouslySetInnerHTML:{__html:md(res.answer)}}),
@@ -393,7 +393,7 @@ function TemplatesSheet({T,onClose}){
       lab(T,'New template'),
       field(T,{value:name,onChange:e=>setName(e.target.value),placeholder:'Name, e.g. Book notes'}),
       h('textarea',{value:flds,onChange:e=>setFlds(e.target.value),rows:3,placeholder:'Fields, one per line or comma-separated — e.g. Book, Chapter, Big idea, Quote',
-        style:{width:'100%',boxSizing:'border-box',marginTop:8,padding:'11px 13px',borderRadius:12,border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:15,fontFamily:UIF,resize:'vertical'}}),
+        style:{width:'100%',boxSizing:'border-box',marginTop:8,padding:'11px 13px',borderRadius:skR(12),border:'1px solid '+T.hair,background:T.card,color:T.fg,fontSize:15,fontFamily:UIF,resize:'vertical'}}),
       h('div',{style:{display:'flex',marginTop:10}},pill(T,'Add template',add,true,!name.trim()||!flds.trim(),Icons.plus(16)))));
 }
 function ApplyTemplate({T,S,a,onSave,onClose,toastFn}){
@@ -429,13 +429,13 @@ function ScansHub({T,S,articles,folders,onClose,onOpen,onUpdate,onDelete,onNewSc
   const card=a=>{const t=a.template?tplById(a.template):null;const fv=a.fields?Object.entries(a.fields).filter(([,v])=>v).slice(0,2):[];
     return h('div',{key:a.id,style:{display:'flex',gap:12,padding:'12px 0',borderBottom:'0.5px solid '+T.hair}},
       h('button',{onClick:()=>onOpen(a.id),className:'act98',style:{display:'flex',gap:12,flex:1,minWidth:0,textAlign:'left',color:T.fg}},
-        h('div',{style:{width:56,height:72,borderRadius:8,overflow:'hidden',background:'#fff',flexShrink:0,boxShadow:'0 1px 6px rgba(0,0,0,.16)'}},a.image?h('img',{src:a.image,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}):null),
+        h('div',{style:{width:56,height:72,borderRadius:skR(8),overflow:'hidden',background:'#fff',flexShrink:0,boxShadow:'0 1px 6px rgba(0,0,0,.16)'}},a.image?h('img',{src:a.image,alt:'',style:{width:'100%',height:'100%',objectFit:'cover'}}):null),
         h('div',{style:{flex:1,minWidth:0}},
           h('div',{style:{fontSize:15,fontWeight:650,lineHeight:1.3,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},a.title),
           h('div',{style:{fontSize:12,color:T.sub,marginTop:3}},[fmt(a.addedAt),(a.scan&&a.scan.pages>1)?a.scan.pages+' pages':null,t?((t.icon||'')+' '+t.name):null].filter(Boolean).join(' · ')),
           fv.length?h('div',{style:{fontSize:12.5,color:T.meta,marginTop:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},fv.map(([k,v])=>k+': '+v).join(' · ')):
             h('div',{style:{fontSize:12.5,color:T.meta,marginTop:4,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},a.excerpt||''),
-          (a.tags||[]).filter(t=>t!=='scan').length?h('div',{style:{display:'flex',gap:5,flexWrap:'wrap',marginTop:6}},(a.tags||[]).filter(t=>t!=='scan').slice(0,4).map(t=>h('span',{key:t,style:{fontSize:11,padding:'2px 7px',borderRadius:6,background:T.card,color:T.sub}},'#'+t))):null)),
+          (a.tags||[]).filter(t=>t!=='scan').length?h('div',{style:{display:'flex',gap:5,flexWrap:'wrap',marginTop:6}},(a.tags||[]).filter(t=>t!=='scan').slice(0,4).map(t=>h('span',{key:t,style:{fontSize:11,padding:'2px 7px',borderRadius:skR(6),background:T.card,color:T.sub}},'#'+t))):null)),
       h('button',{onClick:()=>setSheet({type:'item',a}),'aria-label':'More',className:'act90',style:{color:T.sub,display:'flex',padding:'4px 2px',alignSelf:'flex-start'}},Icons.dots(18)))};
   const itemSheet=sheet&&sheet.type==='item'?(()=>{const a=sheet.a;const rel=relatedTo(a,articles,5);
     return h(Sheet,{T,onClose:()=>setSheet(null),z:95},
@@ -457,12 +457,12 @@ function ScansHub({T,S,articles,folders,onClose,onOpen,onUpdate,onDelete,onNewSc
     h('div',{style:{padding:'12px 16px calc(40px + env(safe-area-inset-bottom))'}},
       h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:10}},
         [[Icons.camera(23),'Camera','camera'],[Icons.image(23),'Photos','photos'],[Icons.file(23),'PDF / files','pdf']].map(([ic,l,k])=>
-          h('button',{key:k,onClick:()=>inRefs[k].current&&inRefs[k].current.click(),className:'act95',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:6,padding:'14px 6px',borderRadius:16,background:T.card,color:T.fg,fontSize:12.5,fontWeight:600}},ic,l))),
-      h('button',{onClick:()=>setSheet({type:'ask'}),className:'act98',style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'13px 14px',borderRadius:16,margin:'12px 0 6px',background:hexA(T.accent,.09),color:T.fg}},
+          h('button',{key:k,onClick:()=>inRefs[k].current&&inRefs[k].current.click(),className:'act95',style:{display:'flex',flexDirection:'column',alignItems:'center',gap:6,padding:'14px 6px',borderRadius:skR(16),background:T.card,color:T.fg,fontSize:12.5,fontWeight:600}},ic,l))),
+      h('button',{onClick:()=>setSheet({type:'ask'}),className:'act98',style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'13px 14px',borderRadius:skR(16),margin:'12px 0 6px',background:hexA(T.accent,.09),color:T.fg}},
         h('span',{style:{color:T.accent,display:'flex'}},Icons.ai(22)),
         h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:14.5,fontWeight:650}},'Ask my docs'),h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:1}},'Questions across everything you’ve scanned, with sources')),
         Icons.chevR?Icons.chevR(16):null),
-      h('div',{style:{display:'flex',alignItems:'center',gap:8,background:T.search||T.card,borderRadius:12,padding:'9px 12px',margin:'12px 0'}},
+      h('div',{style:{display:'flex',alignItems:'center',gap:8,background:T.search||T.card,borderRadius:skR(12),padding:'9px 12px',margin:'12px 0'}},
         h('span',{style:{display:'flex',color:T.sub}},Icons.search(16)),
         h('input',{value:q,onChange:e=>setQ(e.target.value),placeholder:'Search scans, text and fields',style:{flex:1,minWidth:0,border:'none',background:'transparent',color:T.fg,fontSize:16,outline:'none'}})),
       scans.length?h('div',{className:'sx',style:{display:'flex',gap:8,overflowX:'auto',margin:'0 -16px',padding:'0 16px 8px'}},
@@ -470,7 +470,7 @@ function ScansHub({T,S,articles,folders,onClose,onOpen,onUpdate,onDelete,onNewSc
         usedTpls.map(t=>chip(T,tf===t.id,(t.icon?t.icon+' ':'')+t.name,()=>setTf(t.id),t.id)),
         scans.some(a=>!a.template)&&usedTpls.length?chip(T,tf==='none','No template',()=>setTf('none'),'none'):null):null,
       topTags.length?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',margin:'0 -16px',padding:'0 16px 6px'}},
-        topTags.map(t=>h('button',{key:t,onClick:()=>setTag(tag===t?null:t),className:'act95',style:{flexShrink:0,fontSize:12,padding:'5px 10px',borderRadius:8,background:tag===t?T.fg:T.card,color:tag===t?T.bg:T.sub,fontWeight:600}},'#'+t))):null,
+        topTags.map(t=>h('button',{key:t,onClick:()=>setTag(tag===t?null:t),className:'act95',style:{flexShrink:0,fontSize:12,padding:'5px 10px',borderRadius:skR(8),background:tag===t?T.fg:T.card,color:tag===t?T.bg:T.sub,fontWeight:600}},'#'+t))):null,
       list.map(card),
       !scans.length?h('div',{style:{textAlign:'center',color:T.sub,fontSize:13.5,lineHeight:1.55,padding:'30px 14px'}},'Nothing scanned yet. Photograph a page, pick photos or a scanned PDF — the text becomes a searchable article you can tag, template, ask questions about and export.'):
       !list.length?h('div',{style:{textAlign:'center',color:T.sub,fontSize:13.5,padding:'24px 10px'}},'No scans match.'):null),
@@ -487,7 +487,7 @@ const BIc={tpl:s=>Svg({size:s},h('rect',{x:4,y:4,width:16,height:16,rx:3,stroke:
 /* fields card shown at the top of an article in the reader */
 function FieldsCard({T,a}){
   if(!a||!a.fields)return null;const t=a.template?tplById(a.template):null;const rows=Object.entries(a.fields).filter(([,v])=>v);if(!rows.length)return null;
-  return h('div',{style:{margin:'0 0 20px',padding:'12px 14px',borderRadius:14,background:T.card,fontFamily:UIF}},
+  return h('div',{style:{margin:'0 0 20px',padding:'12px 14px',borderRadius:skR(14),background:T.card,fontFamily:UIF}},
     t?h('div',{style:{fontSize:11.5,fontWeight:700,letterSpacing:'.07em',textTransform:'uppercase',color:T.sub,marginBottom:6}},(t.icon?t.icon+' ':'')+t.name):null,
     rows.map(([k,v])=>h('div',{key:k,style:{display:'flex',gap:10,padding:'5px 0',fontSize:14,lineHeight:1.4,borderTop:'0.5px solid '+T.hair}},
       h('div',{style:{width:'34%',flexShrink:0,color:T.sub,fontWeight:600}},k),h('div',{style:{flex:1,minWidth:0}},v))));

@@ -854,17 +854,17 @@ function SiteShieldSheet({T,S,set,tab,onReload,onPick,onClose,onOpenSettings}){
   return h(Sheet,{T,onClose:close,title:'Shields',z:97,maxH:'92%'},
     h('div',{style:Object.assign({},pad,{paddingBottom:18,fontFamily:UIF})},
       h('div',{style:{display:'flex',alignItems:'center',gap:12,padding:'4px 0 12px'}},
-        h('span',{style:{width:44,height:44,borderRadius:12,background:sc.shields?'#2f9e44':T.card,color:sc.shields?'#fff':T.sub,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},sc.shields?SI.shield(24,true):SI.shieldOff(24)),
+        h('span',{style:{width:44,height:44,borderRadius:skR(12),background:sc.shields?'#2f9e44':T.card,color:sc.shields?'#fff':T.sub,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},sc.shields?SI.shield(24,true):SI.shieldOff(24)),
         h('div',{style:{flex:1,minWidth:0}},
           h('div',{style:{fontSize:16,fontWeight:650,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},key||'This page'),
           h('div',{style:small(T)},sc.shields?'Shields are up on this site':'Shields are down on this site'))),
       smart?h('div',{style:{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,marginBottom:6}},
         [[st?st.blocked:0,'ads & trackers blocked'],[st?st.hidden:0,'elements removed'],[st?st.cleaned:0,'links cleaned']].map(([n,l],i)=>
-          h('div',{key:i,style:{background:T.card,borderRadius:12,padding:'10px 8px',textAlign:'center'}},
+          h('div',{key:i,style:{background:T.card,borderRadius:skR(12),padding:'10px 8px',textAlign:'center'}},
             h('div',{style:{fontSize:22,fontWeight:700}},n||0),h('div',{style:{fontSize:11,color:T.sub,lineHeight:1.3,marginTop:2}},l)))):
-        h('div',{style:Object.assign({},small(T),{background:T.card,borderRadius:12,padding:'10px 12px',marginBottom:6})},'This tab is in Live view — the real site runs with its own scripts, so blocking can’t reach inside it. Pop-up, referrer and HTTPS settings still apply. Switch to Smart view to block ads and trackers.'),
+        h('div',{style:Object.assign({},small(T),{background:T.card,borderRadius:skR(12),padding:'10px 12px',marginBottom:6})},'This tab is in Live view — the real site runs with its own scripts, so blocking can’t reach inside it. Pop-up, referrer and HTTPS settings still apply. Switch to Smart view to block ads and trackers.'),
       hosts.length?h('button',{onClick:()=>setShowHosts(v=>!v),style:{fontSize:13,color:T.accent,fontWeight:600,padding:'6px 0'}},(showHosts?'Hide':'Show')+' blocked servers ('+hosts.length+')'):null,
-      showHosts?h('div',{style:{background:T.card,borderRadius:10,padding:'6px 10px',margin:'4px 0'}},hosts.map(([hh,n])=>h('div',{key:hh,style:{display:'flex',justifyContent:'space-between',fontSize:12.5,padding:'4px 0',borderBottom:'1px solid '+T.hair}},h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},hh),h('span',{style:{color:T.sub,marginLeft:8}},n)))):null,
+      showHosts?h('div',{style:{background:T.card,borderRadius:skR(10),padding:'6px 10px',margin:'4px 0'}},hosts.map(([hh,n])=>h('div',{key:hh,style:{display:'flex',justifyContent:'space-between',fontSize:12.5,padding:'4px 0',borderBottom:'1px solid '+T.hair}},h('span',{style:{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},hh),h('span',{style:{color:T.sub,marginLeft:8}},n)))):null,
       SectionTitle({T,children:'This site'}),
       h(Row,{T,label:'Shields',sub:'Block ads, trackers and tracking pixels'},h(Switch,{T,on:sc.shields,onChange:v=>patch({shields:v})})),
       h(Row,{T,label:'Remove ad boxes',sub:'Cosmetic filtering — empty ad slots and banners'},h(Switch,{T,on:sc.cosmetic,onChange:v=>patch({cosmetic:v})})),
@@ -982,12 +982,12 @@ function AppSitesEditor({T,g,set}){
     SectionTitle({T,children:'Open inside the app (from Browse)'}),
     h('div',{style:Object.assign({},small(T),{marginBottom:8})},'When you open these from the Browse section they stay inside the app — YouTube, Instagram and X in the app’s own viewer, any other site in the in-app browser — instead of Safari or their apps. Everywhere else in the app they open as usual.'),
     h('div',{style:{display:'flex',gap:7,flexWrap:'wrap'}},
-      list.map(d=>h('span',{key:d,style:{display:'inline-flex',alignItems:'center',gap:6,padding:'6px 6px 6px 12px',borderRadius:16,background:T.card,fontSize:13.5}},d,
+      list.map(d=>h('span',{key:d,style:{display:'inline-flex',alignItems:'center',gap:6,padding:'6px 6px 6px 12px',borderRadius:skR(16),background:T.card,fontSize:13.5}},d,
         h('button',{onClick:()=>setG(set,{appSites:list.filter(x=>x!==d)}),'aria-label':'Remove '+d,className:'act90',style:{display:'flex',color:T.sub,padding:2}},Icons.x(14)))),
       list.length?null:h('span',{style:small(T)},'None — everything opens as usual.')),
     h('div',{style:{display:'flex',gap:8,marginTop:10}},
       h('input',{value:v,onChange:e=>setV(e.target.value),onKeyDown:e=>{if(e.key==='Enter')add()},placeholder:'Add a site, e.g. reddit.com',inputMode:'url',autoCapitalize:'none',autoCorrect:'off',spellCheck:false,style:inputS(T)}),
-      h('button',{onClick:add,className:'act95',style:{padding:'0 16px',borderRadius:10,background:T.fg,color:T.bg,fontWeight:600,flexShrink:0}},'Add')),
+      h('button',{onClick:add,className:'act95',style:{padding:'0 16px',borderRadius:skR(10),background:T.fg,color:T.bg,fontWeight:600,flexShrink:0}},'Add')),
     h('button',{onClick:()=>setG(set,{appSites:DEFAULTS.appSites.slice()}),style:{color:T.sub,fontSize:12.5,marginTop:8}},'Reset to YouTube, Instagram & X'));
 }
 
@@ -996,7 +996,7 @@ function AppSitesEditor({T,g,set}){
 function SafariBlock({T}){
   const {SectionTitle}=UI();
   const base=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');
-  const btn=(label,sub,file)=>h('button',{onClick:()=>openExternalUrl(base+file),className:'act98',style:{display:'block',width:'100%',textAlign:'left',padding:'12px 14px',borderRadius:12,background:T.fg,color:T.bg,marginTop:8}},
+  const btn=(label,sub,file)=>h('button',{onClick:()=>openExternalUrl(base+file),className:'act98',style:{display:'block',width:'100%',textAlign:'left',padding:'12px 14px',borderRadius:skR(12),background:T.fg,color:T.bg,marginTop:8}},
     h('span',{style:{display:'block',fontSize:15,fontWeight:650}},label),h('span',{style:{display:'block',fontSize:12,opacity:.75,marginTop:2}},sub));
   return h(Fragment,null,
     SectionTitle({T,children:'Block ads in Safari'}),
@@ -1013,7 +1013,7 @@ function ClearDataSheet({T,update,onClose,onClearTabs,toastFn}){
   const [pick,setPick]=useState({history:true,tabs:false,smart:true,sites:false,runs:false,lists:false});
   const tg=k=>setPick(p=>Object.assign({},p,{[k]:!p[k]}));
   const box=(k,label,sub)=>h('button',{onClick:()=>tg(k),className:'act98',style:{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',padding:'12px 0',borderBottom:'1px solid '+T.hair,color:T.fg}},
-    h('span',{style:{width:22,height:22,borderRadius:6,border:'2px solid '+(pick[k]?T.accent:T.hair),background:pick[k]?T.accent:'transparent',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center',fontSize:14,flexShrink:0}},pick[k]?'✓':''),
+    h('span',{style:{width:22,height:22,borderRadius:skR(6),border:'2px solid '+(pick[k]?T.accent:T.hair),background:pick[k]?T.accent:'transparent',color:T.onAccent,display:'flex',alignItems:'center',justifyContent:'center',fontSize:14,flexShrink:0}},pick[k]?'✓':''),
     h('span',{style:{flex:1}},h('span',{style:{display:'block',fontSize:15}},label),sub?h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:2}},sub):null));
   const go=async()=>{
     const ms={hour:3600000,day:86400000,week:7*86400000}[range]||0;const cut=ms?Date.now()-ms:0;
@@ -1075,9 +1075,9 @@ function SourceSheet({T,url,html,loading,onClose,toastFn}){
       loading?h('div',{style:{display:'flex',alignItems:'center',gap:10,color:T.sub,fontSize:13.5,padding:'20px 0'}},h(Spinner,{T,size:16}),'Fetching the original HTML…'):
         h(Fragment,null,
           h('div',{style:{display:'flex',gap:8,marginBottom:8}},
-            h('button',{onClick:()=>{copyText(html);toastFn('Source copied')},className:'act95',style:{padding:'7px 12px',borderRadius:16,background:T.card,color:T.fg,fontSize:13}},'Copy'),
-            h('button',{onClick:()=>downloadText((siteKey(url)||'page')+'.html',html,'text/html'),className:'act95',style:{padding:'7px 12px',borderRadius:16,background:T.card,color:T.fg,fontSize:13}},'Save file')),
-          h('pre',{className:'bu-ta',style:{margin:0,padding:12,borderRadius:10,background:T.card,color:T.fg,fontSize:11.5,lineHeight:1.45,fontFamily:'ui-monospace,Menlo,monospace',whiteSpace:'pre-wrap',wordBreak:'break-all',maxHeight:'62vh',overflow:'auto'}},String(html||'').slice(0,300000)+(html&&html.length>300000?'\n\n… (truncated — use Copy or Save file for all of it)':'')))));
+            h('button',{onClick:()=>{copyText(html);toastFn('Source copied')},className:'act95',style:{padding:'7px 12px',borderRadius:skR(16),background:T.card,color:T.fg,fontSize:13}},'Copy'),
+            h('button',{onClick:()=>downloadText((siteKey(url)||'page')+'.html',html,'text/html'),className:'act95',style:{padding:'7px 12px',borderRadius:skR(16),background:T.card,color:T.fg,fontSize:13}},'Save file')),
+          h('pre',{className:'bu-ta',style:{margin:0,padding:12,borderRadius:skR(10),background:T.card,color:T.fg,fontSize:11.5,lineHeight:1.45,fontFamily:'ui-monospace,Menlo,monospace',whiteSpace:'pre-wrap',wordBreak:'break-all',maxHeight:'62vh',overflow:'auto'}},String(html||'').slice(0,300000)+(html&&html.length>300000?'\n\n… (truncated — use Copy or Save file for all of it)':'')))));
 }
 
 /* address-bar suggestions */
@@ -1088,7 +1088,7 @@ function SuggestList({T,q,items,engineLabel,onSearch,onOpen,onTab}){
     h('span',{style:{color:T.sub,display:'flex',width:18,justifyContent:'center',flexShrink:0}},icon),
     h('span',{style:{flex:1,minWidth:0}},h('span',{style:{display:'block',fontSize:15,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},title),
       sub?h('span',{style:{display:'block',fontSize:12,color:T.sub,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},sub):null));
-  return h('div',{className:'sy bu-scroll',style:{position:'absolute',inset:0,zIndex:30,background:T.bg,overflowY:'auto'}},
+  return h('div',{className:'sy bu-scroll',style:{position:'absolute',inset:0,zIndex:30,background:T.bgFx,overflowY:'auto'}},
     row('s',Icons.search(16),q,'Search '+engineLabel,()=>onSearch(q)),
     items.map((it,i)=>row(i,ic[it.kind],it.title,(it.kind==='tab'?'Switch to tab · ':it.kind==='bookmark'?'Bookmark · ':'')+(domainOf(it.url)||it.url),()=>it.kind==='tab'?onTab(it.id):onOpen(it.url))));
 }
