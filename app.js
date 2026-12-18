@@ -2943,7 +2943,7 @@ function showBooksShelf(){try{localStorage.setItem('insta_blogs_cat','books');lo
    pressed and spins into an × while the Add menu is open. Always visible. */
 /* the Library button: a shelf of books */
 const libIcon=s=>Svg({size:s},P('M5 4.5h3.6v15H5z'),P('M10.3 4.5h3.6v15h-3.6z'),P('M15.6 5.6l3.4-.9 3 14.2-3.4.9z'));
-const NAV_ITEMS=[['dash','Home',s=>Icons.home(s)],['brief','My Routine',s=>Icons.play(s)],['plus','Add',s=>Icons.plus(s)],['home','Library',s=>libIcon(s)],['blogs','Blogs',s=>Icons.rss(s)]];
+const NAV_ITEMS=[['news','Newspaper',s=>Icons.newspaper(s)],['brief','My Routine',s=>Icons.play(s)],['plus','Add',s=>Icons.plus(s)],['home','Library',s=>libIcon(s)],['blogs','Blogs',s=>Icons.rss(s)]];
 const NAV_BTN=58; /* each slot; the capsule hugs its icons (≈300px) so it floats free of the screen edges */
 const NAV_LIFT=74; /* px from the safe-area edge to just above the capsule — for content and the mini player */
 function FloatingNav({T,active,onTab,overVideo,plusOpen,hidden}){
@@ -3012,6 +3012,7 @@ function Sidebar({T,scope,folders,counts,onScope,onClose,onFolderLongPress,onBro
   const c=counts||{};
   const ITEMS={
     dash:{icon:Icons.home(20),label:'Home',active:is('dash'),onClick:()=>go('dash')},
+    news:{icon:Icons.newspaper(20),label:'Newspaper',active:is('news'),onClick:()=>go('news')},
     home:{icon:libIcon(20),label:'Library',active:is('home'),count:c.unread,onClick:()=>go('home')},
     insights:{icon:Icons.chart(20),label:'Insights',active:is('insights'),onClick:()=>go('insights')},
     liked:{icon:Icons.heart(20),label:'Liked',active:is('liked'),onClick:()=>go('liked')},
@@ -3027,7 +3028,7 @@ function Sidebar({T,scope,folders,counts,onScope,onClose,onFolderLongPress,onBro
     threads:{icon:Icons.thread(20),label:'Threads',active:is('threads'),onClick:()=>go('threads')},
     tags:{icon:Icons.tag(20),label:'Tags',active:is('tags'),onClick:()=>go('tags')}
   };
-  const SECTIONS=[['read','Read',['dash','home','insights','liked','archive']],['follow','Follow',['brief','headlines','blogs','social']],['library','Library',['books','scans','photos','notes','threads','tags']]];
+  const SECTIONS=[['read','Read',['dash','news','home','insights','liked','archive']],['follow','Follow',['brief','headlines','blogs','social']],['library','Library',['books','scans','photos','notes','threads','tags']]];
   const ordered=(sec,keys)=>{const o=(lay.order[sec]||[]).filter(k=>keys.includes(k));return o.concat(keys.filter(k=>!o.includes(k)))};
   const fOrder=ordered('folders',folders.map(f=>f.id));
   const move=(sec,keys,k,d)=>setLay(p=>{const arr=ordered(sec,keys);const i=arr.indexOf(k),j=i+d;if(j<0||j>=arr.length)return p;[arr[i],arr[j]]=[arr[j],arr[i]];return{...p,order:{...p.order,[sec]:arr}}});
@@ -9564,7 +9565,7 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
 
   let content;
   if(page==='root'){
-    const HOME_NAMES={dash:'Home',brief:'My Routine',headlines:'Headlines',home:'Library',photos:'Photos',blogs:'Blogs',liked:'Liked',archive:'Archive',notes:'Notes',threads:'Threads',tags:'Tags'};
+    const HOME_NAMES={dash:'Home',news:'Newspaper',brief:'My Routine',headlines:'Headlines',home:'Library',photos:'Photos',blogs:'Blogs',liked:'Liked',archive:'Archive',notes:'Notes',threads:'Threads',tags:'Tags'};
     const nSocial=socialAccountsOf(data.brief||{}).length;
     const aiName=S.aiProvider==='gemini'?'Gemini':S.aiProvider==='claude'?chatName():'OpenRouter';
     const stat=(n,l)=>h('div',{style:{flex:1,textAlign:'center'}},h('div',{style:{fontSize:19,fontWeight:750,letterSpacing:'-.02em'}},n),h('div',{style:{fontSize:11,opacity:.6,marginTop:1}},l));
@@ -9615,6 +9616,7 @@ function SettingsSheet({T,S,data,voices,update,usageKB,storeQuota,initialPage,on
   }else if(page==='homepage'){
     const opts=[
       ['dash','Home','Your widgets: trending and more',Icons.home(20)],
+      ['news','Newspaper','Today’s Eenadu as shorts',Icons.newspaper(20)],
       ['brief','My Routine','The channels & videos you check each day',Icons.phone(20)],
       ['headlines','Headlines','Today’s India news home',Icons.newspaper(20)],
       ['home','Library','Everything you’ve saved',libIcon(20)],
@@ -10378,7 +10380,7 @@ function App(){
   if(window.InstaShields)window.InstaShields.sync(S);
 
   const [scope,setScope]=useState(()=>{
-    const valid=['dash','brief','headlines','home','photos','liked','archive','notes','threads','tags','blogs'];
+    const valid=['dash','news','brief','headlines','home','photos','liked','archive','notes','threads','tags','blogs'];
     const hp=data.settings&&data.settings.homePage;
     return{type:valid.includes(hp)?hp:'dash'};
   });
@@ -11193,7 +11195,7 @@ function App(){
   },[reading&&reading.id,data.articles,data.blogFeeds,data.feeds]);
   const speedA=speedId?data.articles.find(a=>a.id===speedId):null;
   const allTags=useMemo(()=>{const s=new Set();libData.articles.forEach(a=>a.tags.forEach(t=>s.add(t)));return[...s].sort()},[data.articles]);
-  const isArticleScope=!['dash','notes','tags','photos','brief','headlines','blogs','threads','turn','insights'].includes(scope.type);
+  const isArticleScope=!['dash','news','notes','tags','photos','brief','headlines','blogs','threads','turn','insights'].includes(scope.type);
   /* Settings → storage line: what this app uses on the device, and how much more it may use */
   const [storeEst,setStoreEst]=useState(null);
   useEffect(()=>{if(!settingsOpen)return;let alive=true;
@@ -11260,7 +11262,7 @@ function App(){
   }else{
     /* one slim bar (☰ · title · ✦ · settings) that slides away while you scroll down */
     const folderName=scope.type==='folder'?((data.folders||[]).find(f=>f.id===scope.id)||{}).name:'';
-    const pageTitle=scope.type==='tag'?'#'+scope.id:folderName||({dash:'Home',home:'Library',insights:'Insights',brief:'My Routine',blogs:'Blogs',headlines:'Headlines',photos:'Photos',liked:'Liked',archive:'Archive',notes:'Notes',threads:'Threads',tags:'Tags',videos:'Videos',search:'Search'}[scope.type]||'Evolve');
+    const pageTitle=scope.type==='tag'?'#'+scope.id:folderName||({dash:'Home',news:'Newspaper',home:'Library',insights:'Insights',brief:'My Routine',blogs:'Blogs',headlines:'Headlines',photos:'Photos',liked:'Liked',archive:'Archive',notes:'Notes',threads:'Threads',tags:'Tags',videos:'Videos',search:'Search'}[scope.type]||'Evolve');
     const searching=isArticleScope&&(searchOpenH||!!query);
     const closeSearch=()=>{setSearchOpenH(false);setQuery('');setSearchScope('all');try{document.activeElement&&document.activeElement.blur()}catch(e){}if(scope.type==='search')setScope({type:'home'})};
     header=h('div',{style:{flexShrink:0,overflow:'hidden',height:44,background:T.bgIn,position:'relative',zIndex:3}},
@@ -11273,6 +11275,9 @@ function App(){
         h('button',{onClick:closeSearch,style:{color:T.accent,fontSize:15.5,fontWeight:500,padding:'6px 2px',flexShrink:0}},'Cancel')):
       h('div',{style:{display:'flex',alignItems:'center',gap:2,padding:'0 8px 0 4px',height:44}},
         headerBtn(scope.type==='tag'?Icons.back(23):Icons.menu(23),()=>scope.type==='tag'?setScope({type:'tags'}):setSidebar(true)),
+        h('button',{onClick:()=>{vibrate(6);goHome()},'aria-label':'Evolve · Home',title:'Home',className:'act90',
+          style:{width:30,height:30,padding:0,marginRight:6,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',background:'transparent'}},
+          h('img',{src:'logo-mark.svg',alt:'',width:26,height:26,style:{display:'block',width:26,height:26,filter:'drop-shadow(0 1px 3px rgba(20,160,110,.35))'}})),
         scope.type==='dash'?h('button',{onClick:goHome,'aria-label':'Home · scroll to top',style:{minWidth:0,padding:'0 2px',margin:0,fontFamily:WORDMARK,fontSize:23,fontWeight:700,letterSpacing:'-.01em',lineHeight:1,color:T.fg,textAlign:'left',whiteSpace:'nowrap'}},'Evolve')
           :h('button',{onClick:()=>{const el=listScrollRef.current;if(el)el.scrollTo({top:0,behavior:'smooth'})},'aria-label':'Scroll to top',style:{minWidth:0,padding:'0 2px',margin:0,fontSize:20,fontWeight:800,letterSpacing:'-.022em',lineHeight:1,color:T.fg,textAlign:'left',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},pageTitle),
         h('div',{style:{flex:1}}),
@@ -11373,6 +11378,8 @@ function App(){
       trendProps:{onSave:p=>saveRoutineEntry(p.e,p.it.name),isSaved:isEntrySaved,onOpen:openPost,onSeeAll:()=>openRoutine({fav:true,tab:'trend'})}};
     body=h('div',{style:{paddingBottom:8}},HMX&&HMX.Masthead?h(HMX.Masthead,{T,homeItems:data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}))}):null,
       HW?h(HW.HomeWidgets,{T,S,ctx,onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}}))}):null)}
+  else if(scope.type==='news')body=window.InstaNews?h(window.InstaNews.NewsScreen,{T,S,ctx:{toast:toastFn,openUrl:url=>setBrowserO({url}),
+      addUrl:url=>{toastFn('Saving…');addByUrl(url).catch(()=>toastFn('Could not save that link'))}}}):h(EmptyState,{T,title:'Newspaper',sub:'Loading…'});
   else if(scope.type==='insights')body=window.InstaStats?h(window.InstaStats.HomeDashboard,{T,data:libData,alwaysOpen:true,onOpen:openArticle,onGo:t=>{setScope({type:t});setQuery('')}}):h(EmptyState,{T,title:'Insights',sub:'Loading…'});
   else if(homeDash&&window.InstaHome){
     /* Home by topic: All · a tab per tag · Editorial (insights live in the sidebar now) */
@@ -11481,9 +11488,9 @@ function App(){
     !showTabs&&!selecting&&!reading&&scope.type!=='turn'&&scope.type!=='brief'?h('button',{onClick:()=>setSheet({type:'plus'}),className:'act90 trt',
       style:{position:'fixed',right:18,bottom:'calc('+((ttsUI?94:24)+(showTabs?62:0))+'px + '+SAFE_BF+')',width:56,height:56,borderRadius:'50%',background:T.fg,color:T.bg,display:'flex',alignItems:'center',justifyContent:'center',boxShadow:'0 6px 22px rgba(0,0,0,.32)',zIndex:32}},Icons.plus(25)):null,
 
-    showTabs?h(FloatingNav,{T,active:['dash','home','brief','blogs'].includes(scope.type)?scope.type:null,hidden:scope.type==='brief'&&deckBar&&rtBarsHidden&&!(sheet&&sheet.type==='plus'),plusOpen:!!(sheet&&sheet.type==='plus'),overVideo:false, /* the routine's tabs follow the app theme, so the bar does too */
+    showTabs?h(FloatingNav,{T,active:['news','home','brief','blogs'].includes(scope.type)?scope.type:null,hidden:scope.type==='brief'&&deckBar&&rtBarsHidden&&!(sheet&&sheet.type==='plus'),plusOpen:!!(sheet&&sheet.type==='plus'),overVideo:false, /* the routine's tabs follow the app theme, so the bar does too */
       onTab:k=>{if(k==='plus'){setSheet(sheet&&sheet.type==='plus'?null:{type:'plus'});return}if(k==='browse'){setBrowserO({url:''});return}
-        if(scope.type===k){if(k==='dash')goHome();else if(k==='brief')window.dispatchEvent(new Event('insta-routine-tab'));else listScrollRef.current&&listScrollRef.current.scrollTo({top:0,behavior:'smooth'});return}
+        if(scope.type===k){if(k==='news')window.dispatchEvent(new Event('insta-news-top'));else if(k==='brief')window.dispatchEvent(new Event('insta-routine-tab'));else listScrollRef.current&&listScrollRef.current.scrollTo({top:0,behavior:'smooth'});return}
         setScope({type:k});setQuery('');setSelecting(null)}}):null,
     sidebar?h(Sidebar,{T,scope,folders:data.folders,counts:sidebarCounts(data),z:browserO?95:60, /* opened from the browser's ☰ it sits on top; picking a section leaves the browser */
       onScope:s=>{if(browserO){clearBrowserReturn();setBrowserO(null)}setScope(s);setQuery('');setSelecting(null)},onClose:()=>setSidebar(false),
