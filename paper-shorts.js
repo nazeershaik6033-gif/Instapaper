@@ -688,6 +688,39 @@ async function loadPaper(ed){
     set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),loading:false}})});persist();
   }catch(e){set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,err:'Couldn’t load the e-paper pages.'}})})}
 }
+/* ---------- the full e-paper, with your own login ----------
+   Eenadu (and The Hindu / Business Standard) don't let their e-papers open inside another app or site
+   (X-Frame-Options: DENY, and the login cookie stays on their own site), so the in-app browser can't show them.
+   They open in Safari's viewer instead, where your login works and is kept. The app remembers that you signed in. */
+const EP_KEY='insta_news_epaper_signin';
+const EP_LOGIN={ee:'https://epaper.eenadu.net/Login/Login',th:'https://epaper.thehindu.com/',bs:'https://epaper.business-standard.com/'};
+function openOutside(url){
+  let w=null;try{w=window.open(url,'_blank','noopener')}catch(e){}
+  if(!w){try{const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}catch(e){location.href=url}}
+}
+const istDateStr=back=>{const d=new Date(Date.now()+5.5*HOUR-(back||0)*24*HOUR);return[d.getUTCDate(),d.getUTCMonth()+1].map(n=>String(n).padStart(2,'0')).join('/')+'/'+d.getUTCFullYear()};
+const eenaduEditionUrl=(ed,date)=>'https://epaper.eenadu.net/Home/Index?date='+encodeURIComponent(date||istDateStr(0))+'&eid='+EDS[ed].id;
+function useSignin(k){
+  const [m,setM]=useState(()=>lsGet(EP_KEY,{}));
+  const put=v=>{const n=Object.assign({},lsGet(EP_KEY,{}),{[k]:v});lsSet(EP_KEY,n);setM(n)};
+  return[m[k]||null,put];
+}
+function SigninBar({T,k,readUrl,label}){
+  const [sig,put]=useSignin(k);const [asked,setAsked]=useState(false);
+  const signed=sig&&sig.at;
+  const btn=(txt,fn,primary)=>h('button',{onClick:()=>{vib(6);fn()},className:'act95',style:{flexShrink:0,padding:'8px 12px',borderRadius:R(10),fontSize:13,fontWeight:750,
+    background:primary?T.accent:A(T.fg,.07),color:primary?(T.onAccent||'#fff'):T.fg,whiteSpace:'nowrap'}},txt);
+  return h('div',{style:{display:'flex',alignItems:'center',gap:10,background:T.card,borderRadius:R(14),padding:'9px 10px 9px 11px',marginBottom:10}},
+    h(Mark,{k,size:30}),
+    h('div',{style:{flex:1,minWidth:0}},
+      h('div',{style:{fontSize:13.5,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},signed?'Signed in · full e-paper':asked?'Signed in on '+PAPERS[k].name+'?':'Full e-paper with your login'),
+      h('div',{style:{fontSize:11.5,color:T.sub,marginTop:1,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
+        asked&&!signed?h('button',{onClick:()=>{put({at:Date.now()});setAsked(false)},style:{color:T.accent,fontWeight:750,padding:0,fontSize:11.5}},'Yes, remember it ✓')
+        :signed?h('span',null,label||'Opens in Safari’s viewer',' · ',h('button',{onClick:()=>put(null),style:{color:T.sub,textDecoration:'underline',padding:0,fontSize:11.5}},'signed out?'))
+        :'Opens in Safari’s viewer (not allowed inside apps)')),
+    signed?null:btn('Sign in',()=>{setAsked(true);openOutside(EP_LOGIN[k])}),
+    btn(signed?'Read full paper ›':'Read ›',()=>openOutside(readUrl),true));
+}
 function Paper({T,ed,setEd,ctx}){
   const st=useStore();const p=st.paper[ed]||{};
   const ref=useRef(null);const hgt=useFill(ref,92);const [pg,setPg]=useState(0);
@@ -696,19 +729,19 @@ function Paper({T,ed,setEd,ctx}){
   const pages=p.pages||[];
   return h('div',{style:{padding:'0 16px'}},
     h('div',{style:{display:'flex',gap:10,alignItems:'center',marginBottom:10}},
-      h('div',{style:{flex:1}},h(Seg,{T,small:true,items:[['hyd','Greater Hyderabad'],['ap','Andhra Pradesh']],value:ed,onPick:setEd})),
-      h('button',{onClick:()=>ctx.openUrl&&ctx.openUrl('https://epaper.eenadu.net/Home/Index?date='+encodeURIComponent(p.date||'')+'&eid='+EDS[ed].id),className:'act90','aria-label':'Open on epaper.eenadu.net',
-        style:{display:'flex',color:T.fg,background:T.card,borderRadius:R(10),padding:8}},Icons.external(17))),
+      h('div',{style:{flex:1}},h(Seg,{T,small:true,items:[['hyd','Greater Hyderabad'],['ap','Andhra Pradesh']],value:ed,onPick:setEd}))),
+    h(SigninBar,{T,k:'ee',readUrl:eenaduEditionUrl(ed,p.date),label:EDS[ed].name+(p.date?' · '+p.date:'')}),
     h('div',{ref,onScroll:e=>{const el=e.currentTarget;const k=Math.round(el.scrollLeft/el.clientWidth);if(k!==pg)setPg(k)},className:'sy',
-      style:{height:hgt-128,display:'flex',overflowX:'auto',scrollSnapType:'x mandatory',WebkitOverflowScrolling:'touch',borderRadius:R(12),background:T.card}},
+      style:{height:hgt-188,display:'flex',overflowX:'auto',scrollSnapType:'x mandatory',WebkitOverflowScrolling:'touch',borderRadius:R(12),background:T.card}},
       p.loading&&!pages.length?h('div',{style:{margin:'auto',color:T.sub,fontSize:14}},'Opening today’s paper…'):
       p.err?h('div',{style:{margin:'auto',color:T.sub,fontSize:14,padding:20,textAlign:'center'}},p.err):
       pages.map((x,i)=>h('div',{key:x.no,style:{flex:'0 0 100%',scrollSnapAlign:'center',display:'flex',alignItems:'center',justifyContent:'center',padding:6,boxSizing:'border-box'}},
-        Math.abs(i-pg)<=1?h('img',{src:x.img,alt:'Page '+x.no,referrerPolicy:'no-referrer',style:{maxWidth:'100%',maxHeight:'100%',objectFit:'contain',borderRadius:4,boxShadow:'0 4px 18px rgba(0,0,0,.3)',background:'#fff'}}):null))),
+        Math.abs(i-pg)<=1?h('img',{src:x.img,alt:'Page '+x.no,referrerPolicy:'no-referrer',onClick:()=>{vib(5);openOutside(eenaduEditionUrl(ed,p.date))},
+          style:{maxWidth:'100%',maxHeight:'100%',objectFit:'contain',borderRadius:4,boxShadow:'0 4px 18px rgba(0,0,0,.3)',background:'#fff',cursor:'zoom-in'}}):null))),
     pages.length?h('div',{style:{display:'flex',gap:8,overflowX:'auto',padding:'10px 0 2px'},className:'sy'},
       pages.map((x,i)=>h('button',{key:x.no,onClick:()=>go(i),style:{flexShrink:0,textAlign:'center',fontSize:10,fontWeight:700,color:i===pg?T.accent:T.sub}},
         h('img',{src:x.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',style:{width:40,height:62,objectFit:'cover',display:'block',borderRadius:3,marginBottom:3,border:'2px solid '+(i===pg?T.accent:'transparent'),opacity:i===pg?1:.75}}),+x.no))):null,
-    h('div',{style:{fontSize:11.5,color:T.sub,textAlign:'center',marginTop:6}},pages.length?'Page '+(pages[pg]?+pages[pg].no:1)+' of '+pages.length+' · '+(p.date||'')+' · small page images, as Eenadu shares them':''));
+    h('div',{style:{fontSize:11.5,color:T.sub,textAlign:'center',marginTop:6}},pages.length?'Page '+(pages[pg]?+pages[pg].no:1)+' of '+pages.length+' · '+(p.date||'')+' · tap a page to read the full e-paper':''));
 }
 
 /* ============================== Your papers (Topics tab) ============================== */
@@ -810,8 +843,8 @@ function EPaperLink({T,k,ctx}){
   return h('div',{style:{margin:'10px 16px',borderRadius:R(18),background:T.card,padding:'20px 18px',textAlign:'center'}},
     h('div',{style:{display:'flex',justifyContent:'center'}},h(Mark,{k,size:44})),
     h('div',{style:{fontSize:17,fontWeight:800,marginTop:12}},PAPERS[k].name+' e-paper'),
-    h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5,marginTop:6}},'Its pages are for subscribers. Sign in on its site to read them; the shorts here use its free headlines and summaries.'),
-    h('button',{onClick:()=>ctx.openUrl&&ctx.openUrl(PAPERS[k].epaper),className:'act95',style:{marginTop:16,padding:'11px 18px',borderRadius:R(12),background:T.accent,color:T.onAccent||'#fff',fontWeight:750,fontSize:14.5}},'Open the e-paper'));
+    h('div',{style:{fontSize:13.5,color:T.sub,lineHeight:1.5,marginTop:6,marginBottom:14}},'Its pages are for subscribers. Sign in with your own account to read them; the shorts here use its free headlines and summaries.'),
+    h(SigninBar,{T,k,readUrl:PAPERS[k].epaper,label:PAPERS[k].name}));
 }
 
 /* ============================== Home widget ============================== */
