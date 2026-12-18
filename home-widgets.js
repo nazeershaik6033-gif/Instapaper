@@ -21,6 +21,7 @@ const wid=()=>'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* [kind, name, what it shows, icon, colour, default size, top pick] */
 const KINDS=[
+  ['eenadu','Paper Shorts','Today’s Eenadu: top stories as shorts','news','#3ddc97','l',1],
   ['trending','Trending','Slides of what’s hot in your feeds','flame',PINK,'l',1],
   ['continue','Continue','The article or video you were partway through','book','#3ddc97','m',1],
   ['upnext','Up next in a group','New posts from Daily Watch, Podcasts…','play','#4f8cff','m',1],
@@ -291,7 +292,13 @@ function WTrending({T,w,ctx,onCfg,onSize}){
     onSetting:patch=>{const p=Object.assign({},patch);if(p.twSize){onSize(TW_BACK[p.twSize]||'l');delete p.twSize}if(Object.keys(p).length)onCfg(p)}}));
 }
 
-const VIEWS={trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
+/* Eenadu's top stories (paper-shorts.js); tapping opens the Newspaper tab at that story */
+function WEenadu({T,w,ctx}){
+  const NX=window.InstaNews;
+  if(!NX)return h(Card,{T,k:'eenadu'},quiet(T,'Loading…'));
+  return h(NX.Widget,{T,w,ctx,Card});
+}
+const VIEWS={eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
   later:WLater,stats:WStats,book:WBook,quote:WQuote,quick:WQuick,saved:WSaved};
 
 /* a widget's own ⚙ (only the kinds with something to set) */
@@ -322,7 +329,7 @@ function Gallery({T,onAdd,onClose}){
 }
 
 /* ---------- Home: the stack, and Edit Home with drag and drop ---------- */
-const defaults=S=>[{id:'w_tr',kind:'trending',size:TW_BACK[S.twSize||'large']||'l',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
+const defaults=S=>[{id:'w_ee',kind:'eenadu',size:'l'},{id:'w_tr',kind:'trending',size:TW_BACK[S.twSize||'large']||'l',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
   {id:'w_up',kind:'upnext',size:'m',cfg:{}},{id:'w_fav',kind:'favorites',size:'m'}];
 const GAP=14;
 
@@ -330,6 +337,11 @@ function HomeWidgets(props){
   const {T,S,onSetting}=props;
   const list=Array.isArray(S.homeWidgets)?S.homeWidgets.filter(w=>w&&KIND[w.kind]):defaults(S);
   const save=next=>onSetting({homeWidgets:next});
+  /* once: put Paper Shorts at the top of a Home that was arranged before it existed */
+  useEffect(()=>{if(S.eenaduWidgetV1)return;
+    const cur=Array.isArray(S.homeWidgets)?S.homeWidgets:null;
+    onSetting(cur&&!cur.some(w=>w&&w.kind==='eenadu')?{homeWidgets:[{id:'w_ee',kind:'eenadu',size:'l'}].concat(cur),eenaduWidgetV1:true}:{eenaduWidgetV1:true});
+  },[]);
   const patchW=(id,fn)=>save(list.map(w=>w.id===id?Object.assign({},w,fn(w)):w));
   const [edit,setEdit]=useState(false);
   const [gal,setGal]=useState(false);
