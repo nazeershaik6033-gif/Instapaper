@@ -7,7 +7,7 @@ name: Refresh feeds (every 15 min)
 # Each pass first applies any "sources" issue the app opened for you (one tap in the app), then
 # refreshes, gets Instagram / X / Threads posts from free sources (FxTwitter for X, RSS-Bridge, RSSHub; scripts/bridge-social.mjs, with
 # RSS.app links only as a backup), and builds your social RSS feed (scripts/build-social-feed.mjs)
-# on the `social-feed` branch.
+# on the `social-feed` branch, and reads the newspapers for the Newspaper tab (scripts/refresh-news.mjs → `news-data`).
 # Free bridges: RSS-Bridge and RSSHub run as containers inside this job (nothing to host). Optional
 # repository secrets make them more reliable: IG_SESSION_ID + IG_DS_USER_ID (Instagram cookies) and
 # TWITTER_AUTH_TOKEN (X cookie, for RSSHub). Optional MINIFLUX_URL + MINIFLUX_TOKEN: every source is
@@ -201,6 +201,12 @@ jobs:
             apply_publish || true
             apply_transcribe || true
             pub="$RUNNER_TEMP/pub"; rm -rf "$pub"; mkdir -p "$pub/feeds" "$pub/social"
+            # newspapers for the app's Newspaper tab (Eenadu, The Hindu, Business Standard + Eenadu's e-paper pages):
+            # read here on GitHub's servers so the phone needs no proxy; published as news.json on `news-data`
+            mkdir -p "$pub/news"
+            if node scripts/refresh-news.mjs paper-shorts.js "$pub/news/news.json"; then
+              publish "$pub/news" news-data && echo "news published $(date -u +%T)" || echo "news publish failed $(date -u +%T)"
+            else echo "news failed $(date -u +%T)"; fi
             if [ -f routine-sources.json ] && node scripts/refresh-feeds.mjs routine-sources.json "$pub/feeds/feeds.json"; then
               # Instagram / X / Threads from free bridges (RSS.app link last), into the same feeds.json
               node scripts/bridge-social.mjs routine-sources.json "$pub/feeds/feeds.json" || echo "bridging failed $(date -u +%T)"
