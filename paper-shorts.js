@@ -686,7 +686,7 @@ async function loadPaper(ed){
         .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution}))}catch(e){}}
     if(!pages.length)throw new Error('no pages');
     set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),loading:false}})});persist();
-  }catch(e){set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,err:'Couldn’t load the e-paper pages.'}})})}
+  }catch(e){set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,err:typeof getFeedProxy==='function'&&getFeedProxy()?'Couldn’t load the page previews right now. Tap Read full paper above.':'Page previews need your feed proxy (Settings → Behavior → Feed proxy): Eenadu’s e-paper only answers from India. Read full paper above works without it.'}})})}
 }
 /* ---------- the full e-paper, with your own login ----------
    Eenadu (and The Hindu / Business Standard) don't let their e-papers open inside another app or site
