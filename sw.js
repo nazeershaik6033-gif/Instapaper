@@ -1,6 +1,6 @@
 /* Evolve PWA service worker — offline app shell + runtime caching */
 /* redeploy trigger: retry Pages deploy after a transient GitHub Pages failure */
-const CACHE = 'instapaper-shell-v235';
+const CACHE = 'instapaper-shell-v236';
 /* big libraries fetched on demand (the PDF reader) live in their own cache so app updates don't re-download them */
 const LIB_CACHE = 'insta-libs-v1';
 const SHELL = ['./', './index.html', './skins.js', './app.js', './shields.js', './social.js', './insights.js', './edition.js', './browser.js', './books.js', './ocr.js', './routine-social.js', './routine-tabs.js', './feeddeck.js', './trending.js', './trend-widget.js', './home-widgets.js', './favorites.js', './home-topics.js', './paper-shorts.js', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png', './logo-mark.svg',
