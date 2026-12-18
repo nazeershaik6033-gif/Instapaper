@@ -11264,6 +11264,32 @@ function App(){
     if(el)el.scrollTo({top:0,behavior:'smooth'});
     requestAnimationFrame(()=>{const e2=listScrollRef.current;if(e2)e2.scrollTop=0});
   };
+  /* Home keeps your routine's posts fresh too. The Trending, Up next and Favorites widgets read them, but the
+     refresh used to run only inside My Routine, so Home showed old posts ("nothing trending", missing uploads,
+     stale views) until you opened it. Your feed server's copy (the GitHub job, every ~10 min) is one small
+     request; a source is only replaced by a newer copy. */
+  useEffect(()=>{
+    if(scope.type!=='dash')return;
+    let alive=true;
+    const pull=async()=>{
+      if(document.hidden)return;
+      let snap=null;try{snap=await fetchFeedsSnapshot(false)}catch(e){}
+      if(!alive||!snap||!snap.feeds)return;
+      update(d=>{
+        const b=d.brief||{};const feeds={...(b.feeds||{})};let n=0;
+        (b.items||[]).forEach(it=>{let sp=null;try{sp=feedSpec(it)}catch(e){}if(!sp)return;
+          const e=snap.feeds[sp.key||sp.url];if(!e||!e.body)return;
+          const at=e.at||snap.at||0,have=feeds[it.id];if(have&&(have.fetchedAt||0)>=at)return;
+          let es=null;try{es=sp.parse(e.body)}catch(x){}
+          if(es&&es.length){feeds[it.id]={fetchedAt:at,entries:es};n++}});
+        return n?{...d,brief:{...b,feeds}}:d;
+      });
+    };
+    pull();
+    const iv=setInterval(pull,5*60000);
+    const vis=()=>{if(!document.hidden)pull()};document.addEventListener('visibilitychange',vis);
+    return()=>{alive=false;clearInterval(iv);document.removeEventListener('visibilitychange',vis)};
+  },[scope.type]);
   let header;
   if(selecting){
     header=h('div',{style:{display:'flex',alignItems:'center',padding:'6px 8px 6px 4px',flexShrink:0}},

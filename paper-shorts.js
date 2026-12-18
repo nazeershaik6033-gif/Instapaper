@@ -154,7 +154,8 @@ const store={st:Object.assign({stories:[],th:[],bs:[],at:0,loading:false,err:'',
 store.st.loading=false;store.st.note='';store.st.th=store.st.th||[];store.st.bs=store.st.bs||[];
 const set=p=>{store.st=Object.assign({},store.st,p,{v:(store.st.v||0)+1});store.subs.forEach(f=>{try{f()}catch(e){}})};
 function useStore(){const [,tick]=useState(0);useEffect(()=>{const f=()=>tick(x=>x+1);store.subs.add(f);return()=>{store.subs.delete(f)}},[]);return store.st}
-const persist=()=>lsSet(KEY,{stories:store.st.stories,th:store.st.th,bs:store.st.bs,at:store.st.at});
+const persist=()=>{const paper={};Object.keys(store.st.paper||{}).forEach(k=>{const v=store.st.paper[k];if(v&&v.pages&&v.pages.length)paper[k]={pages:v.pages,date:v.date,at:v.at}});
+  lsSet(KEY,{stories:store.st.stories,th:store.st.th,bs:store.st.bs,at:store.st.at,paper})};
 
 async function getPage(path){
   if(typeof fetchRawAcross!=='function')throw new Error('fetcher missing');
@@ -207,14 +208,44 @@ function finish(map){
 }
 /* Loading: the saved paper shows at once; then Eenadu's home page, the two feeds and the trending list come first,
    and the shorts redraw as each page lands (no waiting for a batch). Six at a time. */
+/* The papers as your GitHub job saved them (scripts/refresh-news.mjs → `news-data` branch, every ~10 minutes).
+   One small request, no proxy: raw.githubusercontent.com allows the app to read it. */
+function newsSnapshotUrl(){
+  let owner='nazeershaik6033-gif',repo='Instapaper';
+  try{if(typeof repoSlug==='function'){const r=repoSlug();owner=r.owner;repo=r.repo}}catch(e){}
+  return'https://raw.githubusercontent.com/'+owner+'/'+repo+'/news-data/news.json?t='+Math.floor(Date.now()/60000);
+}
+async function loadSnapshot(){
+  const ac=new AbortController();const t=setTimeout(()=>ac.abort(),15000);
+  try{const r=await fetch(newsSnapshotUrl(),{cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error('snapshot '+r.status);
+    const j=await r.json();if(!j||!j.at||!Array.isArray(j.stories))throw new Error('bad snapshot');return j}finally{clearTimeout(t)}
+}
 let running=null;
 function refresh(force){
   if(running)return running;
   const st=store.st;
-  if(!force&&st.stories.length&&Date.now()-st.at<40*MIN)return Promise.resolve();
+  if(!force&&st.stories.length&&Date.now()-st.at<10*MIN)return Promise.resolve();
   set({loading:true,err:'',note:st.stories.length?'Updating…':'Fetching today’s papers…'});
+  running=(async()=>{
+    try{
+      const j=await loadSnapshot();
+      if(j.at>=(store.st.at||0)||!store.st.stories.length){
+        const paper=Object.assign({},store.st.paper);Object.keys(j.paper||{}).forEach(k=>{if(j.paper[k]&&j.paper[k].pages&&j.paper[k].pages.length)paper[k]=Object.assign({loading:false},j.paper[k])});
+        set({stories:j.stories.length?j.stories:store.st.stories,th:j.th&&j.th.length?j.th:store.st.th,bs:j.bs&&j.bs.length?j.bs:store.st.bs,paper,at:j.at});persist();
+      }
+      /* fresh enough: no proxies needed */
+      if(Date.now()-j.at<45*MIN){set({loading:false,note:'',err:''});titlesToEnglish();return}
+    }catch(e){}
+    await viaProxies();
+  })().finally(()=>{running=null});
+  return running;
+}
+/* fallback: fetch the pages on the phone through the feed proxy / public proxies */
+function viaProxies(){
+  const st=store.st;
   const map={};let ok=0,th=null,bs=null,timer=0;
-  const flush=now=>{clearTimeout(timer);const go=()=>{const p={};if(ok)p.stories=finish(map);if(th)p.th=th;if(bs)p.bs=bs;if(Object.keys(p).length)set(p)};
+  /* a half-loaded paper never replaces a whole saved one */
+  const flush=now=>{clearTimeout(timer);const go=()=>{const p={};if(ok&&(now||ok>=4||!store.st.stories.length))p.stories=finish(map);if(th)p.th=th;if(bs)p.bs=bs;if(Object.keys(p).length)set(p)};
     if(now)go();else timer=setTimeout(go,350)};
   const pageTask=page=>async()=>{try{absorb(map,parseList(await getPage(page[0])),page);ok++;flush()}catch(e){}};
   const feedTask=k=>async()=>{if(!prefsNow().papers[k])return;
@@ -222,14 +253,13 @@ function refresh(force){
       if(l.length){if(k==='th')th=l;else bs=l;flush()}}catch(e){}};
   const [home,trend,brk,...rest]=PAGES;
   const queue=[pageTask(home),feedTask('th'),feedTask('bs'),pageTask(trend),pageTask(brk)].concat(rest.map(pageTask));
-  running=(async()=>{
+  return(async()=>{
     const worker=async()=>{while(queue.length){await queue.shift()()}};
     await Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]);
     flush(true);
     if(ok||th||bs){set({at:Date.now(),loading:false,note:'',err:''});persist();titlesToEnglish()}
-    else set({loading:false,note:'',err:'Couldn’t reach the papers. Check your connection, or set your own feed proxy in Settings → Behavior.'});
-  })().finally(()=>{running=null});
-  return running;
+    else set({loading:false,note:'',err:store.st.stories.length?'':'Couldn’t reach the papers right now. Pull to refresh in a minute.'});
+  })();
 }
 
 /* ---------- article page (summary when a list had none, and the full story) ---------- */
@@ -392,13 +422,24 @@ function Seg({T,items,value,onPick,small}){
         background:value===k?(isDarkTheme(T.id)?A(T.fg,.14):T.bg):'transparent',color:value===k?T.fg:T.sub,
         boxShadow:value===k&&!isDarkTheme(T.id)?'0 1px 3px rgba(0,0,0,.12)':'none',fontFamily:/[\u0C00-\u0C7F]/.test(l)?TE_FONT:undefined}},l)));
 }
+/* a photo that appears only once it has really loaded (fades in); until then, or if it never loads, a soft
+   gradient in the story's colour — never a grey box or a broken-image icon */
+const imgOk={};
+function useLoaded(srcs){
+  const key=srcs.join('|');
+  const [ok,setOk]=useState(()=>srcs.find(u=>imgOk[u]===1)||'');
+  useEffect(()=>{let live=true;const found=srcs.find(u=>imgOk[u]===1);if(found){setOk(found);return}setOk('');
+    const tryAt=i=>{if(i>=srcs.length||!live)return;const u=srcs[i];if(imgOk[u]===0)return tryAt(i+1);
+      const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{imgOk[u]=1;if(live)setOk(u)};im.onerror=()=>{imgOk[u]=0;tryAt(i+1)};im.src=u};
+    tryAt(0);return()=>{live=false}},[key]);
+  return ok;
+}
 function Img({src,style,fallback,tint}){
-  const [bad,setBad]=useState(0);
-  const srcs=[src,fallback].filter(Boolean);
-  const c=tint||'#1f6f5c';
-  if(bad>=srcs.length)return h('div',{'aria-hidden':true,style:Object.assign({background:'radial-gradient(120% 90% at 85% 15%,'+A(c,.75)+',transparent 60%),linear-gradient(135deg,#0b1513,'+A(c,.45)+')',position:'relative',overflow:'hidden'},style)},
-    h('span',{style:{position:'absolute',right:-10,bottom:-34,fontFamily:TE_FONT,fontWeight:800,fontSize:150,lineHeight:1,color:'rgba(255,255,255,.07)'}},'ఈ'));
-  return h('img',{src:srcs[bad],alt:'',loading:'lazy',referrerPolicy:'no-referrer',onError:()=>setBad(b=>b+1),style:Object.assign({objectFit:'cover',display:'block'},style)});
+  const srcs=[src,fallback].filter(Boolean);const ok=useLoaded(srcs);
+  const c=tint||'#4f5bd5';
+  return h('div',{'aria-hidden':true,style:Object.assign({position:'relative',overflow:'hidden',
+    background:'radial-gradient(120% 90% at 85% 10%,'+A(c,.55)+',transparent 62%),radial-gradient(90% 80% at 0% 100%,rgba(139,92,246,.35),transparent 60%),linear-gradient(150deg,#141a2e,#0b0f1c)'},style)},
+    h('div',{style:{position:'absolute',inset:0,backgroundImage:ok?'url("'+ok.replace(/"/g,'%22')+'")':'none',backgroundSize:'cover',backgroundPosition:'center',opacity:ok?1:0,transition:'opacity .35s ease'}}));
 }
 function Heat({s}){return h('span',{style:{fontSize:12,fontWeight:800,color:'#ff8a3d',background:'rgba(255,138,61,.15)',padding:'4px 9px',borderRadius:20,whiteSpace:'nowrap'}},'🔥 '+s.score)}
 function TopicTag({s}){const c=TOPIC_COL[s.topic]||'#8e8e93';
@@ -632,14 +673,19 @@ async function loadPaper(ed){
   const cur=store.st.paper[ed];
   if(cur&&cur.pages&&Date.now()-cur.at<2*HOUR)return;
   set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:true,err:''})})});
+  /* your GitHub job's copy first (no proxy), then the proxies */
+  try{const j=await loadSnapshot();const sp=j.paper&&j.paper[ed];
+    if(sp&&sp.pages&&sp.pages.length){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({loading:false},sp,{at:Date.now()})})});persist();return}}catch(e){}
   try{
     const isJson=t=>/^\s*\[/.test(t);
-    const latest=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Login/GetMailEditionPages?type=0&EditionId=0',isJson,20000));
-    const row=latest.find(x=>x.editionID===EDS[ed].id)||latest[0];const date=row&&row.Date;
-    if(!date)throw new Error('no date');
-    const pages=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Home/GetAllpages?editionid='+EDS[ed].id+'&editiondate='+encodeURIComponent(date),isJson,20000))
-      .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution}));
-    set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),loading:false}})});
+    /* today's date in India, else the day before (Eenadu's edition list is empty around midnight) */
+    const istDate=back=>{const d=new Date(Date.now()+5.5*HOUR-back*24*HOUR);return[d.getUTCDate(),d.getUTCMonth()+1].map(n=>String(n).padStart(2,'0')).join('/')+'/'+d.getUTCFullYear()};
+    let pages=[],date='';
+    for(let back=0;back<3&&!pages.length;back++){date=istDate(back);
+      try{pages=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Home/GetAllpages?editionid='+EDS[ed].id+'&editiondate='+encodeURIComponent(date),isJson,20000))
+        .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution}))}catch(e){}}
+    if(!pages.length)throw new Error('no pages');
+    set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),loading:false}})});persist();
   }catch(e){set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,err:'Couldn’t load the e-paper pages.'}})})}
 }
 function Paper({T,ed,setEd,ctx}){
@@ -769,6 +815,28 @@ function EPaperLink({T,k,ctx}){
 }
 
 /* ============================== Home widget ============================== */
+/* the large widget: an ink-to-indigo card with soft glows; the story's photo joins as a thumbnail once it loads */
+function WidgetHero({s,st,open,T}){
+  const photo=useLoaded([bigImg(s),s.img].filter(Boolean));
+  const c=TOPIC_COL[s.topic]||'#4f8cff';const n=Math.min(MAX_SHORTS,visible(st.stories,prefsNow()).length);
+  return h('section',{'aria-label':'Paper Shorts',style:{margin:'0 16px 14px',borderRadius:R(22),overflow:'hidden',position:'relative',
+      background:'radial-gradient(120% 80% at 100% 0%,'+A(c,.45)+',transparent 55%),radial-gradient(90% 90% at 0% 100%,rgba(139,92,246,.42),transparent 60%),linear-gradient(155deg,#141a33 0%,#0c1022 100%)',
+      boxShadow:'0 10px 30px rgba(20,24,60,.25)'}},
+    h('div',{'aria-hidden':true,style:{position:'absolute',right:-18,bottom:-56,fontFamily:TE_FONT,fontWeight:800,fontSize:190,lineHeight:1,color:'rgba(255,255,255,.045)'}},'ఈ'),
+    h('button',{onClick:()=>open(s.id),style:{position:'relative',display:'flex',flexDirection:'column',width:'100%',padding:'14px 15px 14px',textAlign:'left',color:'#fff'}},
+      h('span',{style:{display:'flex',alignItems:'center',gap:8,fontSize:12.5,fontWeight:750,width:'100%'}},
+        h(Mark,{k:'ee',size:22}),'Paper Shorts',
+        h('span',{style:{marginLeft:'auto',fontSize:12,fontWeight:800,color:'#ffb067',background:'rgba(255,138,61,.14)',padding:'3px 8px',borderRadius:20}},'🔥 '+s.score)),
+      h('span',{style:{display:'flex',gap:12,marginTop:14,alignItems:'flex-start',width:'100%'}},
+        h('span',{style:{flex:1,minWidth:0}},
+          h('span',{style:{display:'block',fontSize:10.5,fontWeight:800,letterSpacing:.5,textTransform:'uppercase',color:'#a9c4ff'}},s.topics.slice(0,2).join(' · ')+' · '+edLabel(s)),
+          h('span',{style:te(21,800,{display:'-webkit-box',color:'#fff',marginTop:6,lineHeight:1.34,WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'})},s.title),
+          enOf(s)&&enOf(s).t?h('span',{style:{display:'-webkit-box',fontSize:13.5,color:'rgba(255,255,255,.72)',marginTop:4,WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},enOf(s).t):null),
+        photo?h('span',{style:{width:84,height:84,borderRadius:16,flexShrink:0,backgroundImage:'url("'+photo+'")',backgroundSize:'cover',backgroundPosition:'center',boxShadow:'0 6px 18px rgba(0,0,0,.35)'}}):null),
+      h('span',{style:{display:'flex',justifyContent:'space-between',alignItems:'center',marginTop:14,width:'100%'}},
+        h('span',{style:{fontSize:11.5,color:'rgba(255,255,255,.55)',fontWeight:600}},st.at?'Updated '+fmtTime(st.at):''),
+        h('span',{style:{background:'#fff',color:'#0c1022',fontSize:12.5,fontWeight:800,borderRadius:20,padding:'7px 13px'}},'Read '+n+' shorts ›'))));
+}
 function Widget({T,w,ctx,Card}){
   const st=useStore();
   useEffect(()=>{refresh(false)},[]);
@@ -778,18 +846,7 @@ function Widget({T,w,ctx,Card}){
   const s=top[0];const size=w.size||'l';
   if(!s)return h(Card,{T,k:'eenadu',sub:st.err?'Couldn’t reach eenadu.net':'Fetching today’s Eenadu…'},
     h('div',{style:{fontSize:13,color:T.sub}},st.err?h('button',{onClick:()=>refresh(true),style:{color:T.accent,fontWeight:700}},'Try again'):'One moment…'));
-  if(size==='l')return h('section',{'aria-label':'Paper Shorts',style:{margin:'0 16px 14px',borderRadius:R(22),overflow:'hidden',position:'relative',height:250,background:T.card}},
-    h(Img,{src:bigImg(s),fallback:s.img,tint:TOPIC_COL[s.topic],style:{position:'absolute',inset:0,width:'100%',height:'100%'}}),
-    h('div',{style:{position:'absolute',inset:0,background:'linear-gradient(180deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,.6) 58%,rgba(0,0,0,.95) 100%)'}}),
-    h('button',{onClick:()=>open(s.id),style:{position:'absolute',inset:0,display:'flex',flexDirection:'column',padding:'13px 15px',textAlign:'left',color:'#fff'}},
-      h('span',{style:{display:'flex',alignItems:'center',gap:7,fontSize:12,fontWeight:750,width:'100%'}},
-        h('span',{style:{background:'#fff',color:'#1565c0',fontFamily:TE_FONT,fontWeight:800,borderRadius:6,padding:'1px 6px'}},'ఈనాడు'),'Paper Shorts',
-        h('span',{style:{marginLeft:'auto',opacity:.85}},'🔥 '+s.score)),
-      h('span',{style:{marginTop:'auto',fontSize:10.5,fontWeight:800,letterSpacing:.5,textTransform:'uppercase',color:'#9ff0c8'}},s.topics.slice(0,2).join(' · ')+' · '+edLabel(s)),
-      h('span',{style:te(23,800,{color:'#fff',marginTop:5,lineHeight:1.3,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'})},s.title),
-      enOf(s)?h('span',{style:{fontSize:13.5,color:'rgba(255,255,255,.82)',marginTop:3,display:'-webkit-box',WebkitLineClamp:1,WebkitBoxOrient:'vertical',overflow:'hidden'}},enOf(s).t):null,
-      h('span',{style:{display:'flex',justifyContent:'flex-end',marginTop:10,width:'100%'}},
-        h('span',{style:{background:'#fff',color:'#000',fontSize:12.5,fontWeight:750,borderRadius:20,padding:'6px 12px'}},'Read '+Math.min(MAX_SHORTS,visible(st.stories,prefsNow()).length)+' shorts ›'))));
+  if(size==='l')return h(WidgetHero,{s,st,open,T});
   const rows=top.slice(0,size==='s'?1:3);
   return h(Card,{T,k:'eenadu',title:size==='s'?'Paper Shorts':'Big today',sub:'Eenadu · '+(prefsNow().eds.ap&&prefsNow().eds.hyd?'Hyd + AP':prefsNow().eds.ap?'Andhra Pradesh':'Greater Hyderabad'),onHead:()=>open(null)},
     rows.map((x,i)=>h('button',{key:x.id,onClick:()=>open(x.id),className:'act98',style:{display:'flex',gap:11,alignItems:'center',width:'100%',textAlign:'left',padding:'8px 0',borderTop:i?'1px solid '+T.hair:'none',color:T.fg}},
@@ -805,5 +862,5 @@ try{if(!document.getElementById('insta-news-css')){const st=document.createEleme
   st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}';document.head.appendChild(st);
   /* one Telugu face everywhere (phones fall back to their own until it arrives) */
   const ln=document.createElement('link');ln.rel='stylesheet';ln.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700;800&display=swap';document.head.appendChild(ln)}}catch(e){}
-window.InstaNews={NewsScreen,Widget,refresh,topStories,openStory,useStore,_parse:parseList,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
+window.InstaNews={NewsScreen,Widget,refresh,topStories,openStory,useStore,_st:()=>store.st,_parse:parseList,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
 })();
