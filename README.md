@@ -225,29 +225,37 @@ A premium read-it-later app, rebuilt as an installable web app (PWA). **Every pr
 - **Add to My Routine** — describe a channel, account, or paste a link (e.g. "Diary of a CEO YouTube channel" or "@mufaddal_vohra") and the AI figures out what it is and adds it as a My Routine source. It resolves to the **real destination** (the actual YouTube channel, Telegram, or site) and, if an exact link can't be determined, falls back to a live search on the right platform — so a routine item always opens somewhere real, never a dead link.
 - AI results can be copied, shared, spoken aloud, or saved to Notes
 
-## Newspaper — today's Eenadu as shorts (📰 bottom tab)
+## Newspaper — today's papers as shorts (📰 bottom tab)
 
-The first tab in the bottom bar (the newspaper icon) opens **Newspaper**, Inshorts-style
-shorts of the day's Eenadu. The **Evolve logo** in the header always takes you back to Home.
+The first tab in the bottom bar (the newspaper icon) opens **Newspaper**: Inshorts-style shorts of
+**Eenadu**, **The Hindu** and **Business Standard**. The **Evolve logo** in the header always takes you back to Home.
 
-- **Shorts** — one story per screen; swipe up for the next. Each has the photo, the Telugu
-  headline and Eenadu's own summary, with English underneath (switch **తె · EN · Both**).
-  Tags say whether it ran on a **front page** (Greater Hyderabad or Andhra Pradesh), in print,
-  or only on eenadu.net. **Full story** reads the whole article in the app; **Listen** reads it
-  aloud; **Save** puts it in your Library.
-- **Big today** — stories ranked by a 🔥 score, with bars that show why: print and front page,
-  eenadu.net's home page, Eenadu's own trending #1–#10 and the breaking-news list. Tap one to see
-  how each edition covered it.
-- **Paper** — today's pages for either edition (small page images, as Eenadu shares them).
-- **Topics** — editions, language, every Eenadu section with today's count, and the order.
-- **Paper Shorts widget** on Home: the top story, or the top three (S · M · L).
+- **Paper switcher** above the tabs: **All papers**, or one paper at a time.
+- **All papers** merges the same story told by several papers into one short ("3 papers · 4 stories")
+  with **How each paper ran it**; stories more papers covered rank higher.
+- **Topic chips** above the shorts: your topics (or the day's main ones). Tap **Business** to read only
+  business news from every paper; tap again, or **All**, to go back.
+- **Shorts** — one story per screen; swipe up for the next. Photo, headline and the paper's own summary,
+  with a translation (Eenadu → English, the others → Telugu; switch **తె · EN · Both**). Tags say whether an
+  Eenadu story ran on a **front page** (Greater Hyderabad or Andhra Pradesh) or in print. **Full story**
+  reads the whole article in the app; **Listen** reads it aloud; **Save** puts it in your Library.
+- **Compare** — the same story side by side: who reported when, each paper's headline, summary and
+  follow-ups, and which paper skipped it. With an AI key (Settings → AI), **What's different** sums it up.
+- **Big today** — ranked by a 🔥 score with bars that show why: papers covering, front page or print,
+  the top of each paper, Eenadu's trending #1–#10 and breaking news.
+- **Paper** — today's Eenadu pages for either edition; for The Hindu and Business Standard, a link to their
+  e-paper (it needs a subscription).
+- **Topics** — your papers (on or off, what is free), Eenadu's editions, language, your topics, order.
+- **Paper Shorts widget** on Home: Eenadu's top story, or the top three (S · M · L).
 
-How it knows what was printed: eenadu.net story links carry a desk code; codes ending in `99`
-are the print edition's (`18xx` Telangana / Greater Hyderabad, `17xx` Andhra Pradesh, others
-national), and the home page carries the state editions' front-page stories as one block.
-News is fetched through your feed proxy (Settings → Behavior → Feed proxy, see
-`worker/feed-proxy.js`, which already allows eenadu.net) or the public proxy pool.
-English uses free Google Translate. No Eenadu login is needed.
+How it works: Eenadu comes from eenadu.net's section pages. Its story links carry a desk code: codes
+ending in `99` are the print edition's (`18xx` Telangana / Greater Hyderabad, `17xx` Andhra Pradesh,
+others national), and the home page carries the state editions' front-page stories as one block. The Hindu
+and Business Standard come from their free RSS feeds. The same story is found by matching words: Eenadu's
+English link slug and translated headline against the English headlines and summaries. The saved paper shows
+at once; fresh news draws in as each page lands. Everything is fetched through your feed proxy
+(Settings → Behavior → Feed proxy; `worker/feed-proxy.js` allows these three papers — redeploy it after
+updating) or the public proxy pool. No login is needed.
 
 ## The Daily Brief — your personalized newspaper (📱 header icon)
 
@@ -396,7 +404,7 @@ copy on `main`).
 | `social.js` | In-app viewer for YouTube, Instagram and X |
 | `shields.js` | Shields — ad & tracker blocking, filter lists, per-site settings, tracking protection |
 | `feeddeck.js` | My Routine's FeedDeck mode (columns) |
-| `paper-shorts.js` | Newspaper tab: Eenadu shorts, Big today, the paper's pages, topics, and the Paper Shorts Home widget |
+| `paper-shorts.js` | Newspaper tab: Eenadu, The Hindu and Business Standard as shorts, the same story across papers, Compare, Big today, the paper's pages, your papers and topics, and the Paper Shorts Home widget |
 | `logo-mark.svg` | The Evolve spiral used in the header and as the favicon |
 | `trending.js` | Favorites › Trending: My feed (hot topics, views and growth, recommendations, suggestions), India and Global (Google Trends searches, YouTube Trending) and the ✦ AI briefings |
 | `sw.js` | Service worker — offline caching |

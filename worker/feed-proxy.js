@@ -8,7 +8,7 @@
 //   1. Worker -> Settings -> Variables -> add a secret  KEY = some long random text
 //   2. In the app, set the Feed proxy to  https://<your-worker>.workers.dev/?key=<that text>&url=
 // Requests without the right key keep the ALLOWED list below, so the worker is not an open proxy.
-const ALLOWED = ['youtube.com', 't.me', 'telegram.me', 'eenadu.net']; // add any RSS hosts you follow; use ['*'] to allow all
+const ALLOWED = ['youtube.com', 't.me', 'telegram.me', 'eenadu.net', 'thehindu.com', 'business-standard.com']; // add any RSS hosts you follow; use ['*'] to allow all
 
 const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; RoutineFeedProxy/1.0)', Accept: '*/*' };
 const BROWSER = {
