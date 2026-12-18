@@ -5888,6 +5888,16 @@ function srcOf(it){
   if(it.kind==='youtube'||/(^|\/\/|\.)(youtube\.com|youtu\.be)/i.test(String(it.url||'')))return'youtube';
   const R=window.InstaRoutine,p=R&&R.platformOf(it);return p||'web';
 }
+/* a platform's logo for Home (neutral: the interface's own colours, never the brand's).
+   corner: a small round badge for an avatar's corner; tag: a dark pill for pictures (logo, optionally the name) */
+const HOME_PLAT_LABEL={youtube:'YouTube',instagram:'Instagram',x:'X',telegram:'Telegram',threads:'Threads',reddit:'Reddit',bluesky:'Bluesky',mastodon:'Mastodon',substack:'Substack',web:'Web'};
+window.InstaPlat={
+  of:it=>srcOf(it),label:k=>HOME_PLAT_LABEL[k]||'Web',glyph:(k,s)=>(SRC_ICON[k]||SRC_ICON.web)(s),
+  corner:(T,it,s)=>{const k=srcOf(it);return h('span',{'aria-label':HOME_PLAT_LABEL[k]||'Web',style:{position:'absolute',right:-3,bottom:-3,width:s,height:s,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',
+    background:T.sheet||T.bg,color:T.fg,boxShadow:'0 0 0 1.5px '+hexA(T.fg,.14)+', 0 1px 3px rgba(0,0,0,.25)',pointerEvents:'none'}},(SRC_ICON[k]||SRC_ICON.web)(Math.round(s*.66)))},
+  tag:(it,s,named,style)=>{const k=srcOf(it);return h('span',{style:Object.assign({display:'inline-flex',alignItems:'center',gap:5,padding:named?'3px 8px 3px 6px':3,borderRadius:skR(7),
+    background:'rgba(0,0,0,.62)',color:'#fff',fontSize:11,fontWeight:700,pointerEvents:'none',lineHeight:1},style||{})},(SRC_ICON[k]||SRC_ICON.web)(s),named?(HOME_PLAT_LABEL[k]||'Web'):null)}
+};
 /* Groups: YouTube and Web share brief.groups without a platform; every social platform
    (Instagram, X, Telegram, Threads, Reddit, Bluesky, Mastodon…) has its own groups, marked g.platform. */
 function platOfItem(it){const s=srcOf(it);return s==='youtube'||s==='web'?null:s}
@@ -10406,6 +10416,8 @@ function App(){
   const [speedId,setSpeedId]=useState(null);
   const [voices,setVoices]=useState([]);
   const [aiOpen,setAiOpen]=useState(null); // {articleId?} — header AI works on any page
+  const [homeReels,setHomeReels]=useState(null); // Home: {list,i} playing in the in-app player
+  const [homeChan,setHomeChan]=useState(null); // Home: the channel (routine item) whose sheet is open
   /* Returning from a site we handed to the system browser should land back in
      the Browser, not on the home page — see shouldRestoreBrowser(). */
   const [browserO,setBrowserO]=useState(()=>shouldRestoreBrowser()?{url:''}:null); // {url} — in-app browser
@@ -11369,15 +11381,31 @@ function App(){
       if(o.tab){localStorage.setItem('insta_fd_favtab',o.tab);localStorage.setItem('insta_rt_favtab',o.tab)}if(o.col)localStorage.setItem('insta_fd_col',o.col)}catch(e){}setScope({type:'brief'})};
     const openPost=p=>{const u=p.e.url;update(d=>({...d,brief:{...d.brief,seen:{...((d.brief&&d.brief.seen)||{}),[u]:Date.now()}}}));
       if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')};
-    const ctx={S,data,brief:data.brief||{},toast:toastFn,openArticle,openPost,openRoutine,
+    /* posts play in My Routine's own player (YouTube, Instagram reels and posts…), from the one tapped, through the widget's list */
+    const watch=(list,i)=>{if(window.InstaRoutine&&window.InstaRoutine.ReelsHost&&list&&list.length){setHomeChan(null);setHomeReels({list,i:Math.max(0,i||0)})}else if(list&&list[i])openPost(list[i])};
+    const ctx={S,data,brief:data.brief||{},toast:toastFn,openArticle,openPost,openRoutine,watch,openChannel:it=>setHomeChan(it&&it.id),
       openUrl:url=>setBrowserO({url}),openScope:t=>{setQuery('');setScope({type:t})},
       addUrl:url=>{toastFn('Saving…');addByUrl(url).catch(()=>toastFn('Could not save that link'))},
       openPaper:id=>setPaperOpen(id),openBook:id=>window.dispatchEvent(new CustomEvent('insta-book-open',{detail:{id}})),
       openBooks:()=>{showBooksShelf();setScope({type:'blogs'})},
       papers:(allPapers||[]).slice().sort((x,y)=>(y.at||0)-(x.at||0)),paperToday,
       trendProps:{onSave:p=>saveRoutineEntry(p.e,p.it.name),isSaved:isEntrySaved,onOpen:openPost,onSeeAll:()=>openRoutine({fav:true,tab:'trend'})}};
-    body=h('div',{style:{paddingBottom:8}},HMX&&HMX.Masthead?h(HMX.Masthead,{T,homeItems:data.articles.filter(a=>!a.routineOnly&&!a.isEdition&&inScope(a,{type:'home'}))}):null,
-      HW?h(HW.HomeWidgets,{T,S,ctx,onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}}))}):null)}
+    const brief0=data.brief||{},RX=window.InstaRoutine;
+    const setBrief=fn=>update(d=>({...d,brief:fn(d.brief||{})}));
+    const chanIt=homeChan?(brief0.items||[]).find(x=>x.id===homeChan):null;
+    /* Home is the widgets, top to bottom (no date, read ring or unread count above them) */
+    body=h('div',{style:{paddingTop:8,paddingBottom:8}},
+      HW?h(HW.HomeWidgets,{T,S,ctx,onSetting:patch=>update(d=>({...d,settings:{...d.settings,...patch}}))}):null,
+      chanIt&&HW&&HW.ChannelSheet?h(HW.ChannelSheet,{T,it:chanIt,brief:brief0,onClose:()=>setHomeChan(null),onPlay:watch,
+        onFav:it=>setBrief(b=>{const f=(b.favorites||[]).slice(),k=f.indexOf(it.id);if(k>=0)f.splice(k,1);else f.push(it.id);toastFn(k>=0?'Removed from Favorites':'Added to Favorites');return{...b,favorites:f}}),
+        onRoutine:it=>{setHomeChan(null);openRoutine({col:it.groupId?'g:'+it.groupId:'all'})},
+        onExternal:it=>{if(window.instaOpenInApp)window.instaOpenInApp(it.url);else window.open(it.url,'_blank','noopener')}}):null,
+      homeReels&&RX&&RX.ReelsHost?h(RX.ReelsHost,{T,S,posts:homeReels.list,start:homeReels.i,
+        isDone:p=>!!(brief0.seen||{})[p.e.url],
+        onDone:p=>setBrief(b=>({...b,seen:{...(b.seen||{}),[p.e.url]:Date.now()}})),
+        isSaved:e=>!!isEntrySaved(e.url),onSave:p=>saveRoutineEntry(p.e,p.it.name),onOpen:p=>openPost(p),
+        notesOf:url=>(brief0.notes||{})[url]||'',onNote:(url,t)=>setBrief(b=>{const n=Object.assign({},b.notes||{});if(t)n[url]=t;else delete n[url];return{...b,notes:n}}),
+        toastFn,onClose:()=>setHomeReels(null)}):null)}
   else if(scope.type==='news')body=window.InstaNews?h(window.InstaNews.NewsScreen,{T,S,ctx:{toast:toastFn,openUrl:url=>setBrowserO({url}),
       addUrl:url=>{toastFn('Saving…');addByUrl(url).catch(()=>toastFn('Could not save that link'))}}}):h(EmptyState,{T,title:'Newspaper',sub:'Loading…'});
   else if(scope.type==='insights')body=window.InstaStats?h(window.InstaStats.HomeDashboard,{T,data:libData,alwaysOpen:true,onOpen:openArticle,onGo:t=>{setScope({type:t});setQuery('')}}):h(EmptyState,{T,title:'Insights',sub:'Loading…'});

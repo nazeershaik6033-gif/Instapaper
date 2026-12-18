@@ -69,8 +69,9 @@ function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow,noPos}){
   const card={background:A(T.fg,.05),borderRadius:skR(12),overflow:'hidden'};
   const rowSt={display:'flex',alignItems:'center',gap:10,width:'100%',padding:'11px 14px',textAlign:'left',color:T.fg,borderBottom:'1px solid '+A(T.fg,.08)};
   const shown=S.twCats||null; // null = every category
-  const isOn=k=>!shown||shown.includes(k);
-  const flip=k=>{const all=cats.map(c=>c[0]);const cur=shown||all;const next=cur.includes(k)?cur.filter(x=>x!==k):all.filter(x=>x===k||cur.includes(x));set({twCats:next.length===all.length?null:next})};
+  /* a merged chip counts as on when it, or one of its groups as saved before chips merged ('g:<id>'), is on */
+  const isOn=k=>{if(!shown||shown.includes(k))return true;const c=cats.find(x=>x[0]===k);return!!(c&&c[2]&&c[2].some(id=>shown.includes('g:'+id)))};
+  const flip=k=>{const all=cats.map(c=>c[0]);const cur=shown?all.filter(isOn):all;const next=cur.includes(k)?cur.filter(x=>x!==k):all.filter(x=>x===k||cur.includes(x));set({twCats:next.length===all.length?null:next})};
   const slides=S.twSlides||5;
   return h(Sheet,{portal:true,T,title:'Trending widget',onClose,z:90,maxH:'88%'},
     h('div',{style:{padding:'0 18px calc(20px + env(safe-area-inset-bottom))'}},
@@ -108,7 +109,7 @@ function TwSettings({T,S,cats,onSetting,onClose,aiReadyNow,noPos}){
 }
 
 /* ---------- the widget ---------- */
-function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,wid}){
+function TrendWidget({T,S,brief,onSetting,onOpen,onWatch,onChannel,onSeeAll,onSave,isSaved,noPos,wid}){
   const TR=window.InstaTrending,U=TR&&TR.util;
   const [cat,setCatS]=useState(()=>keptCat(wid));
   const setCat=v=>{setCatS(v);keepCat(v,wid);setI(0);setTopic('')};
@@ -134,17 +135,24 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
   const live=useMemo(()=>items.filter(it=>!it.muted&&(U.src(it)!=='web'||((feeds[it.id]||{}).entries||[]).length)),[items,feeds]);
   const favIds=useMemo(()=>{const have=new Set(live.map(it=>it.id));return(brief.favorites||[]).filter(id=>have.has(id))},[brief.favorites,live]);
   /* categories: your groups that have accounts, then Favorites */
-  const allCats=useMemo(()=>groups.filter(g=>live.some(it=>it.groupId===g.id)).map(g=>['g:'+g.id,g.name])
-    .concat(favIds.length?[['fav','Favorites']]:[]),[groups,live,favIds]);
-  const cats=allCats.filter(c=>!S.twCats||S.twCats.includes(c[0]));
-  const curCat=cat==='all'||cats.some(c=>c[0]===cat)?cat:'all';
+  /* groups with the same name on several apps (Daily Watch on YouTube and on Instagram) are one chip: [key, name, group ids, apps] */
+  const allCats=useMemo(()=>{const by=new Map();
+    groups.forEach(g=>{const its=live.filter(it=>it.groupId===g.id);if(!its.length)return;
+      const k='n:'+String(g.name||'').trim().toLowerCase(),c=by.get(k)||[k,g.name,[],[]];c[2].push(g.id);
+      its.forEach(it=>{const a=window.InstaPlat?InstaPlat.of(it):U.src(it);if(!c[3].includes(a))c[3].push(a)});by.set(k,c)});
+    return[...by.values()].concat(favIds.length?[['fav','Favorites',[],[]]]:[])},[groups,live,favIds]);
+  /* a chip hidden in ⚙ stays hidden; choices saved before chips merged ('g:<id>') still count */
+  const cats=allCats.filter(c=>!S.twCats||S.twCats.includes(c[0])||c[2].some(id=>S.twCats.includes('g:'+id)));
+  const catK=cat.indexOf('g:')===0?((allCats.find(c=>c[2].includes(cat.slice(2)))||[])[0]||'all'):cat;
+  const curCat=catK==='all'||cats.some(c=>c[0]===catK)?catK:'all';
+  const curIds=curCat==='all'||curCat==='fav'?'':((cats.find(c=>c[0]===curCat)||[0,0,[]])[2]).join(',');
   const catName=curCat==='all'?'All':(cats.find(c=>c[0]===curCat)||[0,'All'])[1];
 
   const data=useMemo(()=>{
     const now=Date.now(),from=now-Math.max(30*DAY,2*span);
     let accts=live;
     if(curCat==='fav'){const f=new Set(favIds);accts=accts.filter(it=>f.has(it.id))}
-    else if(curCat!=='all'){const gid=curCat.slice(2);accts=accts.filter(it=>it.groupId===gid)}
+    else if(curCat!=='all'){const ids=new Set(curIds.split(','));accts=accts.filter(it=>ids.has(it.groupId))}
     const m=new Map();
     for(const it of accts)for(const e of ((feeds[it.id]||{}).entries||[])){if(!e||!e.url||m.has(e.url))continue;const t=e.publishedMs||0;if(t<from||t>now+HOUR)continue;m.set(e.url,{e,it,isNew:!seen[e.url]})}
     let known=[...m.values()];
@@ -153,7 +161,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
     const f=rank==='views'?(p=>p.views||0):rank==='new'?(p=>p.e.publishedMs||0):(p=>p.trend||0);
     const posts=r.posts.slice().sort((a,b)=>f(b)-f(a)||(b.trend||0)-(a.trend||0));
     return{posts,topics:r.topics.slice(0,6)};
-  },[live,feeds,curCat,favIds.join(),show,rank,span,tick]);
+  },[live,feeds,curCat,curIds,favIds.join(),show,rank,span,tick]);
   const selT=topic?data.topics.find(t=>t.term===topic):null;
   const list=data.posts.filter(p=>(!hideSeen||!seen[p.e.url])&&(!selT||p._t.has(selT.match)||(selT.alt||[]).some(m=>p._t.has(m)))).slice(0,nSlides);
   const n=list.length,cur=n?Math.min(i,n-1):0,p=n?list[cur]:null;
@@ -178,7 +186,8 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
     onTouchEnd:e=>{setHold(false);const s=tr.current;tr.current=null;if(!s)return;const t=e.changedTouches[0],dx=t.clientX-s.x,dy=t.clientY-s.y;
       if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.5){e.preventDefault();go(dx<0?1:-1)}},
     onTouchCancel:()=>{setHold(false);tr.current=null}};
-  const open=q=>{vibrate&&vibrate(5);onOpen&&onOpen(q)};
+  const open=q=>{vibrate&&vibrate(5);const j=list.indexOf(q);if(onWatch&&j>=0)onWatch(list,j);else if(onOpen)onOpen(q)};
+  const chan=it=>{if(!onChannel)return;vibrate&&vibrate(5);onChannel(it)};
 
   const css=h('style',null,'@keyframes twbar{from{width:0}to{width:100%}}@keyframes twup{from{transform:translateY(55%);opacity:0}to{transform:none;opacity:1}}');
   /* the timer: the active story bar's animation; its end moves to the next slide */
@@ -196,13 +205,15 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
   const gearBtn=iconBtn('Widget settings',Icons.gear(17),()=>setSetOpen(true));
   const flame=h('span',{style:{width:30,height:30,borderRadius:skR(15),flexShrink:0,background:A(PINK,dk?.2:.12),color:PINK,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.flame(17));
   const chips=cats.length?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',margin:'0 -14px',padding:'0 14px'}},
-    [['all','All']].concat(cats).map(([k,l])=>{const on=curCat===k;
+    [['all','All']].concat(cats).map(([k,l,,apps])=>{const on=curCat===k;
       return h('button',{key:k,onClick:()=>{if(!on){vibrate&&vibrate(5);setCat(k)}},'aria-pressed':on,className:'act95',
         style:{flexShrink:0,height:32,padding:'0 12px',borderRadius:skR(16),fontSize:13,fontWeight:650,whiteSpace:'nowrap',display:'flex',alignItems:'center',gap:5,
           background:on?(dk?'#fff':T.fg):A(T.fg,.08),color:on?(dk?'#111':T.bg):T.fg}},
-        k==='fav'?h('span',{style:{display:'flex',color:on?PINK:PINK}},Icons.heart(12,true)):null,l)})):null;
+        k==='fav'?h('span',{style:{display:'flex',color:on?PINK:PINK}},Icons.heart(12,true)):null,l,
+        apps&&apps.length&&window.InstaPlat?h('span',{'aria-label':apps.map(InstaPlat.label).join(', '),style:{display:'flex',gap:3,marginLeft:1,opacity:on?.85:.7}},apps.slice(0,3).map(a=>h('span',{key:a,style:{display:'flex'}},InstaPlat.glyph(a,14)))):null)})):null;
 
-  const ava=(it,s)=>h('span',{style:{width:s,height:s,borderRadius:'50%',flexShrink:0,overflow:'hidden',display:'flex',alignItems:'center',justifyContent:'center',
+  const ava=(it,s)=>h('span',{style:{position:'relative',width:s,height:s,flexShrink:0,display:'flex'}},ava0(it,s),window.InstaPlat?InstaPlat.corner(T,it,Math.max(13,Math.round(s*.6))):null);
+  const ava0=(it,s)=>h('span',{style:{width:s,height:s,borderRadius:'50%',flexShrink:0,overflow:'hidden',display:'flex',alignItems:'center',justifyContent:'center',
       background:typeof groupColor==='function'?groupColor(it.id):'#666',color:'#fff',fontWeight:800,fontSize:Math.round(s*.42)}},
     typeof AvatarPic==='function'?h(AvatarPic,{it,fallback:U.nameOf(it).replace(/^@/,'').charAt(0).toUpperCase()}):U.nameOf(it).charAt(0));
   const liftOf=q=>q.ratio>=1.3?'↑ '+q.ratio.toFixed(1)+'× usual':q.gain?'↑ +'+U.fmtN(q.gain.gain)+' views':q.vph>=1000?U.fmtN(q.vph)+'/hr':'';
@@ -245,7 +256,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
     h('div',{style:{position:'absolute',top:10,left:10,display:'flex',gap:6,pointerEvents:'none'}},
       h('span',{style:{background:'#fff',color:'#000',fontSize:12,fontWeight:800,padding:'3px 8px',borderRadius:skR(10)}},'#'+(cur+1)),
       liftOf(p)?h('span',{style:{background:PINK,color:'#fff',fontSize:11.5,fontWeight:700,padding:'3px 8px',borderRadius:skR(10)}},liftOf(p)):null),
-    h('span',{style:{position:'absolute',left:10,bottom:10,background:'rgba(0,0,0,.72)',color:'#fff',fontSize:11,fontWeight:650,padding:'2px 7px',borderRadius:skR(6),pointerEvents:'none'}},
+    window.InstaPlat?InstaPlat.tag(p.it,13,true,{position:'absolute',left:10,bottom:10}):h('span',{style:{position:'absolute',left:10,bottom:10,background:'rgba(0,0,0,.72)',color:'#fff',fontSize:11,fontWeight:650,padding:'2px 7px',borderRadius:skR(6),pointerEvents:'none'}},
       kindOf(p)),
     /* stories: the edges step, the middle opens */
     h('button',{onClick:()=>go(-1),'aria-label':'Previous slide',style:{position:'absolute',left:0,top:0,bottom:0,width:'22%',background:'transparent'}}),
@@ -256,9 +267,10 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
   const titleEl=p?h('button',{onClick:()=>open(p),className:'act98',style:{textAlign:'left',color:T.fg,fontSize:size==='large'?16:15,fontWeight:700,lineHeight:1.3,
       display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}},U.titleOf(p)):null;
   const saved=p&&isSaved?!!isSaved(p.e.url):false;
-  const metaEl=p?h('div',{style:{display:'flex',alignItems:'center',gap:8,marginTop:-4,marginBottom:-4}},ava(p.it,22),
-    h('div',{style:{flex:1,minWidth:0,fontSize:12.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
-      h('span',{style:{color:T.fg,fontWeight:600}},U.nameOf(p.it)),metaOf(p)?' · '+metaOf(p):''),
+  const metaEl=p?h('div',{style:{display:'flex',alignItems:'center',gap:8,marginTop:-4,marginBottom:-4}},
+    h('button',{onClick:()=>chan(p.it),disabled:!onChannel,'aria-label':'Open '+U.nameOf(p.it),className:'act97',style:{flex:1,minWidth:0,display:'flex',alignItems:'center',gap:9,textAlign:'left',color:T.sub,padding:'6px 0'}},ava(p.it,24),
+      h('span',{style:{flex:1,minWidth:0,fontSize:12.5,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},
+        h('span',{style:{color:T.fg,fontWeight:650}},U.nameOf(p.it)),metaOf(p)?' · '+metaOf(p):'')),
     onSave?h('button',{onClick:()=>{vibrate&&vibrate(6);if(!saved)onSave(p)},'aria-label':saved?'Saved to Home':'Save to Home','aria-pressed':saved,title:saved?'Saved to Home':'Save to Home',className:'act90',
       style:{width:40,height:40,borderRadius:skR(20),flexShrink:0,marginRight:-8,display:'flex',alignItems:'center',justifyContent:'center',color:saved?(T.accent||'#0a84ff'):T.fg}},Icons.bookmark(19,saved)):null):null;
   const spark=h('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'#b79cff','aria-hidden':true,style:{flexShrink:0,marginTop:2}},h('path',{d:'M12 2l2.2 6.6L21 11l-6.8 2.4L12 20l-2.2-6.6L3 11l6.8-2.4z'}));
@@ -274,9 +286,9 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
 
   /* ---- Large ---- */
   const up=n>1?[1,2,3].map(k=>(cur+k)%n).filter((j,k,a)=>j!==cur&&a.indexOf(j)===k).map(j=>{const q=list[j];
-    return h('button',{key:q.e.url,onClick:()=>{vibrate&&vibrate(5);setI(j)},className:'act98',style:{display:'flex',alignItems:'center',gap:10,textAlign:'left',color:T.fg,width:'100%'}},
+    return h('button',{key:q.e.url,onClick:()=>open(q),className:'act98',style:{display:'flex',alignItems:'center',gap:10,textAlign:'left',color:T.fg,width:'100%'}},
       h('span',{style:{width:18,fontSize:15,fontWeight:800,color:T.sub,flexShrink:0}},j+1),
-      thumb(q,{width:64,height:36,borderRadius:skR(6),flexShrink:0}),
+      thumb(q,{width:64,height:36,borderRadius:skR(6),flexShrink:0},window.InstaPlat?InstaPlat.tag(q.it,10,false,{position:'absolute',left:3,bottom:3,padding:2,borderRadius:skR(5)}):null),
       h('span',{style:{flex:1,minWidth:0}},
         h('span',{style:{display:'block',fontSize:13.5,fontWeight:600,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},U.titleOf(q)),
         h('span',{style:{display:'block',fontSize:11.5,color:T.sub,marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},[U.nameOf(q.it),liftOf(q)||metaOf(q)].filter(Boolean).join(' · '))))}):[];
@@ -288,7 +300,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onSeeAll,onSave,isSaved,noPos,w
           background:on?PINK:'transparent',boxShadow:on?'none':'inset 0 0 0 1px '+A(T.fg,.18)}},t.term+(t.rising?' ↑':'')+(on?' ✕':''))})):null;
   return h(Fragment,null,shell(h(Fragment,null,
     h('div',{style:{display:'flex',alignItems:'center',gap:8}},flame,
-      h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:17,fontWeight:800}},'Trending'),
+      h('button',{onClick:onSeeAll?()=>{vibrate&&vibrate(5);onSeeAll()}:undefined,disabled:!onSeeAll,className:'act98',style:{flex:1,minWidth:0,textAlign:'left',color:T.fg,padding:0}},h('div',{style:{fontSize:17,fontWeight:800}},'Trending'),
         h('div',{style:{fontSize:11.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},(curCat==='all'?'All your feeds':catName)+' · last '+winLabel)),
       pauseBtn,gearBtn),
     chips,bars,
