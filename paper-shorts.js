@@ -265,23 +265,38 @@ function viaProxies(){
 /* ---------- article page (summary when a list had none, and the full story) ---------- */
 const artCache={};
 const JUNK=/^గమనిక|For digital advertisements|Contact\s*:|^Published|^Updated|subscribe|^Also read|^Read more|copyright|^Advertisement|^Sign in|^Log ?in/i;
+/* a story's own page → {desc, img, paras}; the GitHub job (scripts/refresh-news.mjs) runs this same code */
+function parseArticle(html,s){
+  const min=pk(s)==='ee'?30:60;const a={desc:'',img:'',paras:[]};
+  const meta=k=>unent((html.match(new RegExp('<meta (?:property|name)="og:'+k+'" content="([^"]*)"'))||[])[1]||'');
+  a.desc=meta('description');a.img=meta('image');
+  /* the article body only, where the site marks it */
+  const k=html.search(/articlebodycontent|class="storycontent|id="parentStoryContainer|itemprop="articleBody"/);
+  if(k>-1)html=html.slice(k,k+80000);
+  const re=/<p[^>]*>([\s\S]*?)<\/p>/gi;let m;
+  while((m=re.exec(html))){const t=clean(m[1]);if(t.length>min&&!JUNK.test(t)&&a.paras.indexOf(t)<0)a.paras.push(t)}
+  return a;
+}
+/* Full stories, read ahead on GitHub's servers by your job and published next to news.json (articles.json on
+   `news-data`): one small request, no proxy, so a story opens at once. Kept for 10 minutes. */
+let artSnap=null;
+function articleSnapshot(){
+  if(artSnap&&Date.now()-artSnap.at<10*MIN)return artSnap.p;
+  const p=fetch(newsSnapshotUrl().replace('/news.json','/articles.json'),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>(j&&j.items)||{}).catch(()=>({}));
+  artSnap={at:Date.now(),p};return p;
+}
+const within=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
 async function getArticle(s,force){
   if(!force&&artCache[s.id])return artCache[s.id];
+  if(force)artSnap=null;
+  /* 1) what your GitHub job already read */
+  try{const x=(await within(articleSnapshot(),8000))[s.id];if(x&&x.paras&&x.paras.length){artCache[s.id]=x;return x}}catch(e){}
   const min=pk(s)==='ee'?30:60;let a={desc:'',img:'',paras:[]};
-  /* 1) the paper's own page (your feed proxy, else the public pool) */
-  try{
-    let html=await fetchRawAcross(s.url,t=>t.indexOf('og:title')>-1||t.indexOf('<p')>-1,20000);
-    const meta=k=>unent((html.match(new RegExp('<meta (?:property|name)="og:'+k+'" content="([^"]*)"'))||[])[1]||'');
-    a.desc=meta('description');a.img=meta('image');
-    /* the article body only, where the site marks it */
-    const k=html.search(/articlebodycontent|class="storycontent|id="parentStoryContainer|itemprop="articleBody"/);
-    if(k>-1)html=html.slice(k,k+80000);
-    const re=/<p[^>]*>([\s\S]*?)<\/p>/gi;let m;
-    while((m=re.exec(html))){const t=clean(m[1]);if(t.length>min&&!JUNK.test(t)&&a.paras.indexOf(t)<0)a.paras.push(t)}
-  }catch(e){}
-  /* 2) the reader service the app uses for articles (it reads the page for you) */
+  /* 2) the paper's own page (your feed proxy, else the public pool), given 20 seconds in all */
+  try{a=parseArticle(await within(fetchRawAcross(s.url,t=>t.indexOf('og:title')>-1||t.indexOf('<p')>-1,15000),20000),s)}catch(e){}
+  /* 3) the reader service the app uses for articles (it reads the page for you) */
   if(!a.paras.length&&typeof fetchViaJina==='function'){
-    try{const r=await fetchViaJina(s.url);
+    try{const r=await within(fetchViaJina(s.url),15000);
       const ps=String(r.text||'').split(/\n{2,}/).map(t=>t.replace(/\s+/g,' ').trim()).filter(t=>t.length>min&&!JUNK.test(t)&&!/^!\[|^\[.*\]\(.*\)$/.test(t));
       a.paras=ps.filter((t,i)=>ps.indexOf(t)===i).slice(0,80);if(!a.img)a.img=r.image||''}catch(e){}
   }
@@ -522,7 +537,9 @@ function StorySheet({T,s,onClose,ctx}){
       h(TopicTag,{s}),
       h('h1',{style:{fontFamily:fontFor(s.title),fontSize:24,fontWeight:800,lineHeight:1.36,margin:'8px 0 0',color:T.fg}},s.title),
       enOf(s)&&enOf(s).t?h('div',{style:{fontFamily:fontFor(enOf(s).t),fontSize:16,fontWeight:600,color:T.sub,marginTop:4}},enOf(s).t):null,
-      state==='loading'&&!a?h('p',{style:{color:T.sub,marginTop:16}},'Loading the story…'):
+      state==='loading'&&!a?h('div',{style:{marginTop:14}},
+        summary?h('p',{style:{fontFamily:fontFor(summary),fontSize:17,lineHeight:1.65,color:T.fg,margin:'0 0 12px'}},summary):null,
+        h('p',{style:{color:T.sub,fontSize:13.5,margin:0}},'Loading the full story…')):
       state==='fail'?h('div',{style:{marginTop:14}},
         summary?h('p',{style:{fontFamily:fontFor(summary),fontSize:17,lineHeight:1.65,color:T.fg,margin:'0 0 14px'}},summary):null,
         h('div',{style:{background:T.card,borderRadius:R(14),padding:'14px',fontSize:13.5,color:T.sub,lineHeight:1.5}},
@@ -998,5 +1015,5 @@ try{if(!document.getElementById('insta-news-css')){const st=document.createEleme
   st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}@keyframes insta-news-in{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}';document.head.appendChild(st);
   /* one Telugu face everywhere (phones fall back to their own until it arrives) */
   const ln=document.createElement('link');ln.rel='stylesheet';ln.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700;800&display=swap';document.head.appendChild(ln)}}catch(e){}
-window.InstaNews={NewsScreen,Widget,W_BGS,refresh,topStories,openStory,useStore,_st:()=>store.st,_parse:parseList,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
+window.InstaNews={NewsScreen,Widget,W_BGS,refresh,topStories,openStory,useStore,_st:()=>store.st,_parse:parseList,_article:parseArticle,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
 })();
