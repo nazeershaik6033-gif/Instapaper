@@ -15,7 +15,7 @@
    - Translations: free Google Translate (Eenadu → English, the others → Telugu), cached on this device.
    Loading: the saved paper shows at once; Eenadu's home page and the two feeds come first and the shorts redraw as each
    page lands. Everything is fetched through the feed proxy (Settings → Behavior → Feed proxy) or the public proxy pool.
-   Screens: Shorts (swipe up for the next) · Big today · Paper · Topics (your papers). Also a Home widget, Newspaper (kind 'eenadu').
+   Screens: Shorts (swipe up for the next) · Big today · Paper (tap a page: the zoomable reader) · Topics (your papers). Also a Home widget, Newspaper (kind 'eenadu').
    Loaded before app.js; app.js globals (h, Icons, skR, hexA, isDarkTheme, vibrate, fetchRawAcross, googleTranslate,
    translateEngine, aiChat) are used at call time. */
 (function(){
@@ -490,10 +490,8 @@ function speak(text,lang){
 const OV={n:0,stack:[],skip:0,cur:false};
 /* runs before any screen's own listener: marks the history step our own Back button caused, so it closes nothing else */
 try{window.addEventListener('popstate',()=>{OV.cur=OV.skip>0;if(OV.cur)OV.skip--})}catch(e){}
-function Overlay({T,label,title,sub,onClose,right,children}){
-  const [dx,setDx]=useState(0);const touch=useRef(null);const closing=useRef(false);
-  const close=()=>{if(closing.current)return;closing.current=true;onClose()};
-  /* one history entry per open screen; the phone's back closes only the top one */
+/* one history entry per open screen; the phone's back closes only the top one */
+function useBackClose(close){
   useEffect(()=>{
     const id=++OV.n;let pushed=false;try{history.pushState({newsOverlay:id},'');pushed=true}catch(e){}
     OV.stack.push(id);
@@ -502,6 +500,11 @@ function Overlay({T,label,title,sub,onClose,right,children}){
     return()=>{window.removeEventListener('popstate',pop);OV.stack=OV.stack.filter(x=>x!==id);
       if(pushed){OV.skip++;try{history.back()}catch(e){OV.skip--}}};
   },[]);
+}
+function Overlay({T,label,title,sub,onClose,right,children}){
+  const [dx,setDx]=useState(0);const touch=useRef(null);const closing=useRef(false);
+  const close=()=>{if(closing.current)return;closing.current=true;onClose()};
+  useBackClose(close);
   const back=()=>{vib(5);close()};
   const onTS=e=>{const t=e.touches[0];touch.current=t.clientX<32?{x:t.clientX,y:t.clientY}:null};
   const onTM=e=>{if(!touch.current)return;const t=e.touches[0];const d=t.clientX-touch.current.x;if(Math.abs(t.clientY-touch.current.y)>60&&d<40){touch.current=null;setDx(0);return}setDx(Math.max(0,d))};
@@ -789,11 +792,248 @@ function SigninBar({T,k,readUrl,label}){
     signed?null:btn('Sign in',()=>{setAsked(true);openOutside(EP_LOGIN[k])}),
     btn(signed?'Read full paper ›':'Read ›',()=>openOutside(readUrl),true));
 }
+/* ============================== the paper reader ============================== */
+/* Today's e-paper full screen, inside the app (a tap on a page in Paper opens it).
+   - Zoom: pinch (1×–6×), double-tap a column (2.5×, again to fit), − / + / Fit, ctrl+wheel or + − 0 on a computer.
+     When a zoom settles the page is laid out again at its new size, so the browser draws the letters afresh
+     (sharp) instead of stretching a bitmap.
+   - Pictures: the thumbnail at once, then the page picture, then the sharpest size the e-paper offers (the job keeps
+     them in `more`) once you zoom in.
+   - Turning: Curl (the page lifts at its edge and folds over the spine, following your finger) or Slide (Aa). Tap the
+     left or right edge, swipe, or ← →. Zoomed in, a swipe moves the page; it turns only when you push past the edge.
+   - A wide screen (phone sideways, iPad) shows two pages side by side (they slide). Pinch out past fit: all pages.
+   - Crisp text (on by default) darkens the ink a little; Sepia and Dim for night. Your page is kept per edition and day. */
+const RD_KEY='insta_news_reader_v1',RD_POS='insta_news_reader_pos';
+const RD_DEF={turn:'curl',crisp:true,sepia:false,dim:0};
+const hiOf=pg=>{const m=(pg&&pg.more)||{};const ks=Object.keys(m);if(!ks.length)return'';const k=ks.find(x=>/x+high|super|ultra|large|hd|org/i.test(x))||ks[0];return m[k]};
+const reducedMotion=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
+function PageImg({pg,hi,w,hgt}){
+  const hu=hiOf(pg);const mr=useLoaded(pg&&pg.img?[pg.img]:[]);const hx=useLoaded(hi&&hu?[hu]:[]);
+  const src=hx||mr;
+  return h('div',{style:{position:'relative',width:w,height:hgt,flexShrink:0,background:'#fff',
+      backgroundImage:pg&&pg.thumb?'url("'+pg.thumb.replace(/"/g,'%22')+'")':'none',backgroundSize:'100% 100%'}},
+    src?h('img',{src,alt:'Page '+(pg?+pg.no:''),draggable:false,decoding:'async',referrerPolicy:'no-referrer',
+      style:{position:'absolute',inset:0,width:'100%',height:'100%',display:'block',userSelect:'none',WebkitUserSelect:'none',WebkitTouchCallout:'none'}}):null);
+}
+const Sw=({T,on,onToggle,label})=>h('button',{role:'switch','aria-checked':on,'aria-label':label,onClick:()=>{vib(4);onToggle(!on)},
+  style:{width:46,height:28,borderRadius:14,flexShrink:0,background:on?'#34c759':A(T.fg,.18),position:'relative',transition:'background .2s'}},
+  h('span',{style:{position:'absolute',top:3,left:on?21:3,width:22,height:22,borderRadius:11,background:'#fff',boxShadow:'0 1px 3px rgba(0,0,0,.3)',transition:'left .2s'}}));
+const svgI=(d,s)=>h('svg',{width:s||20,height:s||20,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},d.map((x,i)=>h('path',{key:i,d:x})));
+const I_GRID=s=>svgI(['M4 4h6v6H4z','M14 4h6v6h-6z','M4 14h6v6H4z','M14 14h6v6h-6z'],s),I_MINUS=s=>svgI(['M5 12h14'],s),I_PLUS=s=>svgI(['M12 5v14','M5 12h14'],s);
+
+function PaperReader({T,ed,p,start,onClose}){
+  const pages=p.pages||[];const n=pages.length;
+  const [prefs,setPrefsS]=useState(()=>Object.assign({},RD_DEF,lsGet(RD_KEY,{})));
+  const setPref=o=>setPrefsS(x=>{const y=Object.assign({},x,o);lsSet(RD_KEY,y);return y});
+  const posKey=ed+'|'+(p.date||'');
+  const [vp,setVp]=useState({w:window.innerWidth,h:window.innerHeight});const VP=useRef(vp);VP.current=vp;
+  useEffect(()=>{const f=()=>setVp({w:window.innerWidth,h:window.innerHeight});window.addEventListener('resize',f);return()=>window.removeEventListener('resize',f)},[]);
+  const spread=vp.w>vp.h*1.15&&vp.w>=700&&n>1;
+  const startOf=i=>spread?(i<=0?0:(i%2?i:i-1)):i;
+  const sheetOf=s=>spread&&s>0&&s+1<n?[s,s+1]:[s];
+  const nextOf=s=>spread?(s===0?1:s+2):s+1,prevOf=s=>spread?(s<=1?0:s-2):s-1;
+  const [idx,setIdx]=useState(()=>{const s=start!=null?start:((lsGet(RD_POS,{})||{})[posKey]||0);return Math.max(0,Math.min(n-1,s|0))});
+  const cur=startOf(idx);const hasNext=nextOf(cur)<n,hasPrev=cur>0;
+  const idxR=useRef(idx);idxR.current=idx;
+  const closing=useRef(false);const close=()=>{if(closing.current)return;closing.current=true;onClose(idxR.current)};
+  useBackClose(close);
+  useEffect(()=>{const all=lsGet(RD_POS,{})||{};delete all[posKey];const ks=Object.keys(all).slice(-9);const o={};ks.forEach(k=>{o[k]=all[k]});o[posKey]=idx;lsSet(RD_POS,o)},[idx]);
+  /* the page's shape, from its picture */
+  const [aspect,setAspect]=useState(.64);
+  useEffect(()=>{const u=pages[0]&&pages[0].img;if(!u)return;const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{if(im.naturalWidth)setAspect(im.naturalWidth/im.naturalHeight)};im.src=u},[pages[0]&&pages[0].img]);
+  /* the neighbours' pictures, ready before you turn */
+  useEffect(()=>{[nextOf(cur),prevOf(cur)].forEach(s=>{if(s<0||s>=n)return;sheetOf(s).forEach(i=>{const u=pages[i]&&pages[i].img;if(u&&imgOk[u]==null){const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{imgOk[u]=1};im.src=u}})})},[cur,n,spread]);
+  const base=k=>{const a=aspect*k;const bw=Math.min(vp.w,vp.h*a);return{bw,bh:bw/a}};
+  const B=base(sheetOf(cur).length);const BR=useRef(B);BR.current=B;
+
+  /* ---------- zoom: z (what you see) and zc (the size the page is laid out at) ---------- */
+  const [v,setV]=useState({z:1,zc:1,tx:0,ty:0,anim:false});const V=useRef(v);
+  const put=nv=>{V.current=nv;setV(nv)};
+  const clampV=(z,tx,ty)=>{const {bw,bh}=BR.current,W=VP.current.w,H=VP.current.h,pw=bw*z,ph=bh*z;
+    return{tx:pw<=W?(W-pw)/2:Math.min(0,Math.max(W-pw,tx)),ty:ph<=H?(H-ph)/2:Math.min(0,Math.max(H-ph,ty))}};
+  const commitT=useRef(0);
+  const commit=ms=>{clearTimeout(commitT.current);commitT.current=setTimeout(()=>{const c=V.current;if(Math.abs(c.zc-c.z)>.001)put(Object.assign({},c,{zc:c.z,anim:false}))},ms)};
+  const setZ=(z,tx,ty,anim,doCommit)=>{const c=clampV(z,tx,ty);put({z,zc:V.current.zc,tx:c.tx,ty:c.ty,anim:!!anim});if(doCommit)commit(anim?300:80)};
+  const zoomAt=(nz,px,py,anim)=>{nz=Math.max(1,Math.min(6,nz));const c=V.current;const cx=(px-c.tx)/c.z,cy=(py-c.ty)/c.z;setZ(nz,px-cx*nz,py-cy*nz,anim,true)};
+  const fit=anim=>setZ(1,0,0,anim,true);
+  const zoomBy=f=>{vib(4);zoomAt(V.current.z*f,VP.current.w/2,VP.current.h/2,true)};
+  useEffect(()=>{const c=clampV(1,0,0);put({z:1,zc:1,tx:c.tx,ty:c.ty,anim:false})},[cur,vp.w,vp.h,aspect,spread]);
+
+  /* ---------- turning ---------- */
+  const curl=prefs.turn==='curl'&&!spread;const dur=curl?520:320;
+  const [turn,setTurnS]=useState(null);const TR=useRef(null);const setTurn=t=>{TR.current=t;setTurnS(t)};
+  const turnT=useRef(0);
+  const [pill,setPill]=useState(0);
+  const runTurn=(dir,from)=>{
+    if(TR.current&&TR.current.anim)return;
+    if(dir>0?!hasNext:!hasPrev){if(TR.current)cancelTurn();return}
+    vib(6);
+    if(V.current.z>1.02){const c=clampV(1,0,0);put({z:1,zc:1,tx:c.tx,ty:c.ty,anim:false})}
+    const done=()=>{setIdx(i=>{const s=startOf(i);return dir>0?nextOf(s):prevOf(s)});setTurn(null);setPill(Date.now())};
+    if(reducedMotion()){done();return}
+    setTurn({dir,p:from||0,anim:false});
+    requestAnimationFrame(()=>requestAnimationFrame(()=>setTurn({dir,p:1,anim:true})));
+    clearTimeout(turnT.current);turnT.current=setTimeout(done,dur+40)};
+  const cancelTurn=()=>{const t=TR.current;if(!t)return;setTurn({dir:t.dir,p:0,anim:true});clearTimeout(turnT.current);turnT.current=setTimeout(()=>setTurn(null),dur)};
+  const goTo=i=>{setTurn(null);setIdx(Math.max(0,Math.min(n-1,i)));setPill(Date.now())};
+
+  /* ---------- chrome ---------- */
+  const [chrome,setChrome]=useState(true),[grid,setGrid]=useState(false),[panel,setPanel]=useState(false);
+  const [,tick]=useState(0);useEffect(()=>{if(!pill)return;const t=setTimeout(()=>tick(x=>x+1),1300);return()=>clearTimeout(t)},[pill]);
+  const showPill=!chrome&&Date.now()-pill<1200;
+
+  /* ---------- gestures ---------- */
+  const g=useRef(null),lastTap=useRef({t:0,x:0,y:0}),tapT=useRef(0),lastTouch=useRef(0);
+  const pt=t=>({x:t.clientX,y:t.clientY});
+  const tapAt=(x,y)=>{const now=Date.now(),L=lastTap.current;
+    if(now-L.t<300&&Math.hypot(x-L.x,y-L.y)<40){clearTimeout(tapT.current);lastTap.current={t:0,x:0,y:0};if(V.current.z>1.05)fit(true);else zoomAt(2.5,x,y,true);return}
+    lastTap.current={t:now,x,y};clearTimeout(tapT.current);
+    tapT.current=setTimeout(()=>{if(panel){setPanel(false);return}
+      if(V.current.z<=1.02){const W=VP.current.w;if(x<W*.2){runTurn(-1);return}if(x>W*.8){runTurn(1);return}}setChrome(c=>!c)},260)};
+  const HR=useRef({});const listening=useRef(false);
+  const follow=()=>{if(listening.current)return;listening.current=true;
+    const mv=e=>HR.current.onTM(e),en=e=>{HR.current.onTE(e);if(!e.touches.length)off()};
+    const off=()=>{listening.current=false;window.removeEventListener('touchmove',mv);window.removeEventListener('touchend',en);window.removeEventListener('touchcancel',en)};
+    window.addEventListener('touchmove',mv);window.addEventListener('touchend',en);window.addEventListener('touchcancel',en)};
+  const onTS=e=>{lastTouch.current=Date.now();follow();if(TR.current&&TR.current.anim)return;const ts=e.touches;
+    if(ts.length>=2){clearTimeout(tapT.current);if(TR.current)setTurn(null);const a=pt(ts[0]),b=pt(ts[1]),c=V.current;
+      g.current={mode:'pinch',d0:Math.hypot(a.x-b.x,a.y-b.y)||1,z0:c.z,cx:((a.x+b.x)/2-c.tx)/c.z,cy:((a.y+b.y)/2-c.ty)/c.z};return}
+    const p0=pt(ts[0]),c=V.current;g.current={mode:c.z>1.02?'pan':'swipe',x0:p0.x,y0:p0.y,sx:c.tx,sy:c.ty,t:Date.now(),moved:false,on:false,over:0}};
+  const onTM=e=>{const s=g.current;if(!s)return;const ts=e.touches;
+    if(s.mode==='pinch'){if(ts.length<2)return;const a=pt(ts[0]),b=pt(ts[1]);
+      const nz=Math.max(.6,Math.min(6,s.z0*Math.hypot(a.x-b.x,a.y-b.y)/s.d0)),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+      if(nz<1){const {bw,bh}=BR.current;put({z:nz,zc:V.current.zc,tx:(VP.current.w-bw*nz)/2,ty:(VP.current.h-bh*nz)/2,anim:false})}
+      else setZ(nz,mx-s.cx*nz,my-s.cy*nz,false,false);return}
+    const p1=pt(ts[0]),dx=p1.x-s.x0,dy=p1.y-s.y0;if(Math.abs(dx)>6||Math.abs(dy)>6)s.moved=true;
+    if(s.mode==='pan'){const want=s.sx+dx;setZ(V.current.z,want,s.sy+dy,false,false);s.over=want-V.current.tx;return}
+    if(!s.on){if(Math.abs(dx)>10&&Math.abs(dx)>Math.abs(dy)*1.2)s.on=true;else return}
+    const dir=dx<0?1:-1,ok=dir>0?hasNext:hasPrev,pr=Math.min(1,Math.abs(dx)/(VP.current.w*.85));
+    setTurn({dir,p:ok?pr:Math.min(.06,pr*.2),anim:false})};
+  const onTE=e=>{lastTouch.current=Date.now();const s=g.current;if(!s)return;
+    if(s.mode==='pinch'){
+      if(e.touches.length===1){const p0=pt(e.touches[0]),c=V.current;g.current={mode:'pan',x0:p0.x,y0:p0.y,sx:c.tx,sy:c.ty,t:Date.now(),moved:true,over:0}}
+      else if(!e.touches.length)g.current=null;
+      if(e.touches.length<2){const z=V.current.z;if(z<.82){fit(true);setGrid(true)}else if(z<1.02)fit(true);else commit(80)}
+      return}
+    if(e.touches.length)return;g.current=null;
+    if(s.mode==='pan'){commit(80);if(Math.abs(s.over)>80)runTurn(s.over<0?1:-1);else if(!s.moved&&Date.now()-s.t<350)tapAt(s.x0,s.y0);return}
+    if(s.on){const t=TR.current;if(!t)return;const ok=t.dir>0?hasNext:hasPrev,dt=Date.now()-s.t;
+      if(ok&&(t.p>.22||(t.p>.04&&dt<260)))runTurn(t.dir,t.p);else cancelTurn();return}
+    if(s.moved||Date.now()-s.t>350)return;tapAt(s.x0,s.y0)};
+  /* a computer: click, double-click, drag when zoomed, ctrl+wheel, keys */
+  HR.current={onTM,onTE};
+  const onClick=e=>{if(Date.now()-lastTouch.current<800)return;tapAt(e.clientX,e.clientY)};
+  const onMD=e=>{if(Date.now()-lastTouch.current<800||e.button!==0||V.current.z<=1.02)return;const c=V.current,x0=e.clientX,y0=e.clientY;
+    const mv=ev=>setZ(V.current.z,c.tx+ev.clientX-x0,c.ty+ev.clientY-y0,false,false);
+    const up=()=>{window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);commit(80)};
+    window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up)};
+  const onWheel=e=>{if(e.ctrlKey){zoomAt(V.current.z*Math.exp(-e.deltaY/120),e.clientX,e.clientY,false);return}
+    if(V.current.z>1.02){const c=V.current;setZ(c.z,c.tx-e.deltaX,c.ty-e.deltaY,false,false)}};
+  const api=useRef({});api.current={runTurn,zoomBy,fit,close,grid,panel,setGrid,setPanel};
+  useEffect(()=>{const k=e=>{const a=api.current;if(e.metaKey||e.ctrlKey||e.altKey)return;
+      if(e.key==='Escape'){if(a.grid)a.setGrid(false);else if(a.panel)a.setPanel(false);else a.close();return}
+      if(e.key==='ArrowRight'||e.key==='PageDown'){a.runTurn(1);e.preventDefault()}else if(e.key==='ArrowLeft'||e.key==='PageUp'){a.runTurn(-1);e.preventDefault()}
+      else if(e.key==='+'||e.key==='=')a.zoomBy(1.4);else if(e.key==='-')a.zoomBy(1/1.4);else if(e.key==='0')a.fit(true)};
+    window.addEventListener('keydown',k);return()=>window.removeEventListener('keydown',k)},[]);
+
+  /* ---------- drawing ---------- */
+  const filter=[prefs.crisp?'contrast(1.16) brightness(1.03)':'',prefs.sepia?'sepia(.32)':'',prefs.dim?'brightness('+(1-prefs.dim).toFixed(2)+')':''].filter(Boolean).join(' ')||'none';
+  const dark=isDarkTheme(T.id);const stageBg=dark?'#0d0d0f':T.id==='sepia'?'#d9cfb9':'#dcdce1';
+  const ease=anim=>anim?'transform '+dur+'ms cubic-bezier(.3,.6,.2,1), opacity '+dur+'ms ease':'none';
+  const sheetBox=(s,z,extra,kids)=>{const ids=sheetOf(s),b=base(ids.length);
+    return h('div',{key:'sheet'+s,style:Object.assign({position:'absolute',left:0,top:0,width:b.bw*z,height:b.bh*z,display:'flex',filter},extra)},
+      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:s===cur&&(v.zc>1.3||imgOk[hiOf(pages[i])]===1),w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
+  const fitPos=s=>{const b=base(sheetOf(s).length);return{x:(vp.w-b.bw)/2,y:(vp.h-b.bh)/2}};
+  const shadow='0 8px 34px rgba(0,0,0,'+(dark?.55:.28)+')';
+  let layers;
+  if(turn&&curl){
+    const p0=turn.p,an=turn.anim,dirN=turn.dir>0,under=dirN?nextOf(cur):cur,leafS=dirN?cur:prevOf(cur);
+    const ang=dirN?-180*p0:-180*(1-p0),lift=dirN?p0:1-p0,uf=fitPos(under),lf=fitPos(leafS);const lb=base(sheetOf(leafS).length);
+    layers=[
+      sheetBox(under,1,{transform:'translate3d('+uf.x+'px,'+uf.y+'px,0)',boxShadow:shadow},
+        h('div',{style:{position:'absolute',inset:0,background:'#000',opacity:.35*(1-lift),transition:ease(an),pointerEvents:'none'}})),
+      h('div',{key:'leaf'+leafS,style:{position:'absolute',left:0,top:0,width:lb.bw,height:lb.bh,transformOrigin:'0 50%',transformStyle:'preserve-3d',WebkitTransformStyle:'preserve-3d',
+          transform:'translate3d('+lf.x+'px,'+lf.y+'px,0) rotateY('+ang+'deg)',transition:ease(an),willChange:'transform'}},
+        sheetBox(leafS,1,{backfaceVisibility:'hidden',WebkitBackfaceVisibility:'hidden',boxShadow:'0 10px 40px rgba(0,0,0,'+(.25+.3*Math.sin(Math.PI*lift))+')'},
+          h('div',{style:{position:'absolute',inset:0,pointerEvents:'none',transition:ease(an),
+            background:'linear-gradient(90deg,rgba(0,0,0,'+(.04+.1*lift)+') 0%,rgba(0,0,0,0) 30%,rgba(255,255,255,'+(.22*lift)+') 78%,rgba(0,0,0,'+(.32*lift)+') 100%)'}})),
+        /* the back of the leaf: thin newsprint, the page showing through */
+        h('div',{style:{position:'absolute',inset:0,transform:'rotateY(180deg)',backfaceVisibility:'hidden',WebkitBackfaceVisibility:'hidden',background:'#f2efe8',overflow:'hidden',boxShadow:shadow}},
+          h('div',{style:{position:'absolute',inset:0,transform:'scaleX(-1)',opacity:.13,filter:'grayscale(1)'}},sheetBox(leafS,1,{filter:'none'})),
+          h('div',{style:{position:'absolute',inset:0,background:'linear-gradient(270deg,rgba(0,0,0,.18),rgba(0,0,0,0) 35%)'}})))];
+  }else if(turn){
+    const p0=turn.p,an=turn.anim,dirN=turn.dir>0,other=dirN?nextOf(cur):prevOf(cur),cf=fitPos(cur),of=fitPos(other),W=vp.w;
+    layers=[sheetBox(cur,1,{transform:'translate3d('+(cf.x-turn.dir*p0*W)+'px,'+cf.y+'px,0)',transition:ease(an),boxShadow:shadow}),
+      other>=0&&other<n?sheetBox(other,1,{transform:'translate3d('+(of.x+turn.dir*(1-p0)*W)+'px,'+of.y+'px,0)',transition:ease(an),boxShadow:shadow}):null];
+  }else{
+    layers=[sheetBox(cur,v.zc,{transform:'translate3d('+v.tx+'px,'+v.ty+'px,0) scale('+(v.z/v.zc)+')',transformOrigin:'0 0',
+      transition:v.anim?'transform 280ms cubic-bezier(.2,.85,.25,1)':'none',boxShadow:shadow,willChange:Math.abs(v.z-v.zc)>.001?'transform':'auto'})];
+  }
+  const ids=sheetOf(cur);const pageLabel=ids.length>1?'Pages '+(+pages[ids[0]].no)+'–'+(+pages[ids[1]].no):'Page '+(pages[cur]?+pages[cur].no:1);
+  const barBg=A(T.bg,.88);const blur={backdropFilter:'blur(16px) saturate(1.4)',WebkitBackdropFilter:'blur(16px) saturate(1.4)'};
+  const rb=(label,icon,fn,extra)=>h('button',{onClick:e=>{e.stopPropagation();fn()},'aria-label':label,title:label,className:'act90',
+    style:Object.assign({minWidth:40,height:40,borderRadius:20,display:'flex',alignItems:'center',justifyContent:'center',color:T.fg,background:A(T.fg,.08),fontSize:13.5,fontWeight:750},extra||{})},icon);
+  const thumbsRef=useRef(null);
+  useEffect(()=>{const el=thumbsRef.current&&thumbsRef.current.querySelector('[data-on="1"]');if(el&&el.scrollIntoView)try{el.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'})}catch(e){}},[cur,chrome]);
+  const stop=e=>e.stopPropagation();
+
+  return ReactDOM.createPortal(h('div',{role:'dialog','aria-label':'Paper reader',style:{position:'fixed',inset:0,zIndex:1160,background:stageBg,color:T.fg,overflow:'hidden',animation:'insta-news-fade .2s ease'}},
+    h('div',{style:{position:'absolute',inset:0,perspective:'2400px',perspectiveOrigin:'50% 50%',pointerEvents:'none'}},layers),
+    /* the touch surface stays put while the pages under it change, so a gesture never loses its finger */
+    h('div',{onTouchStart:onTS,onClick,onMouseDown:onMD,onWheel,style:{position:'absolute',inset:0,touchAction:'none',cursor:v.z>1.02?'grab':'default'}}),
+    /* top bar */
+    h('div',{onTouchStart:stop,onClick:stop,style:Object.assign({position:'absolute',left:0,right:0,top:0,display:'flex',alignItems:'center',gap:6,padding:'calc(6px + env(safe-area-inset-top)) 10px 8px 4px',
+        background:barBg,borderBottom:'1px solid '+A(T.fg,.08),transform:chrome?'none':'translateY(-110%)',transition:'transform .25s ease'},blur)},
+      h('button',{onClick:()=>{vib(5);close()},'aria-label':'Back',className:'act90',style:{display:'flex',alignItems:'center',gap:2,padding:'8px 10px 8px 6px',color:T.accent,fontSize:16.5,fontWeight:650,flexShrink:0}},
+        h('span',{style:{display:'flex'}},Icons.back(22)),'Back'),
+      h('div',{style:{flex:1,minWidth:0,textAlign:'center'}},
+        h('div',{style:Object.assign({fontSize:14.5,fontWeight:800},ellip)},EDS[ed].name),
+        h('div',{style:Object.assign({fontSize:11.5,color:T.sub},ellip)},pageLabel+' of '+n+(p.date?' · '+p.date:''))),
+      rb('All pages',I_GRID(18),()=>{vib(5);setGrid(true)}),
+      rb('Reading settings','Aa',()=>{vib(5);setPanel(x=>!x)},{marginLeft:6,padding:'0 4px',fontFamily:"'Lora',Georgia,serif"})),
+    /* bottom bar: zoom and pages */
+    h('div',{onTouchStart:stop,onClick:stop,style:Object.assign({position:'absolute',left:0,right:0,bottom:0,padding:'8px 0 calc(8px + env(safe-area-inset-bottom))',
+        background:barBg,borderTop:'1px solid '+A(T.fg,.08),transform:chrome?'none':'translateY(110%)',transition:'transform .25s ease'},blur)},
+      h('div',{style:{display:'flex',alignItems:'center',justifyContent:'center',gap:8,padding:'0 12px 8px'}},
+        rb('Zoom out',I_MINUS(18),()=>zoomBy(1/1.5)),
+        h('span',{'aria-live':'polite',style:{minWidth:56,textAlign:'center',fontSize:13.5,fontWeight:750,fontVariantNumeric:'tabular-nums'}},Math.round(v.z*100)+'%'),
+        rb('Zoom in',I_PLUS(18),()=>zoomBy(1.5)),
+        rb('Fit the page','Fit',()=>{vib(4);fit(true)},{padding:'0 14px',marginLeft:4})),
+      h('div',{ref:thumbsRef,className:'sy',style:{display:'flex',gap:8,overflowX:'auto',padding:'0 12px',scrollbarWidth:'none'}},
+        pages.map((x,i)=>{const on=sheetOf(cur).indexOf(i)>-1;return h('button',{key:x.no,'data-on':on?'1':'0',onClick:()=>{vib(4);goTo(i)},'aria-label':'Page '+(+x.no),
+          style:{flexShrink:0,textAlign:'center',fontSize:10,fontWeight:750,color:on?T.accent:T.sub}},
+          h('img',{src:x.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',style:{width:34,height:52,objectFit:'cover',display:'block',borderRadius:3,marginBottom:2,border:'2px solid '+(on?T.accent:'transparent'),opacity:on?1:.75,background:'#fff'}}),+x.no)}))),
+    showPill?h('div',{style:{position:'absolute',top:'calc(12px + env(safe-area-inset-top))',left:'50%',transform:'translateX(-50%)',padding:'6px 12px',borderRadius:16,background:'rgba(0,0,0,.62)',color:'#fff',fontSize:12.5,fontWeight:750,pointerEvents:'none'}},
+      pageLabel+' / '+n):null,
+    /* Aa: reading settings */
+    panel?h('div',{onTouchStart:stop,onClick:stop,style:Object.assign({position:'absolute',right:10,top:'calc(64px + env(safe-area-inset-top))',width:'min(320px, calc(100vw - 20px))',boxSizing:'border-box',
+        borderRadius:R(18),background:A(T.sheet||T.bg,.96),boxShadow:'0 14px 40px rgba(0,0,0,.35)',padding:14,display:'flex',flexDirection:'column',gap:12},blur)},
+      h('div',null,h('div',{style:{fontSize:11.5,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:.5,marginBottom:6}},'Page turn'),
+        h(Seg,{T,small:true,value:prefs.turn,onPick:k=>setPref({turn:k}),items:[['curl','Curl'],['slide','Slide']]}),
+        spread?h('div',{style:{fontSize:11.5,color:T.sub,marginTop:5}},'Two pages side by side slide.'):null),
+      h('div',{style:{display:'flex',alignItems:'center',gap:10}},h('div',{style:{flex:1}},h('div',{style:{fontSize:15,fontWeight:650}},'Crisp text'),h('div',{style:{fontSize:12,color:T.sub}},'Darker, sharper ink')),
+        h(Sw,{T,on:prefs.crisp,label:'Crisp text',onToggle:x=>setPref({crisp:x})})),
+      h('div',{style:{display:'flex',alignItems:'center',gap:10}},h('div',{style:{flex:1}},h('div',{style:{fontSize:15,fontWeight:650}},'Sepia'),h('div',{style:{fontSize:12,color:T.sub}},'Warmer paper for night')),
+        h(Sw,{T,on:prefs.sepia,label:'Sepia',onToggle:x=>setPref({sepia:x})})),
+      h('label',{style:{display:'block'}},h('div',{style:{display:'flex',justifyContent:'space-between',fontSize:15,fontWeight:650}},'Dim the page',h('span',{style:{fontSize:12.5,color:T.sub,fontWeight:600}},prefs.dim?Math.round(prefs.dim*100)+'%':'Off')),
+        h('input',{type:'range',min:0,max:.5,step:.05,value:prefs.dim,onChange:e=>setPref({dim:+e.target.value}),'aria-label':'Dim the page',style:{width:'100%',marginTop:6,accentColor:T.accent}})),
+      h('button',{onClick:()=>{vib(5);openOutside(eenaduEditionUrl(ed,p.date))},className:'act95',style:{height:40,borderRadius:R(12),background:A(T.fg,.07),color:T.fg,fontSize:13.5,fontWeight:700}},'Open the official e-paper ›')):null,
+    /* all pages */
+    grid?h('div',{onTouchStart:stop,onClick:stop,style:{position:'absolute',inset:0,background:T.bg,display:'flex',flexDirection:'column',animation:'insta-news-fade .18s ease'}},
+      h('div',{style:{display:'flex',alignItems:'center',padding:'calc(8px + env(safe-area-inset-top)) 12px 8px 16px',borderBottom:'1px solid '+T.hair}},
+        h('div',{style:{flex:1,fontSize:17,fontWeight:800}},'All pages',h('span',{style:{fontSize:13,color:T.sub,fontWeight:600,marginLeft:8}},n+' · '+EDS[ed].name)),
+        rb('Close',Icons.x(18),()=>setGrid(false))),
+      h('div',{className:'sy',style:{flex:1,overflowY:'auto',padding:'14px 14px calc(20px + env(safe-area-inset-bottom))',display:'grid',gridTemplateColumns:'repeat('+(vp.w>=700?5:3)+', minmax(0,1fr))',gap:'14px 12px',alignContent:'start'}},
+        pages.map((x,i)=>{const on=sheetOf(cur).indexOf(i)>-1;return h('button',{key:x.no,onClick:()=>{vib(5);setGrid(false);goTo(i)},'aria-label':'Page '+(+x.no),style:{textAlign:'center',color:on?T.accent:T.sub,fontSize:12,fontWeight:750}},
+          h('img',{src:x.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',style:{width:'100%',aspectRatio:String(aspect),objectFit:'cover',display:'block',borderRadius:4,background:'#fff',boxShadow:'0 2px 10px rgba(0,0,0,.18)',outline:on?'3px solid '+T.accent:'none',outlineOffset:2,marginBottom:5}}),+x.no)}))):null),document.body);
+}
+
 function Paper({T,ed,setEd,ctx}){
   const st=useStore();const p=st.paper[ed]||{};
   const ref=useRef(null);const hgt=useFill(ref,92);const [pg,setPg]=useState(0);
   useEffect(()=>{loadPaper(ed);setPg(0);if(ref.current)ref.current.scrollLeft=0},[ed]);
   const go=i=>{const el=ref.current;if(el)el.scrollTo({left:i*el.clientWidth,behavior:'smooth'})};
+  const [rd,setRd]=useState(null);
   const pages=p.pages||[];
   return h('div',{style:{padding:'0 16px'}},
     h('div',{style:{display:'flex',gap:10,alignItems:'center',marginBottom:10}},
@@ -804,12 +1044,13 @@ function Paper({T,ed,setEd,ctx}){
       p.loading&&!pages.length?h('div',{style:{margin:'auto',color:T.sub,fontSize:14}},'Opening today’s paper…'):
       p.err?h('div',{style:{margin:'auto',color:T.sub,fontSize:14,padding:20,textAlign:'center'}},p.err):
       pages.map((x,i)=>h('div',{key:x.no,style:{flex:'0 0 100%',scrollSnapAlign:'center',display:'flex',alignItems:'center',justifyContent:'center',padding:6,boxSizing:'border-box'}},
-        Math.abs(i-pg)<=1?h('img',{src:x.img,alt:'Page '+x.no,referrerPolicy:'no-referrer',onClick:()=>{vib(5);openOutside(eenaduEditionUrl(ed,p.date))},
+        Math.abs(i-pg)<=1?h('img',{src:x.img,alt:'Page '+x.no,referrerPolicy:'no-referrer',onClick:()=>{vib(5);setRd(i)},
           style:{maxWidth:'100%',maxHeight:'100%',objectFit:'contain',borderRadius:4,boxShadow:'0 4px 18px rgba(0,0,0,.3)',background:'#fff',cursor:'zoom-in'}}):null))),
     pages.length?h('div',{style:{display:'flex',gap:8,overflowX:'auto',padding:'10px 0 2px'},className:'sy'},
       pages.map((x,i)=>h('button',{key:x.no,onClick:()=>go(i),style:{flexShrink:0,textAlign:'center',fontSize:10,fontWeight:700,color:i===pg?T.accent:T.sub}},
         h('img',{src:x.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',style:{width:40,height:62,objectFit:'cover',display:'block',borderRadius:3,marginBottom:3,border:'2px solid '+(i===pg?T.accent:'transparent'),opacity:i===pg?1:.75}}),+x.no))):null,
-    h('div',{style:{fontSize:11.5,color:T.sub,textAlign:'center',marginTop:6}},pages.length?'Page '+(pages[pg]?+pages[pg].no:1)+' of '+pages.length+' · '+(p.date||'')+' · tap a page to read the full e-paper':''));
+    h('div',{style:{fontSize:11.5,color:T.sub,textAlign:'center',marginTop:6}},pages.length?'Page '+(pages[pg]?+pages[pg].no:1)+' of '+pages.length+' · '+(p.date||'')+' · tap a page to zoom and read':''),
+    rd!=null&&pages.length?h(PaperReader,{T,ed,p,start:rd,onClose:i=>{setRd(null);if(i!=null&&i!==pg)requestAnimationFrame(()=>{const el=ref.current;if(el)el.scrollLeft=i*el.clientWidth})}}):null);
 }
 
 /* ============================== Your papers (Topics tab) ============================== */
@@ -1012,7 +1253,7 @@ function Widget({T,w,ctx}){
 }
 
 try{if(!document.getElementById('insta-news-css')){const st=document.createElement('style');st.id='insta-news-css';
-  st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}@keyframes insta-news-in{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}';document.head.appendChild(st);
+  st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}@keyframes insta-news-in{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}@keyframes insta-news-fade{from{opacity:0}to{opacity:1}}';document.head.appendChild(st);
   /* one Telugu face everywhere (phones fall back to their own until it arrives) */
   const ln=document.createElement('link');ln.rel='stylesheet';ln.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700;800&display=swap';document.head.appendChild(ln)}}catch(e){}
 window.InstaNews={NewsScreen,Widget,W_BGS,refresh,topStories,openStory,useStore,_st:()=>store.st,_parse:parseList,_article:parseArticle,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
