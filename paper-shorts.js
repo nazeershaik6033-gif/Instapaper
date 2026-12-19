@@ -264,17 +264,28 @@ function viaProxies(){
 
 /* ---------- article page (summary when a list had none, and the full story) ---------- */
 const artCache={};
-async function getArticle(s){
-  if(artCache[s.id])return artCache[s.id];
-  let html=await fetchRawAcross(s.url,t=>t.indexOf('og:title')>-1||t.indexOf('<p')>-1,20000);
-  const meta=k=>unent((html.match(new RegExp('<meta (?:property|name)="og:'+k+'" content="([^"]*)"'))||[])[1]||'');
-  const a0={desc:meta('description'),img:meta('image')};
-  /* the article body only, where the site marks it */
-  const k=html.search(/articlebodycontent|class="storycontent|id="parentStoryContainer|itemprop="articleBody"/);
-  if(k>-1)html=html.slice(k,k+80000);
-  const paras=[];const re=/<p[^>]*>([\s\S]*?)<\/p>/gi;let m;
-  while((m=re.exec(html))){const t=clean(m[1]);if(t.length>(s.paper==='ee'?30:60)&&!/^గమనిక|For digital advertisements|Contact\s*:|^Published|^Updated|subscribe|^Also read|^Read more|copyright/i.test(t)&&paras.indexOf(t)<0)paras.push(t)}
-  const a={desc:a0.desc,img:a0.img,paras};
+const JUNK=/^గమనిక|For digital advertisements|Contact\s*:|^Published|^Updated|subscribe|^Also read|^Read more|copyright|^Advertisement|^Sign in|^Log ?in/i;
+async function getArticle(s,force){
+  if(!force&&artCache[s.id])return artCache[s.id];
+  const min=pk(s)==='ee'?30:60;let a={desc:'',img:'',paras:[]};
+  /* 1) the paper's own page (your feed proxy, else the public pool) */
+  try{
+    let html=await fetchRawAcross(s.url,t=>t.indexOf('og:title')>-1||t.indexOf('<p')>-1,20000);
+    const meta=k=>unent((html.match(new RegExp('<meta (?:property|name)="og:'+k+'" content="([^"]*)"'))||[])[1]||'');
+    a.desc=meta('description');a.img=meta('image');
+    /* the article body only, where the site marks it */
+    const k=html.search(/articlebodycontent|class="storycontent|id="parentStoryContainer|itemprop="articleBody"/);
+    if(k>-1)html=html.slice(k,k+80000);
+    const re=/<p[^>]*>([\s\S]*?)<\/p>/gi;let m;
+    while((m=re.exec(html))){const t=clean(m[1]);if(t.length>min&&!JUNK.test(t)&&a.paras.indexOf(t)<0)a.paras.push(t)}
+  }catch(e){}
+  /* 2) the reader service the app uses for articles (it reads the page for you) */
+  if(!a.paras.length&&typeof fetchViaJina==='function'){
+    try{const r=await fetchViaJina(s.url);
+      const ps=String(r.text||'').split(/\n{2,}/).map(t=>t.replace(/\s+/g,' ').trim()).filter(t=>t.length>min&&!JUNK.test(t)&&!/^!\[|^\[.*\]\(.*\)$/.test(t));
+      a.paras=ps.filter((t,i)=>ps.indexOf(t)===i).slice(0,80);if(!a.img)a.img=r.image||''}catch(e){}
+  }
+  if(!a.paras.length)throw new Error('no text');
   artCache[s.id]=a;return a;
 }
 
@@ -459,26 +470,69 @@ function speak(text,lang){
 }
 
 /* ============================== full story ============================== */
+/* ---------- a full screen above everything (header and tab bar included) ----------
+   ‹ Back closes it, so does a swipe in from the left edge and the phone's own back gesture. */
+const OV={n:0,stack:[],skip:0,cur:false};
+/* runs before any screen's own listener: marks the history step our own Back button caused, so it closes nothing else */
+try{window.addEventListener('popstate',()=>{OV.cur=OV.skip>0;if(OV.cur)OV.skip--})}catch(e){}
+function Overlay({T,label,title,sub,onClose,right,children}){
+  const [dx,setDx]=useState(0);const touch=useRef(null);const closing=useRef(false);
+  const close=()=>{if(closing.current)return;closing.current=true;onClose()};
+  /* one history entry per open screen; the phone's back closes only the top one */
+  useEffect(()=>{
+    const id=++OV.n;let pushed=false;try{history.pushState({newsOverlay:id},'');pushed=true}catch(e){}
+    OV.stack.push(id);
+    const pop=()=>{if(OV.cur)return;if(OV.stack[OV.stack.length-1]!==id)return;pushed=false;close()};
+    window.addEventListener('popstate',pop);
+    return()=>{window.removeEventListener('popstate',pop);OV.stack=OV.stack.filter(x=>x!==id);
+      if(pushed){OV.skip++;try{history.back()}catch(e){OV.skip--}}};
+  },[]);
+  const back=()=>{vib(5);close()};
+  const onTS=e=>{const t=e.touches[0];touch.current=t.clientX<32?{x:t.clientX,y:t.clientY}:null};
+  const onTM=e=>{if(!touch.current)return;const t=e.touches[0];const d=t.clientX-touch.current.x;if(Math.abs(t.clientY-touch.current.y)>60&&d<40){touch.current=null;setDx(0);return}setDx(Math.max(0,d))};
+  const onTE=()=>{if(!touch.current)return;touch.current=null;if(dx>90)back();else setDx(0)};
+  return ReactDOM.createPortal(h('div',{role:'dialog','aria-label':label,'data-news-ov':1,onTouchStart:onTS,onTouchMove:onTM,onTouchEnd:onTE,
+      style:{position:'fixed',inset:0,zIndex:1150,background:T.bg,color:T.fg,display:'flex',flexDirection:'column',transform:dx?'translateX('+dx+'px)':'none',
+        transition:dx?'none':'transform .2s ease',boxShadow:dx?'-12px 0 30px rgba(0,0,0,.25)':'none',animation:'insta-news-in .22s ease'}},
+    h('div',{style:{display:'flex',alignItems:'center',gap:6,padding:'calc(6px + env(safe-area-inset-top)) 8px 8px 4px',borderBottom:'1px solid '+T.hair,background:T.bar||T.bg,flexShrink:0}},
+      h('button',{onClick:back,'aria-label':'Back',className:'act90',style:{display:'flex',alignItems:'center',gap:2,padding:'8px 10px 8px 6px',color:T.accent,fontSize:16.5,fontWeight:650,flexShrink:0}},
+        h('span',{style:{display:'flex'}},Icons.back(22)),'Back'),
+      h('div',{style:{flex:1,minWidth:0,textAlign:'center'}},
+        title?h('div',{style:{fontSize:14.5,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},title):null,
+        sub?h('div',{style:{fontSize:11.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},sub):null),
+      h('div',{style:{display:'flex',alignItems:'center',gap:2,flexShrink:0,minWidth:64,justifyContent:'flex-end'}},right)),
+    h('div',{className:'sy',style:{flex:1,overflowY:'auto',WebkitOverflowScrolling:'touch',paddingBottom:'calc(30px + env(safe-area-inset-bottom))'}},children)),document.body);
+}
+const iconBtn=(T,icon,label,fn,spin)=>h('button',{onClick:fn,'aria-label':label,title:label,className:'act90',
+  style:{width:38,height:38,borderRadius:19,display:'flex',alignItems:'center',justifyContent:'center',color:T.fg,animation:spin?'insta-news-spin 1s linear infinite':'none'}},icon);
 function StorySheet({T,s,onClose,ctx}){
-  const [a,setA]=useState(artCache[s.id]||null),[err,setErr]=useState('');
+  const [a,setA]=useState(artCache[s.id]||null),[state,setState]=useState(artCache[s.id]?'ok':'loading');
   const [en,setEn]=useState(null),[busy,setBusy]=useState(false);
-  useEffect(()=>{if(!a)getArticle(s).then(setA).catch(()=>setErr('Couldn’t load the story.'))},[s.id]);
+  const load=force=>{setState('loading');getArticle(s,force).then(x=>{setA(x);setState('ok')}).catch(()=>setState(a?'ok':'fail'))};
+  useEffect(()=>{if(!a)load(false)},[s.id]);
   const toEn=async()=>{if(!a||busy)return;setBusy(true);try{setEn(await googleTranslate(a.paras.join('\n\n'),otherLang(s)))}catch(e){ctx.toast&&ctx.toast('Translation failed')}setBusy(false)};
-  return h('div',{role:'dialog','aria-label':'Full story',style:{position:'fixed',inset:0,zIndex:80,background:T.bg,display:'flex',flexDirection:'column'}},
-    h('div',{style:{display:'flex',alignItems:'center',gap:8,padding:'calc(8px + env(safe-area-inset-top)) 12px 8px',borderBottom:'1px solid '+T.hair}},
-      h('button',{onClick:onClose,'aria-label':'Close',className:'act90',style:{width:36,height:36,borderRadius:18,background:T.card,color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(17)),
-      h('div',{style:{flex:1,fontSize:13,color:T.sub,fontWeight:600}},whereLabel(s)),
-      h('button',{onClick:toEn,className:'act95',style:{fontSize:13,fontWeight:700,color:T.accent,padding:'6px 8px'}},busy?'Translating…':en?'Original':otherLang(s)),
-      h('button',{onClick:()=>ctx.openUrl&&ctx.openUrl(s.url),'aria-label':'Open on eenadu.net',className:'act90',style:{color:T.fg,display:'flex',padding:6}},Icons.external(19))),
-    h('div',{className:'sy',style:{flex:1,overflowY:'auto',padding:'0 0 calc(30px + env(safe-area-inset-bottom))'}},
-      h(Img,{src:(a&&a.img)||(pk(s)==='ee'?bigImg(s):s.img),fallback:s.img,tint:TOPIC_COL[s.topic],style:{width:'100%',height:220}}),
-      h('div',{style:{padding:'16px 18px 0'}},
-        h(TopicTag,{s}),
-        h('h1',{style:{fontFamily:fontFor(s.title),fontSize:24,fontWeight:800,lineHeight:1.36,margin:'8px 0 0',color:T.fg}},s.title),
-        enOf(s)?h('div',{style:{fontSize:16,fontWeight:600,color:T.sub,marginTop:4}},enOf(s).t):null,
-        err?h('p',{style:{color:T.sub,marginTop:16}},err):!a?h('p',{style:{color:T.sub,marginTop:16}},'Loading the story…'):
-        en?h('div',{style:{marginTop:14}},en.split(/\n\n+/).map((t,i)=>h('p',{key:i,style:{fontSize:16.5,lineHeight:1.62,color:T.fg,margin:'0 0 12px'}},t))):
-        h('div',{style:{marginTop:14}},a.paras.map((t,i)=>h('p',{key:i,style:{fontFamily:fontFor(t),fontSize:17,fontWeight:i===0&&t.length<140&&pk(s)==='ee'?650:400,lineHeight:1.72,color:T.fg,margin:'0 0 12px'}},t))))));
+  const site=PAPERS[pk(s)].name;const summary=s.desc||(a&&a.desc)||'';
+  const right=h(Fragment,null,
+    a?h('button',{onClick:()=>{vib(4);en?setEn(null):toEn()},className:'act95',style:{fontSize:13,fontWeight:700,color:T.accent,padding:'6px 6px'}},busy?'…':en?'Original':otherLang(s)==='English'?'EN':'తె'):null,
+    iconBtn(T,Icons.refresh(18),'Reload the story',()=>{vib(5);setEn(null);load(true)},state==='loading'),
+    iconBtn(T,Icons.external(18),'Open on '+site,()=>openOutside(s.url)));
+  return h(Overlay,{T,label:'Full story',title:site,sub:whereLabel(s),onClose,right},
+    h(Img,{src:(a&&a.img)||(pk(s)==='ee'?bigImg(s):s.img),fallback:s.img,tint:TOPIC_COL[s.topic],style:{width:'100%',height:210}}),
+    h('div',{style:{padding:'16px 18px 0'}},
+      h(TopicTag,{s}),
+      h('h1',{style:{fontFamily:fontFor(s.title),fontSize:24,fontWeight:800,lineHeight:1.36,margin:'8px 0 0',color:T.fg}},s.title),
+      enOf(s)&&enOf(s).t?h('div',{style:{fontFamily:fontFor(enOf(s).t),fontSize:16,fontWeight:600,color:T.sub,marginTop:4}},enOf(s).t):null,
+      state==='loading'&&!a?h('p',{style:{color:T.sub,marginTop:16}},'Loading the story…'):
+      state==='fail'?h('div',{style:{marginTop:14}},
+        summary?h('p',{style:{fontFamily:fontFor(summary),fontSize:17,lineHeight:1.65,color:T.fg,margin:'0 0 14px'}},summary):null,
+        h('div',{style:{background:T.card,borderRadius:R(14),padding:'14px',fontSize:13.5,color:T.sub,lineHeight:1.5}},
+          site+' didn’t send the full text right now.',
+          h('div',{style:{display:'flex',gap:8,marginTop:12}},
+            h('button',{onClick:()=>{vib(5);load(true)},className:'act95',style:{flex:1,padding:'10px',borderRadius:R(10),background:A(T.fg,.07),color:T.fg,fontWeight:750,fontSize:14}},'Try again'),
+            h('button',{onClick:()=>openOutside(s.url),className:'act95',style:{flex:1.4,padding:'10px',borderRadius:R(10),background:T.accent,color:T.onAccent||'#fff',fontWeight:750,fontSize:14}},'Read on '+site+' ›')))):
+      en?h('div',{style:{marginTop:14}},en.split(/\n\n+/).map((t,i)=>h('p',{key:i,style:{fontFamily:fontFor(t),fontSize:16.5,lineHeight:1.62,color:T.fg,margin:'0 0 12px'}},t))):
+      h('div',{style:{marginTop:14}},a.paras.map((t,i)=>h('p',{key:i,style:{fontFamily:fontFor(t),fontSize:17,fontWeight:i===0&&t.length<140&&pk(s)==='ee'?650:400,lineHeight:1.72,color:T.fg,margin:'0 0 12px'}},t)),
+        h('button',{onClick:()=>openOutside(s.url),className:'act95',style:{marginTop:6,fontSize:13.5,fontWeight:700,color:T.accent}},'Read on '+site+' ›'))));
 }
 
 function useFill(ref,reserve){
@@ -650,12 +704,9 @@ function Compare({T,S,e,prefs,onClose,onOpen}){
       m.desc?h('div',{style:{fontFamily:fontFor(m.desc),fontSize:13,lineHeight:1.5,color:T.sub,marginTop:5,display:'-webkit-box',WebkitLineClamp:3,WebkitBoxOrient:'vertical',overflow:'hidden'}},m.desc):null,
       list.length>1?h('div',{style:{marginTop:8,display:'flex',flexDirection:'column',gap:4}},list.slice(1,5).map(x=>h('button',{key:x.id,onClick:()=>onOpen(x),style:{textAlign:'left',fontFamily:fontFor(x.title),fontSize:12,fontWeight:600,color:A(T.fg,.75),
         background:A(T.fg,.05),borderRadius:7,padding:'4px 8px'}},'+ '+x.title))):null)};
-  return h('div',{role:'dialog','aria-label':'Compare',style:{position:'fixed',inset:0,zIndex:80,background:T.bg,display:'flex',flexDirection:'column'}},
-    h('div',{style:{display:'flex',alignItems:'center',gap:10,padding:'calc(8px + env(safe-area-inset-top)) 14px 10px',borderBottom:'1px solid '+T.hair}},
-      h('button',{onClick:onClose,'aria-label':'Close',className:'act90',style:{width:36,height:36,borderRadius:18,background:T.card,color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(17)),
-      h('div',{style:{flex:1,minWidth:0}},h('div',{style:{fontSize:16,fontWeight:800}},e.c?'Same story, '+e.c.papers.length+' papers':'Only in '+PAPERS[pk(e.s)].name),
-        h('div',{style:{fontSize:11.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},(enOf(e.s)&&pk(e.s)==='ee'?enOf(e.s).t:e.s.title)))),
-    h('div',{className:'sy',style:{flex:1,overflowY:'auto',paddingBottom:'calc(30px + env(safe-area-inset-bottom))'}},
+  return h(Overlay,{T,label:'Compare',onClose,title:e.c?'Same story, '+e.c.papers.length+' papers':'Only in '+PAPERS[pk(e.s)].name,
+      sub:(enOf(e.s)&&pk(e.s)==='ee'&&enOf(e.s).t?enOf(e.s).t:e.s.title)},
+    h('div',null,
       timeline.length>1?h(Fragment,null,
         h('div',{style:{margin:'12px 16px 6px',fontSize:11,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:.5}},'Who reported when'),
         h('div',{className:'sy',style:{display:'flex',gap:6,overflowX:'auto',padding:'0 16px'}},timeline.map(({m,t},i)=>h('span',{key:m.id,style:{flexShrink:0,display:'flex',alignItems:'center',gap:5,fontSize:11.5,fontWeight:700,
@@ -892,7 +943,7 @@ function Widget({T,w,ctx,Card}){
 }
 
 try{if(!document.getElementById('insta-news-css')){const st=document.createElement('style');st.id='insta-news-css';
-  st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}';document.head.appendChild(st);
+  st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}@keyframes insta-news-in{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}';document.head.appendChild(st);
   /* one Telugu face everywhere (phones fall back to their own until it arrives) */
   const ln=document.createElement('link');ln.rel='stylesheet';ln.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700;800&display=swap';document.head.appendChild(ln)}}catch(e){}
 window.InstaNews={NewsScreen,Widget,refresh,topStories,openStory,useStore,_st:()=>store.st,_parse:parseList,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
