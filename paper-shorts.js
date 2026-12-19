@@ -807,8 +807,23 @@ const RD_KEY='insta_news_reader_v1',RD_POS='insta_news_reader_pos';
 const RD_DEF={turn:'curl',crisp:true,sepia:false,dim:0};
 const hiOf=pg=>{const m=(pg&&pg.more)||{};const ks=Object.keys(m);if(!ks.length)return'';const k=ks.find(x=>/x+high|super|ultra|large|hd|org/i.test(x))||ks[0];return m[k]};
 const reducedMotion=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
+/* when the job lists no bigger size, try the usual names next to the medium picture (…_mr.jpg → …_hr.jpg, …);
+   one counts only if it really is bigger, and the first name that works is used for every page after it */
+const HI_SFX=['_hr','_xhr','_hd','_or','_org'];let hiSfx=null,mrW=0;
+const hiCands=pg=>{const u=(pg&&pg.img)||'';if(!/_mr\.\w+$/i.test(u))return[];return(hiSfx?[hiSfx]:HI_SFX).map(x=>u.replace(/_mr(\.\w+)$/i,x+'$1'))};
+function useHiUrl(pg,want){
+  const explicit=hiOf(pg);const [u,setU]=useState('');
+  useEffect(()=>{if(!want||explicit||hiSfx==='')return;let live=true;const cs=hiCands(pg);
+    const tryAt=i=>{if(!live)return;if(i>=cs.length){if(hiSfx==null&&cs.length)hiSfx='';return}const c=cs[i];
+      if(imgOk[c]===1){setU(c);return}if(imgOk[c]===0)return tryAt(i+1);
+      const im=new Image();im.referrerPolicy='no-referrer';
+      im.onload=()=>{if(im.naturalWidth>(mrW||1000)*1.25){imgOk[c]=1;const m=c.match(/(_[a-z]+)\.\w+$/i);if(m)hiSfx=m[1];if(live)setU(c)}else{imgOk[c]=0;tryAt(i+1)}};
+      im.onerror=()=>{imgOk[c]=0;tryAt(i+1)};im.src=c};
+    tryAt(0);return()=>{live=false}},[pg&&pg.img,want,explicit]);
+  return explicit||u;
+}
 function PageImg({pg,hi,w,hgt}){
-  const hu=hiOf(pg);const mr=useLoaded(pg&&pg.img?[pg.img]:[]);const hx=useLoaded(hi&&hu?[hu]:[]);
+  const hu=useHiUrl(pg,hi);const mr=useLoaded(pg&&pg.img?[pg.img]:[]);const hx=useLoaded(hi&&hu?[hu]:[]);
   const src=hx||mr;
   return h('div',{style:{position:'relative',width:w,height:hgt,flexShrink:0,background:'#fff',
       backgroundImage:pg&&pg.thumb?'url("'+pg.thumb.replace(/"/g,'%22')+'")':'none',backgroundSize:'100% 100%'}},
@@ -840,7 +855,7 @@ function PaperReader({T,ed,p,start,onClose}){
   useEffect(()=>{const all=lsGet(RD_POS,{})||{};delete all[posKey];const ks=Object.keys(all).slice(-9);const o={};ks.forEach(k=>{o[k]=all[k]});o[posKey]=idx;lsSet(RD_POS,o)},[idx]);
   /* the page's shape, from its picture */
   const [aspect,setAspect]=useState(.64);
-  useEffect(()=>{const u=pages[0]&&pages[0].img;if(!u)return;const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{if(im.naturalWidth)setAspect(im.naturalWidth/im.naturalHeight)};im.src=u},[pages[0]&&pages[0].img]);
+  useEffect(()=>{const u=pages[0]&&pages[0].img;if(!u)return;const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{if(im.naturalWidth){mrW=im.naturalWidth;setAspect(im.naturalWidth/im.naturalHeight)}};im.src=u},[pages[0]&&pages[0].img]);
   /* the neighbours' pictures, ready before you turn */
   useEffect(()=>{[nextOf(cur),prevOf(cur)].forEach(s=>{if(s<0||s>=n)return;sheetOf(s).forEach(i=>{const u=pages[i]&&pages[i].img;if(u&&imgOk[u]==null){const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{imgOk[u]=1};im.src=u}})})},[cur,n,spread]);
   const base=k=>{const a=aspect*k;const bw=Math.min(vp.w,vp.h*a);return{bw,bh:bw/a}};
@@ -942,7 +957,7 @@ function PaperReader({T,ed,p,start,onClose}){
   const ease=anim=>anim?'transform '+dur+'ms cubic-bezier(.3,.6,.2,1), opacity '+dur+'ms ease':'none';
   const sheetBox=(s,z,extra,kids)=>{const ids=sheetOf(s),b=base(ids.length);
     return h('div',{key:'sheet'+s,style:Object.assign({position:'absolute',left:0,top:0,width:b.bw*z,height:b.bh*z,display:'flex',filter},extra)},
-      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:s===cur&&(v.zc>1.3||imgOk[hiOf(pages[i])]===1),w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
+      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:s===cur&&(v.zc>1.3||imgOk[hiOf(pages[i])]===1||(hiSfx&&imgOk[hiCands(pages[i])[0]]===1)),w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
   const fitPos=s=>{const b=base(sheetOf(s).length);return{x:(vp.w-b.bw)/2,y:(vp.h-b.bh)/2}};
   const shadow='0 8px 34px rgba(0,0,0,'+(dark?.55:.28)+')';
   let layers;
@@ -1104,7 +1119,7 @@ function NewsScreen({T,S,ctx}){
   useEffect(()=>{markSeen();return markSeen},[]);
   const [tab,setTab]=useState(()=>{try{return sessionStorage.getItem('insta_news_tab')||'shorts'}catch(x){return'shorts'}});
   const [quick,setQuickS]=useState(()=>{try{return sessionStorage.getItem('insta_news_quick')||null}catch(x){return null}});
-  const [open,setOpenS]=useState(null),[story,setStory]=useState(null),[cmp,setCmp]=useState(null),[ed,setEd]=useState('hyd');
+  const [open,setOpenS]=useState(null),[story,setStory]=useState(null),[cmp,setCmp]=useState(null),[ed,setEd]=useState(()=>{try{const v=sessionStorage.getItem('insta_news_ed');sessionStorage.removeItem('insta_news_ed');return v==='ap'?'ap':'hyd'}catch(x){return'hyd'}});
   const pickTab=t=>{setTab(t);try{sessionStorage.setItem('insta_news_tab',t)}catch(x){}};
   const setQuick=q=>{setQuickS(q);try{if(q)sessionStorage.setItem('insta_news_quick',q);else sessionStorage.removeItem('insta_news_quick')}catch(x){}};
   useEffect(()=>{refresh(false)},[]);
@@ -1158,16 +1173,19 @@ function EPaperLink({T,k,ctx}){
 }
 
 /* ============================== Home widget ============================== */
-/* "Newspaper" on Home: the day's top stories across your papers as a numbered list. Each row has two lines of
-   headline in your language (తె · EN · Both, the same setting as the tab), a thumbnail box of fixed size (the photo
-   fades in, nothing moves), which papers ran it, and a dot if it is new since you last left the Newspaper tab.
-   S · M · L = 1 · 3 · 5 stories, at most two per topic. Background (⚙ in Edit Home): Newsprint · Ink blue · Photo masthead · Plain. */
+/* "Newspaper" on Home: slides you swipe (or pick with the tabs above them): today's e-paper (its front page; tap to
+   read it in Paper), then Eenadu, Business Standard and The Hindu, each its top stories as a numbered list (tap one:
+   that story; "All … stories": that paper in Shorts). A row has two lines of headline in your language (తె · EN ·
+   Both, shared with the tab), a thumbnail box of fixed size (the photo fades in, nothing moves), the other papers
+   that ran it, and a dot if it is new since you last left the Newspaper tab. S · M · L = 1 · 3 · 4 stories a slide,
+   at most two per topic; it keeps the slide you left it on. Background (⚙ in Edit Home): Newsprint · Ink blue ·
+   Photo masthead · Plain. */
 const SEEN_KEY='insta_news_seen_v1';
 function markSeen(){const st=store.st;const ids=[].concat(st.stories||[],st.th||[],st.bs||[]).map(s=>String(s.id));if(ids.length)lsSet(SEEN_KEY,{at:Date.now(),ids})}
 const ageLabel=s=>{if(s.ts){const m=Math.max(1,Math.round((Date.now()-s.ts)/MIN));return m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d'}
   return s.front?'Front page':s.print?'In print':s.time||''};
-function widgetPicks(st,p,n){
-  const all=entriesFor(st,Object.assign({},p,{paper:'all',order:'trend'}));
+function widgetPicks(st,p,n,paper){
+  const all=entriesFor(st,Object.assign({},p,{paper:paper||'all',order:'trend'}));
   const per={},out=[],rest=[];
   for(const e of all){if(out.length>=n)break;const t=e.s.topic||'';if((per[t]||0)<2){per[t]=(per[t]||0)+1;out.push(e)}else rest.push(e)}
   return out.concat(rest).slice(0,n);
@@ -1182,58 +1200,109 @@ function widgetBg(T,k){
 const LANGS=[['te','తె'],['en','EN'],['both','Both']];
 const clamp2={display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'};
 const ellip={whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'};
+/* the slides: today's e-paper, then one per paper you read (Eenadu, Business Standard, The Hindu) */
+const SLIDE_KEY='insta_news_wslide_';
+const SLIDE_ORDER=['paper','ee','bs','th'];
+const SLIDE_NAME={paper:'E-paper',ee:'Eenadu',bs:'Business Standard',th:'The Hindu'};
+function EpaperSlide({T,ed,setEd,size,onOpen,chip}){
+  const st=useStore();const p=(st.paper||{})[ed]||{};const pages=p.pages||[];const pg=pages[0];
+  useEffect(()=>{loadPaper(ed)},[ed]);
+  const src=useLoaded(pg?[pg.img,pg.thumb].filter(Boolean):[]);
+  const sub=[EDS[ed].name,p.date||'',pages.length?pages.length+' pages':''].filter(Boolean).join(' · ');
+  const edPick=h('div',{role:'group','aria-label':'Edition',style:{display:'flex',padding:2,borderRadius:R(13),background:chip,alignSelf:'flex-start'}},
+    [['hyd','Hyderabad'],['ap','Andhra']].map(([k,l])=>h('button',{key:k,'aria-pressed':ed===k,onClick:e=>{e.stopPropagation();vib(4);setEd(k)},
+      style:{height:28,padding:'0 10px',borderRadius:R(11),fontSize:12,fontWeight:750,background:ed===k?T.fg:'transparent',color:ed===k?T.bg:T.sub}},l)));
+  const pic=(w,hh)=>h('button',{onClick:()=>onOpen(ed),'aria-label':'Open today’s '+EDS[ed].name+' e-paper',className:'act97',
+      style:{position:'relative',width:w,height:hh,flexShrink:0,borderRadius:R(6),overflow:'hidden',background:'#fff',boxShadow:'0 4px 14px rgba(0,0,0,.22)'}},
+    src?h('img',{src,alt:'',referrerPolicy:'no-referrer',draggable:false,style:{position:'absolute',inset:0,width:'100%',height:'100%',objectFit:'cover',objectPosition:'top center'}})
+      :h('span',{style:{position:'absolute',inset:0,display:'flex',alignItems:'center',justifyContent:'center',color:'#999',fontSize:11,padding:6,textAlign:'center'}},p.err?'Not available now':'Opening…'));
+  if(size==='s')return h('button',{onClick:()=>onOpen(ed),className:'act98',style:{display:'flex',alignItems:'center',gap:10,width:'100%',textAlign:'left',color:T.fg}},
+    pic(30,46),h('span',{style:{flex:1,minWidth:0}},h('span',{style:Object.assign({display:'block',fontSize:11,fontWeight:700,color:T.sub},ellip)},'E-paper · '+(p.date||'today')),
+      h('span',{style:Object.assign({display:'block',fontSize:15,fontWeight:750,marginTop:2},ellip)},EDS[ed].name+(pages.length?' · '+pages.length+' pages':''))));
+  const big=size==='l';
+  const more=big&&pages.length>1?h('div',{style:{display:'flex',gap:8,marginTop:12}},
+    pages.slice(1,6).map(x=>h('button',{key:x.no,onClick:()=>onOpen(ed),'aria-label':'Page '+(+x.no),className:'act95',style:{flex:1,minWidth:0,textAlign:'center',fontSize:10.5,fontWeight:700,color:T.sub}},
+      h('img',{src:x.thumb,alt:'',loading:'lazy',referrerPolicy:'no-referrer',draggable:false,style:{display:'block',width:'100%',aspectRatio:'0.64',objectFit:'cover',objectPosition:'top',borderRadius:R(4),background:'#fff',boxShadow:'0 2px 8px rgba(0,0,0,.16)',marginBottom:3}}),+x.no))):null;
+  return h('div',{style:{padding:'12px 0 4px'}},h('div',{style:{display:'flex',gap:14,alignItems:'stretch'}},
+    pic(big?168:96,big?262:150),
+    h('div',{style:{flex:1,minWidth:0,display:'flex',flexDirection:'column',gap:big?10:7}},
+      h('div',null,h('div',{style:{fontSize:big?17:15,fontWeight:800,fontFamily:"'Lora',Georgia,serif"}},'Today’s e-paper'),
+        h('div',{style:{fontSize:12,color:T.sub,marginTop:3,lineHeight:1.4}},sub)),
+      edPick,
+      big?h('div',{style:{fontSize:12,color:T.sub,lineHeight:1.45}},'Every page as printed. Pinch to zoom, swipe to turn.'):null,
+      h('button',{onClick:()=>onOpen(ed),className:'act95',style:{marginTop:'auto',height:38,borderRadius:R(12),background:T.fg,color:T.bg,fontSize:13,fontWeight:800}},'Read the paper ›'))),more);
+}
 function Widget({T,w,ctx}){
   const st=useStore();const [prefs,setPrefs]=usePrefs();
   useEffect(()=>{refresh(false)},[]);
-  const size=w.size||'l',n=size==='s'?1:size==='m'?3:5,lang=prefs.lang;
+  const size=w.size||'l',n=size==='s'?1:size==='m'?3:4,lang=prefs.lang,big=size==='l';
   const bgK=W_BGS.some(b=>b[0]===(w.cfg||{}).bg)?w.cfg.bg:'paper';
-  const picks=useMemo(()=>widgetPicks(st,prefs,5),[st.v,prefs]);
+  const slides=SLIDE_ORDER.filter(k=>k==='paper'?prefs.papers.ee:prefs.papers[k]);
+  const picks=useMemo(()=>{const o={};slides.forEach(k=>{if(k!=='paper')o[k]=widgetPicks(st,prefs,5,k)});return o},[st.v,prefs,slides.join()]);
   const seen=useMemo(()=>{const v=lsGet(SEEN_KEY,null);return v&&v.ids?{at:v.at,ids:new Set(v.ids)}:null},[st.v]);
   const isNew=e=>!!seen&&!seen.ids.has(String(e.s.id));
   const newCount=useMemo(()=>seen?entriesFor(st,Object.assign({},prefs,{paper:'all'})).filter(isNew).length:null,[st.v,prefs,seen]);
-  const shown=picks.slice(0,n);
-  useEffect(()=>{shown.forEach(e=>{if(texts(e.s,lang,'').need)wantEn(e.s,e.s.desc)})},[shown.map(e=>e.s.id).join(),lang]);
-  const open=s=>{vib(5);
-    try{sessionStorage.setItem('insta_news_tab','shorts');sessionStorage.removeItem('insta_news_quick')}catch(e){}
-    if(s){openStory(s.id);if(prefs.paper!=='all'&&prefs.paper!==pk(s))setPrefs({paper:'all'})}
-    ctx.openScope('news')};
+  const [ed,setEdS]=useState(()=>lsGet('insta_news_wed','hyd')==='ap'?'ap':'hyd');const setEd=k=>{setEdS(k);lsSet('insta_news_wed',k)};
+  /* which slide you left it on */
+  const [cur,setCur]=useState(()=>{const k=lsGet(SLIDE_KEY+w.id,'paper');return slides.indexOf(k)>-1?k:slides[0]});
+  const at=Math.max(0,slides.indexOf(cur));
+  const rail=useRef(null);
+  useLayoutEffect(()=>{const el=rail.current;if(el&&el.clientWidth)el.scrollLeft=at*el.clientWidth},[size,slides.join()]);
+  const onScroll=e=>{const el=e.currentTarget;const i=Math.round(el.scrollLeft/Math.max(1,el.clientWidth));const k=slides[i];if(k&&k!==cur){setCur(k);lsSet(SLIDE_KEY+w.id,k)}};
+  const goSlide=k=>{const el=rail.current;const i=slides.indexOf(k);if(el&&i>-1){vib(4);el.scrollTo({left:i*el.clientWidth,behavior:'smooth'})}};
+  const shownIds=slides.filter(k=>k!=='paper').map(k=>(picks[k]||[]).slice(0,n).map(e=>e.s.id).join()).join('|');
+  useEffect(()=>{slides.forEach(k=>{if(k!=='paper')(picks[k]||[]).slice(0,n).forEach(e=>{if(texts(e.s,lang,'').need)wantEn(e.s,e.s.desc)})})},[shownIds,lang]);
+  /* a tap opens that part of the Newspaper tab: the e-paper in Paper, a paper's stories (or one story) in Shorts */
+  const openPaper=ed2=>{vib(5);try{sessionStorage.setItem('insta_news_tab','paper');sessionStorage.setItem('insta_news_ed',ed2)}catch(e){}ctx.openScope('news')};
+  const openNews=(k,s)=>{vib(5);try{sessionStorage.setItem('insta_news_tab','shorts');sessionStorage.removeItem('insta_news_quick')}catch(e){}
+    if(prefs.paper!==k)setPrefs({paper:k});if(s)openStory(s.id);ctx.openScope('news')};
   const photo=bgK==='photo'&&size!=='s',bg=photo?T.card:widgetBg(T,bgK);
   const line=A(T.fg,.1),chip=A(T.fg,.07),serif=bgK==='paper'?"'Lora',Georgia,serif":undefined;
   const date=new Date().toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
   const fresh=newCount?(newCount>30?'30+':newCount)+' new since '+fmtTime(seen.at):newCount===0?'All caught up':st.at?'Updated '+fmtTime(st.at):'';
   const box=kids=>h('section',{'aria-label':'Newspaper',style:{margin:'0 16px 14px',background:bg,borderRadius:R(22),overflow:'hidden',position:'relative',color:T.fg}},kids);
-  const lead=shown[0];
-  if(!lead)return box(h('div',{style:{padding:'13px 14px 14px'}},
-    h('div',{style:{fontSize:15,fontWeight:800,fontFamily:serif}},'Newspaper'),
-    h('div',{style:{fontSize:13,color:T.sub,marginTop:6}},st.err?h(Fragment,null,'Couldn’t load today’s papers. ',h('button',{onClick:()=>refresh(true),style:{color:T.accent,fontWeight:700}},'Try again')):'Fetching today’s papers…')));
+  if(!slides.length)return box(h('div',{style:{padding:'13px 14px 14px',fontSize:13,color:T.sub}},'Turn on a paper in Newspaper › Topics.'));
+  const lead=(picks.ee||picks.bs||picks.th||[])[0];
   const txOf=e=>texts(e.s,lang,'');
   const papersOf=e=>e.c?e.c.papers:[pk(e.s)];
+  const rail1=(kids,pad)=>h('div',{ref:rail,onScroll,className:'sy',style:{display:'flex',overflowX:'auto',scrollSnapType:'x mandatory',WebkitOverflowScrolling:'touch',scrollbarWidth:'none',overscrollBehaviorX:'contain',alignItems:'flex-start'}},
+    kids.map((kid,i)=>h('div',{key:slides[i],role:'group','aria-roledescription':'slide','aria-label':SLIDE_NAME[slides[i]]+' ('+(i+1)+' of '+slides.length+')',
+      style:{flex:'0 0 100%',minWidth:0,boxSizing:'border-box',padding:pad,scrollSnapAlign:'start',scrollSnapStop:'always'}},kid)));
+  const dots=h('div',{'aria-hidden':true,style:{display:'flex',justifyContent:'center',gap:5,padding:'2px 0 10px'}},
+    slides.map((k,i)=>h('span',{key:k,style:{width:i===at?16:6,height:6,borderRadius:3,background:i===at?T.fg:A(T.fg,.2),transition:'width .2s'}})));
 
-  if(size==='s'){const tx=txOf(lead);
-    return box(h('div',{style:{display:'flex',gap:10,alignItems:'center',padding:'12px 12px 12px 14px'}},
-      h('button',{onClick:()=>open(lead.s),className:'act98',style:{flex:1,minWidth:0,textAlign:'left',color:T.fg}},
-        h('span',{style:Object.assign({display:'block',fontSize:11,fontWeight:700,color:T.sub},ellip)},['Newspaper',newCount?(newCount>30?'30+':newCount)+' new':date].join(' · ')),
-        h('span',{style:Object.assign({fontFamily:fontFor(tx.big),fontSize:15,fontWeight:750,lineHeight:hasTelugu(tx.big)?1.42:1.3,marginTop:3},clamp2)},tx.big)),
-      picks.length>1?h('button',{onClick:()=>open(null),'aria-label':'Open Newspaper',className:'act95',style:{flexShrink:0,height:32,padding:'0 11px',borderRadius:R(16),background:chip,color:T.fg,fontSize:12,fontWeight:750}},'+'+(picks.length-1)):null));
+  if(size==='s'){
+    const kids=slides.map(k=>{if(k==='paper')return h(EpaperSlide,{T,ed,setEd,size,onOpen:openPaper,chip});
+      const e=(picks[k]||[])[0];if(!e)return h('div',{style:{fontSize:13,color:T.sub,padding:'6px 0'}},SLIDE_NAME[k]+': fetching…');const tx=txOf(e);
+      return h('button',{onClick:()=>openNews(k,e.s),className:'act98',style:{display:'block',width:'100%',textAlign:'left',color:T.fg}},
+        h('span',{style:Object.assign({display:'flex',alignItems:'center',gap:5,fontSize:11,fontWeight:700,color:T.sub},ellip)},h(Mark,{k,size:14}),SLIDE_NAME[k]+' · No. 1'),
+        h('span',{style:Object.assign({fontFamily:fontFor(tx.big),fontSize:15,fontWeight:750,lineHeight:hasTelugu(tx.big)?1.42:1.3,marginTop:3},clamp2)},tx.big))});
+    return box(h(Fragment,null,rail1(kids,'12px 14px 8px'),dots));
   }
 
-  const big=size==='l';
   const pill=h('div',{role:'group','aria-label':'Headline language',style:{position:'relative',display:'flex',padding:2,borderRadius:R(15),flexShrink:0,background:photo?'rgba(0,0,0,.35)':chip}},
     LANGS.map(([k,l])=>{const on=lang===k;return h('button',{key:k,'aria-pressed':on,onClick:ev=>{ev.stopPropagation();vib(4);setPrefs({lang:k})},
       style:{height:28,padding:'0 9px',borderRadius:R(13),fontSize:k==='te'?12.5:11.5,fontWeight:750,fontFamily:k==='te'?TE_FONT:undefined,
         background:on?(photo?'#fff':T.fg):'transparent',color:on?(photo?'#000':T.bg):(photo?'rgba(255,255,255,.85)':T.sub)}},l)}));
   const head=h('div',{style:Object.assign({display:'flex',alignItems:'center',gap:9,position:'relative'},photo?{padding:'14px 14px 12px',overflow:'hidden'}:{padding:'13px 14px 0'})},
-    photo?h(Img,{src:pk(lead.s)==='ee'?bigImg(lead.s):lead.s.img,fallback:lead.s.img,tint:TOPIC_COL[lead.s.topic],style:{position:'absolute',inset:0}}):null,
+    photo&&lead?h(Img,{src:pk(lead.s)==='ee'?bigImg(lead.s):lead.s.img,fallback:lead.s.img,tint:TOPIC_COL[lead.s.topic],style:{position:'absolute',inset:0}}):null,
     photo?h('div',{style:{position:'absolute',inset:0,background:'linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.64))'}}):null,
-    h('button',{onClick:()=>open(null),className:'act98',style:{position:'relative',flex:1,minWidth:0,textAlign:'left',color:photo?'#fff':T.fg}},
+    h('button',{onClick:()=>{vib(5);try{sessionStorage.setItem('insta_news_tab','shorts')}catch(e){}ctx.openScope('news')},className:'act98',style:{position:'relative',flex:1,minWidth:0,textAlign:'left',color:photo?'#fff':T.fg}},
       h('span',{style:{display:'block',fontSize:15,fontWeight:800,fontFamily:serif}},'Newspaper'),
       h('span',{style:Object.assign({display:'block',fontSize:11.5,color:photo?'rgba(255,255,255,.85)':T.sub,marginTop:1},ellip)},[date,fresh].filter(Boolean).join(' · '))),
-    big?pill:h('span',{'aria-hidden':true,style:{position:'relative',display:'flex',color:photo?'#fff':T.sub}},Icons.chevR(15)));
+    big&&cur!=='paper'?pill:null);
   const rule=bgK==='paper'?h('div',{'aria-hidden':true,style:{margin:'9px 14px 0',borderTop:'2px solid '+T.fg,borderBottom:'1px solid '+T.fg,height:2,opacity:.8}}):null;
-  const row=(e,i)=>{const s=e.s,tx=txOf(e),ps=papersOf(e),nw=isNew(e),th=big?60:52;
-    const where=ps.length>1?ps.length+' papers':PAPERS[ps[0]].name;
-    return h('button',{key:s.id,onClick:()=>open(s),className:'act98',style:{display:'flex',gap:11,alignItems:'flex-start',width:'100%',textAlign:'left',padding:'11px 0',
-        borderTop:i===0&&rule?'none':'1px solid '+line,color:T.fg,background:'transparent'}},
+  /* the tabs: tap to jump, or swipe the slides */
+  const tabs=h('div',{role:'tablist','aria-label':'Slides',className:'sy',style:{display:'flex',gap:6,overflowX:'auto',padding:'10px 14px 0',scrollbarWidth:'none'}},
+    slides.map(k=>{const on=k===cur;return h('button',{key:k,role:'tab','aria-selected':on,onClick:()=>goSlide(k),className:'act95',
+      style:{flexShrink:0,display:'flex',alignItems:'center',gap:6,height:32,padding:'0 11px 0 5px',borderRadius:R(16),fontSize:12.5,fontWeight:750,whiteSpace:'nowrap',
+        background:on?T.fg:chip,color:on?T.bg:T.fg}},
+      k==='paper'?h('span',{style:{width:22,height:22,borderRadius:R(6),background:on?A(T.bg,.18):A(T.fg,.1),display:'flex',alignItems:'center',justifyContent:'center'}},
+        svgI(['M5 3h14v18H5z','M8 7h8','M8 11h8','M8 15h5'],14)):h(Mark,{k,size:22}),
+      k==='bs'?'Business Std':SLIDE_NAME[k])}));
+  const row=(k,e,i)=>{const s=e.s,tx=txOf(e),ps=papersOf(e),nw=isNew(e),th=big?60:52;
+    return h('button',{key:s.id,onClick:()=>openNews(k,s),className:'act98',style:{display:'flex',gap:11,alignItems:'flex-start',width:'100%',textAlign:'left',padding:'11px 0',
+        borderTop:i===0?'none':'1px solid '+line,color:T.fg,background:'transparent'}},
       h('span',{style:{width:18,flexShrink:0,textAlign:'center'}},
         h('span',{style:{display:'block',fontSize:big?17:16,fontWeight:800,color:T.sub,lineHeight:1.3}},i+1),
         nw?h('span',{title:'New',style:{display:'block',width:6,height:6,borderRadius:3,margin:'4px auto 0',background:T.accent||'#0a84ff'}}):null),
@@ -1241,15 +1310,19 @@ function Widget({T,w,ctx}){
         h('span',{style:Object.assign({fontFamily:fontFor(tx.big),fontSize:big?15:14.5,fontWeight:700,lineHeight:hasTelugu(tx.big)?1.42:1.3,color:T.fg},clamp2)},tx.big),
         big&&tx.sub?h('span',{style:Object.assign({display:'block',fontFamily:fontFor(tx.sub),fontSize:12,color:T.sub,marginTop:1},ellip)},tx.sub):null,
         h('span',{style:{display:'flex',alignItems:'center',gap:3,marginTop:6,fontSize:11,fontWeight:600,color:T.sub,minWidth:0}},
-          ps.map(k=>h(Mark,{key:k,k,size:16})),
-          h('span',{style:Object.assign({marginLeft:4,minWidth:0},ellip)},(big?[where,s.topic,ageLabel(s)]:[ageLabel(s)||where]).filter(Boolean).join(' · ')))),
+          ps.length>1?ps.map(x=>h(Mark,{key:x,k:x,size:16})):null,
+          h('span',{style:Object.assign({marginLeft:ps.length>1?4:0,minWidth:0},ellip)},(big?[ps.length>1?'In '+ps.length+' papers':'',s.topic,ageLabel(s)]:[ageLabel(s)||s.topic]).filter(Boolean).join(' · ')))),
       h(Img,{src:pk(s)==='ee'?(s.img||bigImg(s)):s.img,fallback:pk(s)==='ee'?bigImg(s):'',tint:TOPIC_COL[s.topic],
         style:{width:th,height:th,borderRadius:R(12),flexShrink:0,background:A(TOPIC_COL[s.topic]||'#4f8cff',.22)}}));
   };
-  return box(h(Fragment,null,head,rule,
-    h('div',{style:{padding:big?'4px 14px 12px':'4px 14px 6px'}},
-      shown.map(row),
-      big?h('button',{onClick:()=>open(null),className:'act97',style:{display:'flex',alignItems:'center',justifyContent:'center',width:'100%',height:40,marginTop:2,borderRadius:R(12),background:chip,color:T.fg,fontSize:13,fontWeight:750}},'Open Newspaper ›'):null)));
+  const kids=slides.map(k=>{
+    if(k==='paper')return h(EpaperSlide,{T,ed,setEd,size,onOpen:openPaper,chip});
+    const list=(picks[k]||[]).slice(0,n);
+    if(!list.length)return h('div',{style:{padding:'18px 0',fontSize:13,color:T.sub}},st.err?'Couldn’t load '+SLIDE_NAME[k]+' right now.':'Fetching '+SLIDE_NAME[k]+'…');
+    return h(Fragment,null,h('div',{style:{paddingTop:4}},list.map((e,i)=>row(k,e,i))),
+      big?h('button',{onClick:()=>openNews(k,null),className:'act97',style:{display:'flex',alignItems:'center',justifyContent:'center',gap:6,width:'100%',height:40,marginTop:2,borderRadius:R(12),background:chip,color:T.fg,fontSize:13,fontWeight:750}},
+        'All '+SLIDE_NAME[k]+' stories ›'):null)});
+  return box(h(Fragment,null,head,rule,tabs,rail1(kids,'0 14px 10px'),dots));
 }
 
 try{if(!document.getElementById('insta-news-css')){const st=document.createElement('style');st.id='insta-news-css';
