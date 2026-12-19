@@ -75,19 +75,6 @@ for (const [ed, id] of [['hyd', 3], ['ap', 2]]) tasks.push(async () => {
 });
 await pool(tasks, 6);
 
-/* bigger page pictures: the e-paper lists a medium one (…_mr.jpg); look for the usual bigger names next to it and,
-   when one is there and larger, list it for every page as `more.hd` (the reader zooms with it) */
-for (const [ed, v] of Object.entries(out.paper)) {
-  const pg = v.pages[0]; if (!pg || !/_mr\.\w+$/i.test(pg.img || '')) continue;
-  const size = async u => { try { const r = await fetch(u, { method: 'HEAD', headers: { 'User-Agent': UA } }); return r.ok ? +(r.headers.get('content-length') || 1) : -r.status; } catch (e) { return 0; } };
-  const mr = await size(pg.img); const seen = ['_mr ' + mr];
-  for (const sfx of ['_hr', '_xhr', '_hd', '_or', '_org']) {
-    const n = await size(pg.img.replace(/_mr(\.\w+)$/i, sfx + '$1')); seen.push(sfx + ' ' + n);
-    if (n > Math.max(1, mr) * 1.2) { v.pages.forEach(p => { if (/_mr\.\w+$/i.test(p.img || '')) p.more = Object.assign({}, p.more, { hd: p.img.replace(/_mr(\.\w+)$/i, sfx + '$1') }); }); break; }
-  }
-  console.log('e-paper ' + ed + ' picture sizes (bytes, or -HTTP status):', seen.join(', '));
-}
-
 out.stories = pagesOk ? JSON.parse(JSON.stringify(N._finish(map))) : [];
 out.th = JSON.parse(JSON.stringify(out.th)); out.bs = JSON.parse(JSON.stringify(out.bs));
 console.log(`eenadu pages ${pagesOk}/${N._pages.length}, stories ${out.stories.length}, the hindu ${out.th.length}, business standard ${out.bs.length}, e-paper ${Object.keys(out.paper).join('+') || 'none'}`);

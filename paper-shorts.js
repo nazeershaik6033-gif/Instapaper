@@ -754,7 +754,7 @@ async function loadPaper(ed){
     let pages=[],date='';
     for(let back=0;back<3&&!pages.length;back++){date=istDate(back);
       try{pages=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Home/GetAllpages?editionid='+EDS[ed].id+'&editiondate='+encodeURIComponent(date),isJson,20000))
-        .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution}))}catch(e){}}
+        .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution,more:p.XHighResolution?{XHighResolution:p.XHighResolution}:undefined}))}catch(e){}}
     if(!pages.length)throw new Error('no pages');
     set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),loading:false}})});persist();
   }catch(e){set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,err:typeof getFeedProxy==='function'&&getFeedProxy()?'Couldn’t load the page previews right now. Tap Read full paper above.':'Page previews need your feed proxy (Settings → Behavior → Feed proxy): Eenadu’s e-paper only answers from India. Read full paper above works without it.'}})})}
@@ -797,8 +797,8 @@ function SigninBar({T,k,readUrl,label}){
    - Zoom: pinch (1×–6×), double-tap a column (2.5×, again to fit), − / + / Fit, ctrl+wheel or + − 0 on a computer.
      When a zoom settles the page is laid out again at its new size, so the browser draws the letters afresh
      (sharp) instead of stretching a bitmap.
-   - Pictures: the thumbnail at once, then the page picture, then the sharpest size the e-paper offers (the job keeps
-     them in `more`) once you zoom in.
+   - Pictures: the thumbnail at once, then the page picture (…_mr.jpg), then the e-paper's XHighResolution one
+     (…_hr.jpg, listed in `more`) once you zoom in.
    - Turning: Curl (the page lifts at its edge and folds over the spine, following your finger) or Slide (Aa). Tap the
      left or right edge, swipe, or ← →. Zoomed in, a swipe moves the page; it turns only when you push past the edge.
    - A wide screen (phone sideways, iPad) shows two pages side by side (they slide). Pinch out past fit: all pages.
@@ -807,23 +807,8 @@ const RD_KEY='insta_news_reader_v1',RD_POS='insta_news_reader_pos';
 const RD_DEF={turn:'curl',crisp:true,sepia:false,dim:0};
 const hiOf=pg=>{const m=(pg&&pg.more)||{};const ks=Object.keys(m);if(!ks.length)return'';const k=ks.find(x=>/x+high|super|ultra|large|hd|org/i.test(x))||ks[0];return m[k]};
 const reducedMotion=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
-/* when the job lists no bigger size, try the usual names next to the medium picture (…_mr.jpg → …_hr.jpg, …);
-   one counts only if it really is bigger, and the first name that works is used for every page after it */
-const HI_SFX=['_hr','_xhr','_hd','_or','_org'];let hiSfx=null,mrW=0;
-const hiCands=pg=>{const u=(pg&&pg.img)||'';if(!/_mr\.\w+$/i.test(u))return[];return(hiSfx?[hiSfx]:HI_SFX).map(x=>u.replace(/_mr(\.\w+)$/i,x+'$1'))};
-function useHiUrl(pg,want){
-  const explicit=hiOf(pg);const [u,setU]=useState('');
-  useEffect(()=>{if(!want||explicit||hiSfx==='')return;let live=true;const cs=hiCands(pg);
-    const tryAt=i=>{if(!live)return;if(i>=cs.length){if(hiSfx==null&&cs.length)hiSfx='';return}const c=cs[i];
-      if(imgOk[c]===1){setU(c);return}if(imgOk[c]===0)return tryAt(i+1);
-      const im=new Image();im.referrerPolicy='no-referrer';
-      im.onload=()=>{if(im.naturalWidth>(mrW||1000)*1.25){imgOk[c]=1;const m=c.match(/(_[a-z]+)\.\w+$/i);if(m)hiSfx=m[1];if(live)setU(c)}else{imgOk[c]=0;tryAt(i+1)}};
-      im.onerror=()=>{imgOk[c]=0;tryAt(i+1)};im.src=c};
-    tryAt(0);return()=>{live=false}},[pg&&pg.img,want,explicit]);
-  return explicit||u;
-}
 function PageImg({pg,hi,w,hgt}){
-  const hu=useHiUrl(pg,hi);const mr=useLoaded(pg&&pg.img?[pg.img]:[]);const hx=useLoaded(hi&&hu?[hu]:[]);
+  const hu=hiOf(pg);const mr=useLoaded(pg&&pg.img?[pg.img]:[]);const hx=useLoaded(hi&&hu?[hu]:[]);
   const src=hx||mr;
   return h('div',{style:{position:'relative',width:w,height:hgt,flexShrink:0,background:'#fff',
       backgroundImage:pg&&pg.thumb?'url("'+pg.thumb.replace(/"/g,'%22')+'")':'none',backgroundSize:'100% 100%'}},
@@ -855,7 +840,7 @@ function PaperReader({T,ed,p,start,onClose}){
   useEffect(()=>{const all=lsGet(RD_POS,{})||{};delete all[posKey];const ks=Object.keys(all).slice(-9);const o={};ks.forEach(k=>{o[k]=all[k]});o[posKey]=idx;lsSet(RD_POS,o)},[idx]);
   /* the page's shape, from its picture */
   const [aspect,setAspect]=useState(.64);
-  useEffect(()=>{const u=pages[0]&&pages[0].img;if(!u)return;const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{if(im.naturalWidth){mrW=im.naturalWidth;setAspect(im.naturalWidth/im.naturalHeight)}};im.src=u},[pages[0]&&pages[0].img]);
+  useEffect(()=>{const u=pages[0]&&pages[0].img;if(!u)return;const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{if(im.naturalWidth){setAspect(im.naturalWidth/im.naturalHeight)}};im.src=u},[pages[0]&&pages[0].img]);
   /* the neighbours' pictures, ready before you turn */
   useEffect(()=>{[nextOf(cur),prevOf(cur)].forEach(s=>{if(s<0||s>=n)return;sheetOf(s).forEach(i=>{const u=pages[i]&&pages[i].img;if(u&&imgOk[u]==null){const im=new Image();im.referrerPolicy='no-referrer';im.onload=()=>{imgOk[u]=1};im.src=u}})})},[cur,n,spread]);
   const base=k=>{const a=aspect*k;const bw=Math.min(vp.w,vp.h*a);return{bw,bh:bw/a}};
@@ -957,7 +942,7 @@ function PaperReader({T,ed,p,start,onClose}){
   const ease=anim=>anim?'transform '+dur+'ms cubic-bezier(.3,.6,.2,1), opacity '+dur+'ms ease':'none';
   const sheetBox=(s,z,extra,kids)=>{const ids=sheetOf(s),b=base(ids.length);
     return h('div',{key:'sheet'+s,style:Object.assign({position:'absolute',left:0,top:0,width:b.bw*z,height:b.bh*z,display:'flex',filter},extra)},
-      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:s===cur&&(v.zc>1.3||imgOk[hiOf(pages[i])]===1||(hiSfx&&imgOk[hiCands(pages[i])[0]]===1)),w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
+      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:s===cur&&(v.zc>1.3||imgOk[hiOf(pages[i])]===1),w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
   const fitPos=s=>{const b=base(sheetOf(s).length);return{x:(vp.w-b.bw)/2,y:(vp.h-b.bh)/2}};
   const shadow='0 8px 34px rgba(0,0,0,'+(dark?.55:.28)+')';
   let layers;
