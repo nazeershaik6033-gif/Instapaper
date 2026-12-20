@@ -10394,6 +10394,19 @@ function App(){
     const hp=data.settings&&data.settings.homePage;
     return{type:valid.includes(hp)?hp:'dash'};
   });
+  /* the phone's back: every change of screen is a step in the browser's history, so Back returns to the screen you
+     came from (Home → Newspaper → Back = Home) instead of leaving the app, which made it reload on Home.
+     Screens that sit above (a newspaper story, the paper reader) push their own steps and close first. */
+  const navPop=useRef(false),navFirst=useRef(true);
+  useEffect(()=>{const st={appScope:{type:scope.type,id:scope.id==null?null:scope.id}};
+    try{if(navFirst.current){navFirst.current=false;history.replaceState(Object.assign({},history.state||{},st),'')}
+      else if(navPop.current)navPop.current=false;
+      else history.pushState(st,'')}catch(e){}},[scope.type,scope.id]);
+  useEffect(()=>{const onPop=e=>{const st=e.state||{};if(st.newsOverlay)return;
+      const hp=data.settings&&data.settings.homePage;
+      const want=st.appScope||{type:['dash','news','brief','headlines','home','photos','liked','archive','notes','threads','tags','blogs'].includes(hp)?hp:'dash',id:null};
+      setScope(cur=>{if(cur.type===want.type&&(cur.id==null?null:cur.id)===want.id)return cur;navPop.current=true;return want.id==null?{type:want.type}:{type:want.type,id:want.id}})};
+    window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop)},[]);
   const [query,setQuery]=useState('');
   const [searchScope,setSearchScope]=useState('all'); // all|title|source|tags
   const [readingId,setReadingId]=useState(null);
@@ -10478,7 +10491,7 @@ function App(){
     /* the new service worker may reload the page once more, so the note lives for 20 s */
     if(f&&Date.now()-f<20000)setTimeout(()=>toastFn('✓ Updated to the latest version'),600);
     else if(f)try{sessionStorage.removeItem('insta_forced')}catch(e){}
-    try{if(/[?&]v=\d+/.test(location.search))history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
+    try{if(/[?&]v=\d+/.test(location.search))history.replaceState(history.state,'',location.pathname+location.hash)}catch(e){}
   },[]);
 
   /* ---------- media (photos & files) — declared after toastFn so its useCallback deps resolve ---------- */
@@ -10567,7 +10580,7 @@ function App(){
       if(mf&&/^https?:\/\//i.test(mf)){mfStore.set({prefill:mf});setSettingsPage0('miniflux');setSettingsOpen(true)}
       else if(u)setAddS({prefill:u});
       else if(p.get('action')==='add')setAddS({prefill:''});
-      if([...p.keys()].length)history.replaceState(null,'',location.pathname);
+      if([...p.keys()].length)history.replaceState(history.state,'',location.pathname);
     }catch(e){}
   },[]);
 

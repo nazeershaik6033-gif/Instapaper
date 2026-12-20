@@ -1,6 +1,6 @@
 /* Evolve PWA service worker — offline app shell + runtime caching */
 /* redeploy trigger: retry Pages deploy after a transient GitHub Pages failure */
-const CACHE = 'instapaper-shell-v242';
+const CACHE = 'instapaper-shell-v243';
 /* big libraries fetched on demand (the PDF reader) live in their own cache so app updates don't re-download them */
 const LIB_CACHE = 'insta-libs-v1';
 const SHELL = ['./', './index.html', './skins.js', './app.js', './shields.js', './social.js', './insights.js', './edition.js', './browser.js', './books.js', './ocr.js', './routine-social.js', './routine-tabs.js', './feeddeck.js', './trending.js', './trend-widget.js', './home-widgets.js', './favorites.js', './home-topics.js', './paper-shorts.js', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png', './logo-mark.svg',
@@ -24,7 +24,8 @@ self.addEventListener('activate', e => {
   /* old app shells go; downloaded ad-block lists (insta-filters-*) outlive app updates */
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== LIB_CACHE && !k.startsWith('insta-filters')).map(k => caches.delete(k))))
+      /* also kept: today's newspaper saved on the phone (insta-day-*: e-paper pages, full stories; paper-shorts.js clears old days) */
+      .then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== LIB_CACHE && !k.startsWith('insta-filters') && !k.startsWith('insta-day-')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -69,6 +70,9 @@ self.addEventListener('fetch', e => {
     e.respondWith(staleWhileRevalidate(req, req.mode === 'navigate'));
   } else if (RUNTIME_HOSTS.includes(url.hostname)) {
     e.respondWith(cacheFirst(req));
+  } else if (url.hostname.endsWith('.cloudfront.net')) {
+    /* e-paper page pictures: the copy saved on the phone (insta-day-*) when there is one, else the network */
+    e.respondWith(caches.match(req.url, { ignoreVary: true }).then(r => r || fetch(req)).catch(() => fetch(req)));
   }
   /* everything else (article download proxies etc.) goes straight to the network */
 });

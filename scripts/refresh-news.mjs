@@ -3,15 +3,12 @@
 // Reads Eenadu's section pages (www.eenadu.net), The Hindu's and Business Standard's RSS feeds and Eenadu's e-paper
 // page lists, and writes one small JSON the app reads from the `news-data` branch:
 //   {at, stories:[Eenadu…], th:[…], bs:[…], paper:{hyd:{date,pages:[{no,img,thumb,more?}]}, ap:{…}}}
-// and, next to it, articles.json: the full text of the day's top stories, so a story opens on the phone at once:
-//   {at, items:{<story id>:{desc,img,paras:[…],at}}}  (kept from the last run while the story is still listed)
+// (Full stories are not published here: this repository is public. The app saves them on the phone instead.)
 // The parsing is the app's own (paper-shorts.js runs here in a sandbox), so the phone and the server read pages the same way.
 import fs from 'node:fs';
 import vm from 'node:vm';
 
 const [, , modPath = 'paper-shorts.js', outPath = 'news.json'] = process.argv;
-const artPath = outPath.replace(/[^/]+$/, 'articles.json');
-const REPO = process.env.GITHUB_REPOSITORY || 'nazeershaik6033-gif/Instapaper';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 
 /* load the app module with just enough of a browser around it */
@@ -68,6 +65,8 @@ for (const [ed, id] of [['hyd', 3], ['ap', 2]]) tasks.push(async () => {
         /* every picture size the e-paper offers, so the reader can zoom with the sharpest one */
         const more = p => { const o = {}; for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && /\.(jpe?g|png|webp)(\?|$)/i.test(v) && k !== 'HighResolution' && k !== 'LowResolution') o[k] = v; return Object.keys(o).length ? o : undefined; };
         console.log('e-paper ' + ed + ' page fields:', Object.keys(pages[0]).join(', '));
+        const cd = pages[0].contentdetails; console.log('e-paper ' + ed + ' contentdetails:', typeof cd, JSON.stringify(cd).slice(0, 600));
+        console.log('e-paper ' + ed + ' page 1 sizes:', JSON.stringify({ PageWidth: pages[0].PageWidth, PageHeight: pages[0].PageHeight, pageImageWidth: pages[0].pageImageWidth, pageImageHeight: pages[0].pageImageHeight, UOM: pages[0].UOM, HrFileName: pages[0].HrFileName, PageId: pages[0].PageId }));
         out.paper[ed] = { date, at: Date.now(), pages: pages.map(p => ({ no: p.PageNo, img: p.HighResolution, thumb: p.LowResolution, more: more(p) })) }; return;
       }
     } catch (e) { console.log('e-paper ' + ed + ' ' + date + ' failed:', e.message); }
@@ -82,19 +81,3 @@ if (!out.stories.length && !out.th.length && !out.bs.length) { console.error('no
 fs.mkdirSync(outPath.replace(/[^/]+$/, '') || '.', { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(out));
 
-/* full stories: the top Eenadu stories (as many as the Shorts show) and every Hindu / Business Standard one.
-   What the last run read is kept while the story is still listed; at most 160 new pages a run. */
-let prev = {};
-try { prev = JSON.parse(await get('https://raw.githubusercontent.com/' + REPO + '/news-data/articles.json?t=' + Date.now(), t => t.startsWith('{'), 1)).items || {}; }
-catch (e) { console.log('no earlier articles:', e.message); }
-const want = out.stories.slice(0, 150).concat(out.th, out.bs);
-const items = {}; let fresh = 0, failed = 0; const todo = [];
-for (const s of want) { const o = prev[s.id]; if (o && o.paras && o.paras.length) items[s.id] = o; else todo.push(s); }
-await pool(todo.slice(0, 160).map(s => async () => {
-  try {
-    const a = N._article(await get(s.url, t => t.includes('og:title') || t.includes('<p'), 1), s);
-    if (a.paras.length) { items[s.id] = { desc: a.desc, img: a.img, paras: a.paras.slice(0, 80), at: Date.now() }; fresh++; } else failed++;
-  } catch (e) { failed++; }
-}), 6);
-fs.writeFileSync(artPath, JSON.stringify({ at: Date.now(), items }));
-console.log(`articles: ${Object.keys(items).length} of ${want.length} (${fresh} new, ${failed} failed, ${Math.max(0, todo.length - 160)} left for the next run)`);
