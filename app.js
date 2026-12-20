@@ -1512,6 +1512,8 @@ async function fetchFeed(it){
     try{const r=await fetchWithTimeout(bridgedFeedUrl(it.platform,bh)+'?t='+Math.floor(Date.now()/300000),{cache:'no-store'},9000);status=r.status;
       if(r.ok){const es=parseRssText(await r.text());if(es.length)return es}}catch(e){}
     if(it.feedUrl)return await fetchRss(it.feedUrl);
+    /* X: its posts come straight from FxTwitter, so a new account shows them at once instead of after the job's next run */
+    if(it.platform==='x'){try{const es=await fetchXDirect(bh);if(es&&es.length)return es}catch(e){}}
     /* no file yet: the server hasn't been sent this account, or the free bridges can't reach it right now.
        That's "no posts yet" (the account shows as a profile card), not a source that failed. */
     if(status===404)return[];
@@ -1525,6 +1527,20 @@ async function fetchFeed(it){
     return await fetchRss(it.feedUrl);
   }
   return null;
+}
+/* ---------- X from the phone: FxTwitter's public API (what the feed job uses first), through your proxy ---------- */
+async function fetchXDirect(handle){
+  const hh=String(handle||'').replace(/^@/,'');if(!hh)return null;
+  const txt=await fetchRawAcross('https://api.fxtwitter.com/2/profile/'+encodeURIComponent(hh)+'/statuses',t=>/"results"\s*:/.test(t),12000);
+  let j;try{j=JSON.parse(txt)}catch(e){return null}
+  const me=hh.toLowerCase();
+  return(Array.isArray(j&&j.results)?j.results:[]).filter(t=>t&&t.url&&t.created_timestamp&&!(t.replying_to&&String((t.replying_to&&t.replying_to.screen_name)||t.replying_to||'').toLowerCase()!==me&&!t.reposted_by))
+    .map(t=>{const ms=(t.media&&(t.media.all||[].concat(t.media.photos||[],t.media.videos||[])))||[];
+      const pic=ms.find(x=>x.thumbnail_url||x.type==='photo')||{};const vid=ms.find(x=>x.type==='video'||x.type==='gif');
+      const txt2=String((t.raw_text&&t.raw_text.text)||t.text||'').trim();
+      return{id:String(t.id||t.url),title:(txt2||(ms.length?'📷 Media post':'Post')).slice(0,220),caption:txt2.length>220?txt2.slice(0,420):'',excerpt:txt2.slice(0,300),url:t.url,
+        publishedMs:t.created_timestamp*1000,thumb:pic.thumbnail_url||(pic.type==='photo'?pic.url:'')||'',video:vid?true:undefined,videoSrc:vid?vid.url:undefined,author:(t.author&&t.author.name)||''}})
+    .sort((a,b)=>b.publishedMs-a.publishedMs).slice(0,25);
 }
 /* ---------- direct feeds (no proxy): Bluesky's public AppView and any Mastodon server's API both allow CORS ---------- */
 const stripTags=s=>{try{return(new DOMParser().parseFromString('<div>'+String(s||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/p>/gi,'\n\n')+'</div>','text/html').body.textContent||'').trim()}catch(e){return String(s||'').replace(/<[^>]+>/g,' ').trim()}};
@@ -6361,6 +6377,8 @@ function BriefView({T,S,brief,onBars,onBrief,toastFn,onSetting,onAskClaude,isSav
       }
       const probe={kind:patch.kind,channelId:cid,handle:patch.handle,feedUrl:patch.feedUrl};
       if(hasFeed(probe)){try{const es=await fetchFeed(probe);if(es)onBrief(b=>({...b,feeds:{...(b.feeds||{}),[itemId]:{fetchedAt:Date.now(),entries:es}}}))}catch(e){}}
+      /* X: its posts at once from FxTwitter (Instagram and Threads come through the GitHub job) */
+      else if(patch.platform==='x'&&patch.socialHandle){try{const es=await fetchXDirect(patch.socialHandle);if(es&&es.length)onBrief(b=>({...b,feeds:{...(b.feeds||{}),[itemId]:{fetchedAt:Date.now(),entries:es}}}))}catch(e){}}
     })();
   };
   const total=vis.length,doneN=vis.filter(i=>doneIds.includes(i.id)).length;
@@ -7206,7 +7224,7 @@ function BriefView({T,S,brief,onBars,onBrief,toastFn,onSetting,onAskClaude,isSav
   }
   const editOf=it=>it.platform?{id:it.id,groupId:it.groupId,kind:'social',platform:it.platform,name:it.name,url:it.socialHandle||it.url,bridge:SOCIAL[it.platform]&&!SOCIAL[it.platform].feed?it.feedUrl||'':''}:{id:it.id,groupId:it.groupId,kind:it.kind,name:it.name,url:it.url,channelId:it.channelId};
   const deckMg=!!(S&&S.feedDeckMode&&deckPeek&&rtab==='accounts'); // Manage opened from FeedDeck's floating bar
-  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||(deckMg&&mgTab==='groups'&&RTX.GroupsManage?h(RTX.GroupsManage,{T,S,brief,groups,items,onBrief,onSetting,toastFn}):null)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,toastFn,bulkReq,
+  const accountsEl=RTX&&rtab==='accounts'?(searchResultsEl(8,'calc(90px + env(safe-area-inset-bottom))',true)||(deckMg&&mgTab==='groups'&&RTX.GroupsManage?h(RTX.GroupsManage,{T,S,brief,groups,items,onBrief,onSetting,toastFn}):null)||h(RTX.AccountsView,{T,S,brief,items,groups,feeds,query:'',onBrief,onSetting,toastFn,bulkReq,
     onAdd:(p,f)=>{if(f){saveItem(f);return}setEdit({groupId:null,kind:p==='youtube'?'youtube':p==='telegram'?'telegram':'social',platform:p==='youtube'||p==='telegram'?undefined:p,name:'',url:''})},
     onEdit:it=>setEdit(editOf(it)),onMove:it=>setMoveIt(it),onOpen:it=>open(it),
     onDelete:ids=>onBrief(b=>{const fd=Object.assign({},b.feeds);ids.forEach(id=>delete fd[id]);return{...b,items:b.items.filter(x=>!ids.includes(x.id)),feeds:fd}}),
