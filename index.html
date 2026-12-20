@@ -275,9 +275,13 @@ setTimeout(function(){
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){
     navigator.serviceWorker.register('sw.js').catch(function(){});
+    /* a new version took over: reload into it, but never under your hands (mid-story, mid-page): now if the app is
+       in the background, else the next time you leave it */
     var refreshing=false;
+    var reloadNow=function(){if(!refreshing){refreshing=true;window.location.reload()}};
     navigator.serviceWorker.addEventListener('controllerchange',function(){
-      if(!refreshing){refreshing=true;window.location.reload()}
+      if(document.hidden)return reloadNow();
+      document.addEventListener('visibilitychange',function(){if(document.hidden)reloadNow()});
     });
   });
 }
