@@ -9,6 +9,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const [, , modPath = 'paper-shorts.js', outPath = 'news.json'] = process.argv;
+const REPO = process.env.GITHUB_REPOSITORY || 'nazeershaik6033-gif/Instapaper';
+/* Eenadu's e-paper refuses some GitHub servers (all of one run's requests fail or none do). The page list only changes
+   once a day, so the last good copy is kept from the published news.json, and EPAPER_MARK (a file path) is written when
+   today's edition couldn't be fetched, so the loop can move to a new runner. */
+const dnum = d => { const m = String(d || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? +(m[3] + m[2] + m[1]) : 0; };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 
 /* load the app module with just enough of a browser around it */
@@ -45,6 +50,7 @@ async function pool(tasks, n) {
   await Promise.all(Array.from({ length: n }, run));
 }
 
+let epBlocked = false;
 const map = {}; let pagesOk = 0; const out = { at: Date.now(), stories: [], th: [], bs: [], paper: {} };
 const tasks = N._pages.map(page => async () => {
   try { N._absorb(map, N._parse(await get('https://www.eenadu.net/' + page[0], t => t.includes('telugu-news/'))), page); pagesOk++; }
@@ -73,10 +79,26 @@ for (const [ed, id] of [['hyd', 3], ['ap', 2]]) tasks.push(async () => {
         console.log('e-paper ' + ed + ' sections:', pages.slice(0, 8).map(p => (p.PageNo || '?') + '=' + (sec(p) || '-')).join(' | '));
         out.paper[ed] = { date, at: Date.now(), pages: pages.map(p => ({ no: p.PageNo, img: p.HighResolution, thumb: p.LowResolution, more: more(p), sec: sec(p) || undefined })) }; return;
       }
-    } catch (e) { console.log('e-paper ' + ed + ' ' + date + ' failed:', e.message); }
+    } catch (e) { if (/-> 403\b/.test(e.message)) epBlocked = true; console.log('e-paper ' + ed + ' ' + date + ' failed:', e.message); }
   }
 });
 await pool(tasks, 6);
+
+/* the last good e-paper, when this run couldn't get one as new */
+let prevSnap = null;
+try { prevSnap = JSON.parse(await get('https://raw.githubusercontent.com/' + REPO + '/news-data/news.json?t=' + Date.now(), t => t.startsWith('{'), 1)); } catch (e) { console.log('no earlier news.json:', e.message); }
+for (const ed of ['hyd', 'ap']) {
+  const old = prevSnap && prevSnap.paper && prevSnap.paper[ed];
+  if (old && old.pages && old.pages.length && dnum(old.date) > dnum(out.paper[ed] && out.paper[ed].date)) { out.paper[ed] = old; console.log('e-paper ' + ed + ': kept the last good copy, ' + old.date); }
+}
+const istToday = (() => { const d = new Date(Date.now() + 5.5 * 3600e3); return +(d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0')); })();
+const missing = ['hyd', 'ap'].filter(ed => dnum(out.paper[ed] && out.paper[ed].date) < istToday);
+out.restarts = prevSnap && prevSnap.restarts && prevSnap.restarts.day === istToday ? prevSnap.restarts : { day: istToday, n: 0 };
+/* refused (not "not out yet") and today's edition missing: ask the loop for a new runner, at most 8 times a day */
+if (missing.length && epBlocked && process.env.EPAPER_MARK) {
+  if (out.restarts.n < 8) { out.restarts = { day: istToday, n: out.restarts.n + 1 }; fs.writeFileSync(process.env.EPAPER_MARK, 'restart'); console.log('e-paper refused here, today\'s ' + missing.join('+') + ' missing: moving to a new runner (' + out.restarts.n + '/8 today)'); }
+  else console.log('e-paper refused here, today\'s ' + missing.join('+') + ' missing; 8 new runners tried today already');
+}
 
 out.stories = pagesOk ? JSON.parse(JSON.stringify(N._finish(map))) : [];
 out.th = JSON.parse(JSON.stringify(out.th)); out.bs = JSON.parse(JSON.stringify(out.bs));
