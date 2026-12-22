@@ -763,28 +763,33 @@ function storiesForPage(ed,idx,pg){
 }
 /* dd/mm/yyyy → yyyymmdd, to compare edition dates */
 const dnum=d=>{const m=String(d||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?+(m[3]+m[2]+m[1]):0};
-async function loadPaper(ed){
+async function loadPaper(ed,force){
   const cur=store.st.paper[ed];
   /* today's edition (India time) is kept for 2 hours; an older one is looked for again every 20 minutes */
   const today=dnum(istDateStr(0));
-  if(cur&&cur.pages&&(dnum(cur.date)>=today?Date.now()-cur.at<2*HOUR:Date.now()-(cur.tried||0)<20*MIN))return;
+  if(!force&&cur&&cur.pages&&(dnum(cur.date)>=today?Date.now()-cur.at<2*HOUR:Date.now()-(cur.tried||0)<20*MIN))return;
   set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:true,err:''})})});
   /* your GitHub job's copy first (no proxy), then the proxies */
+  const now=()=>store.st.paper[ed]; // what's here at this moment (a refresh may have put a paper here meanwhile)
   try{const j=await loadSnapshot();const sp=j.paper&&j.paper[ed];
-    if(sp&&sp.pages&&sp.pages.length&&dnum(sp.date)>=today){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({loading:false},sp,{at:Date.now()})})});persist();return}}catch(e){}
+    if(sp&&sp.pages&&sp.pages.length&&dnum(sp.date)>=today){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({loading:false},sp,{at:Date.now()})})});persist();return}
+    /* an older edition from the job: show it while looking for today's, better than nothing */
+    const c=now();if(sp&&sp.pages&&sp.pages.length&&!(c&&c.pages&&c.pages.length&&dnum(c.date)>=dnum(sp.date)))set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},sp,{loading:true,at:Date.now()})})})}catch(e){}
   try{
     const isJson=t=>/^\s*\[/.test(t);
     /* today's date in India, else the day before (Eenadu's edition list is empty around midnight) */
     const istDate=back=>{const d=new Date(Date.now()+5.5*HOUR-back*24*HOUR);return[d.getUTCDate(),d.getUTCMonth()+1].map(n=>String(n).padStart(2,'0')).join('/')+'/'+d.getUTCFullYear()};
-    let pages=[],date='';
+    /* why today's isn't here: 'notyet' = Eenadu answered with no pages for today; 'blocked' = it couldn't be reached */
+    let pages=[],date='',why='';
     for(let back=0;back<3&&!pages.length;back++){date=istDate(back);
-      try{pages=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Home/GetAllpages?editionid='+EDS[ed].id+'&editiondate='+encodeURIComponent(date),isJson,20000))
-        .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution,more:pageLinks(p),sec:pageSec(p)}))}catch(e){}}
+      try{const arr=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Home/GetAllpages?editionid='+EDS[ed].id+'&editiondate='+encodeURIComponent(date),isJson,20000));
+        if(back===0&&!arr.length)why='notyet';
+        pages=arr.map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution,more:pageLinks(p),sec:pageSec(p)}))}catch(e){if(back===0)why='blocked'}}
     if(!pages.length)throw new Error('no pages');
     /* never an older edition over a newer one already here */
-    if(cur&&cur.pages&&dnum(cur.date)>dnum(date)){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:false,tried:Date.now()})})});return}
-    set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),tried:Date.now(),loading:false}})});persist();
-  }catch(e){if(cur&&cur.pages&&cur.pages.length){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:false,tried:Date.now()})})});return}
+    const c=now();if(c&&c.pages&&c.pages.length&&dnum(c.date)>dnum(date)){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},c,{loading:false,tried:Date.now(),why})})});return}
+    set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),tried:Date.now(),loading:false,why:dnum(date)>=today?'':why}})});persist();
+  }catch(e){const c=now();if(c&&c.pages&&c.pages.length){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},c,{loading:false,tried:Date.now(),why:'blocked'})})});return}
     set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,tried:Date.now(),err:typeof getFeedProxy==='function'&&getFeedProxy()?'Couldn’t load the page previews right now. Tap Read full paper above.':'Page previews need your feed proxy (Settings → Behavior → Feed proxy): Eenadu’s e-paper only answers from India. Read full paper above works without it.'}})})}
 }
 /* ---------- the full e-paper, with your own login ----------
@@ -1313,7 +1318,8 @@ function EpaperWidget({T,w,ctx}){
   const st=useStore();useNewsBoot();
   const [prefs,setPrefs]=usePrefs();
   const [ed,setEdS]=useState(()=>lsGet(ED_KEY,'hyd')==='ap'?'ap':'hyd');const setEd=k=>{setEdS(k);lsSet(ED_KEY,k)};
-  useEffect(()=>{loadPaper(ed)},[ed]);
+  useEffect(()=>{loadPaper(ed);const back=()=>{if(!document.hidden){refresh(false);loadPaper(ed)}};
+    document.addEventListener('visibilitychange',back);return()=>document.removeEventListener('visibilitychange',back)},[ed]);
   const p=(st.paper||{})[ed]||{};const pages=p.pages||[];const pg=pages[0];
   const src=useLoaded(pg?[pg.img,pg.thumb].filter(Boolean):[]);
   const size=w.size||'m',bg=bgOfW(T,w),chip=A(T.fg,.07);
@@ -1329,7 +1335,8 @@ function EpaperWidget({T,w,ctx}){
     [['hyd','Hyderabad'],['ap','Andhra']].map(([k,l])=>h('button',{key:k,'aria-pressed':ed===k,onClick:e=>{e.stopPropagation();vib(4);setEd(k)},
       style:{height:30,padding:'0 11px',borderRadius:R(11),fontSize:12.5,fontWeight:750,background:ed===k?T.fg:'transparent',color:ed===k?T.bg:T.sub}},l)));
   const line2=[p.date||'',pages.length?pages.length+' pages':''].filter(Boolean).join(' · ');
-  const status=old?'Yesterday’s paper · today’s isn’t out yet':saved;
+  const status=p.loading&&old?'Looking for today’s paper…':old?(p.why==='notyet'?'Yesterday’s paper · today’s isn’t out yet':p.why==='blocked'?'Yesterday’s paper · couldn’t reach Eenadu today':'Yesterday’s paper · looking for today’s'):saved;
+  const retry=old&&!p.loading&&p.why!=='notyet'?h('button',{onClick:e=>{e.stopPropagation();vib(5);loadPaper(ed,true)},className:'act95',style:{marginLeft:6,fontSize:11.5,fontWeight:800,color:T.accent||'#0a84ff'}},'Try again'):null;
   if(size==='s')return widgetBox(T,bg,h('button',{onClick:open,className:'act98',style:{display:'flex',alignItems:'center',gap:12,width:'100%',padding:'11px 14px',textAlign:'left',color:T.fg}},
     pic(34,52),h('span',{style:{flex:1,minWidth:0}},h('span',{style:Object.assign({display:'block',fontSize:15,fontWeight:750},ellip)},'Today’s e-paper'),
       h('span',{style:Object.assign({display:'block',fontSize:12,color:T.sub,marginTop:1},ellip)},EDS[ed].name+(line2?' · '+line2:''))),
@@ -1341,7 +1348,7 @@ function EpaperWidget({T,w,ctx}){
       h('div',{style:{flex:1,minWidth:0,display:'flex',flexDirection:'column',gap:6}},
         h('div',null,h('div',{style:{fontSize:16,fontWeight:800,fontFamily:"'Lora',Georgia,serif"}},'Today’s e-paper'),
           h('div',{style:Object.assign({fontSize:12,color:T.sub,marginTop:2},ellip)},EDS[ed].name+(line2?' · '+line2:'')),
-          status?h('div',{style:Object.assign({fontSize:11.5,fontWeight:700,marginTop:2,color:old?'#b45309':/✓/.test(status)?'#2f9e44':T.sub},ellip)},status):null),
+          status?h('div',{style:{display:'flex',alignItems:'center',marginTop:2,minWidth:0}},h('span',{style:Object.assign({fontSize:11.5,fontWeight:700,minWidth:0,color:old?'#b45309':/✓/.test(status)?'#2f9e44':T.sub},ellip)},status),retry):null),
         h('div',{style:{display:'flex',alignItems:'center',gap:8,marginTop:'auto'}},edPick,
           h('button',{onClick:open,className:'act95',style:{marginLeft:'auto',height:34,padding:'0 14px',borderRadius:R(17),background:T.fg,color:T.bg,fontSize:13,fontWeight:800,flexShrink:0}},'Read ›')))),
     big&&pages.length>1?h('div',{style:{display:'flex',gap:7,marginTop:11}},pages.slice(1,7).map(x=>h('button',{key:x.no,onClick:open,'aria-label':'Page '+(+x.no),className:'act95',style:{flex:1,minWidth:0,textAlign:'center',fontSize:10,fontWeight:700,color:T.sub}},

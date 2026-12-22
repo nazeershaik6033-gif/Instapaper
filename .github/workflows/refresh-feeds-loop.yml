@@ -204,7 +204,10 @@ jobs:
             # newspapers for the app's Newspaper tab (Eenadu, The Hindu, Business Standard + Eenadu's e-paper pages):
             # read here on GitHub's servers so the phone needs no proxy; published as news.json on `news-data`
             mkdir -p "$pub/news"
-            if node scripts/refresh-news.mjs paper-shorts.js "$pub/news/news.json"; then
+            # Eenadu's e-paper refuses some GitHub servers: when it refused this one and today's edition is missing,
+            # refresh-news.mjs writes this file and the loop ends after this pass, so the next run gets a new server
+            mark="$RUNNER_TEMP/epaper-restart"; rm -f "$mark"
+            if EPAPER_MARK="$mark" node scripts/refresh-news.mjs paper-shorts.js "$pub/news/news.json"; then
               publish "$pub/news" news-data && echo "news published $(date -u +%T)" || echo "news publish failed $(date -u +%T)"
             else echo "news failed $(date -u +%T)"; fi
             if [ -f routine-sources.json ] && node scripts/refresh-feeds.mjs routine-sources.json "$pub/feeds/feeds.json"; then
@@ -224,6 +227,7 @@ jobs:
             else
               echo "refresh failed $(date -u +%T)"
             fi
+            if [ -f "$mark" ]; then echo "e-paper refused on this server: starting a new run $(date -u +%T)"; break; fi
             next=$(( started + EVERY_MIN * 60 ))
             [ "$next" -ge "$end" ] && break
             wait_s=$(( next - $(date +%s) ))
