@@ -63,9 +63,11 @@ for (const [ed, id] of [['hyd', 3], ['ap', 2]]) tasks.push(async () => {
       const pages = JSON.parse(await get('https://epaper.eenadu.net/Home/GetAllpages?editionid=' + id + '&editiondate=' + encodeURIComponent(date), t => /^\s*\[/.test(t)));
       if (pages.length) {
         /* every picture size the e-paper offers, so the reader can zoom with the sharpest one */
-        const more = p => { const o = {}; for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && /\.(jpe?g|png|webp)(\?|$)/i.test(v) && k !== 'HighResolution' && k !== 'LowResolution') o[k] = v; return Object.keys(o).length ? o : undefined; };
+        const more = p => { const o = {}; for (const [k, v] of Object.entries(p)) if (typeof v === 'string' && /^https?:\/\//i.test(v) && k !== 'HighResolution' && k !== 'LowResolution') o[k] = v; return Object.keys(o).length ? o : undefined; };
         console.log('e-paper ' + ed + ' page fields:', Object.keys(pages[0]).join(', '));
-        const cd = pages[0].contentdetails; console.log('e-paper ' + ed + ' contentdetails:', typeof cd, JSON.stringify(cd).slice(0, 600));
+        const cd = pages[0].contentdetails; console.log('e-paper ' + ed + ' contentdetails:', typeof cd, String(JSON.stringify(cd)).slice(0, 600));
+        /* where the page's text lives (XHighResolution has none): its file fields, to find a page with real text (PDF?) */
+        console.log('e-paper ' + ed + ' page 1 files:', JSON.stringify({ FileName: pages[0].FileName, FullPageName: pages[0].FullPageName, HrFileName: pages[0].HrFileName, DateFolder: pages[0].DateFolder, XHighResolution: pages[0].XHighResolution, HighResolution: pages[0].HighResolution }));
         console.log('e-paper ' + ed + ' page 1 sizes:', JSON.stringify({ PageWidth: pages[0].PageWidth, PageHeight: pages[0].PageHeight, pageImageWidth: pages[0].pageImageWidth, pageImageHeight: pages[0].pageImageHeight, UOM: pages[0].UOM, HrFileName: pages[0].HrFileName, PageId: pages[0].PageId }));
         out.paper[ed] = { date, at: Date.now(), pages: pages.map(p => ({ no: p.PageNo, img: p.HighResolution, thumb: p.LowResolution, more: more(p) })) }; return;
       }

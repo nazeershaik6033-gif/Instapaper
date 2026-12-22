@@ -230,7 +230,8 @@ function refresh(force){
     try{
       const j=await loadSnapshot();
       if(j.at>=(store.st.at||0)||!store.st.stories.length){
-        const paper=Object.assign({},store.st.paper);Object.keys(j.paper||{}).forEach(k=>{if(j.paper[k]&&j.paper[k].pages&&j.paper[k].pages.length)paper[k]=Object.assign({loading:false},j.paper[k])});
+        const paper=Object.assign({},store.st.paper);Object.keys(j.paper||{}).forEach(k=>{const sp=j.paper[k],have=paper[k];
+          if(sp&&sp.pages&&sp.pages.length&&!(have&&have.pages&&have.pages.length&&dnum(have.date)>dnum(sp.date)))paper[k]=Object.assign({loading:false},sp)});
         set({stories:j.stories.length?j.stories:store.st.stories,th:j.th&&j.th.length?j.th:store.st.th,bs:j.bs&&j.bs.length?j.bs:store.st.bs,paper,at:j.at});persist();
       }
       /* fresh enough: no proxies needed */
@@ -336,7 +337,9 @@ const fixPrefs=p=>{p=Object.assign({},DEF_PREFS,p);p.papers=Object.assign({},DEF
   if(p.paper!=='all'&&!p.papers[p.paper])p.paper='all';return p};
 function usePrefs(){
   const [p,setP]=useState(()=>fixPrefs(lsGet(PREF_KEY,{})));
-  const upd=patch=>setP(o=>{const n=fixPrefs(Object.assign({},o,patch));lsSet(PREF_KEY,n);store.subs.forEach(f=>f());return n});
+  /* saved at once, not in the next render: a tap on the Home widget switches to the Newspaper in the same moment, and
+     the widget is gone before a later save could run (so the Newspaper opened on the paper you had picked before) */
+  const upd=patch=>{const n=fixPrefs(Object.assign({},lsGet(PREF_KEY,{}),patch));lsSet(PREF_KEY,n);setP(n);store.subs.forEach(f=>f())};
   return[p,upd];
 }
 const prefsNow=()=>fixPrefs(lsGet(PREF_KEY,{}));
@@ -737,13 +740,19 @@ function Compare({T,S,e,prefs,onClose,onOpen}){
 
 /* ============================== Paper (page images) ============================== */
 const EDS={hyd:{id:3,name:'Greater Hyderabad'},ap:{id:2,name:'Andhra Pradesh'}};
+/* every link a page record has besides the two pictures we use (XHighResolution, FullPageName, …), kept for the reader */
+const pageLinks=p=>{const o={};Object.keys(p||{}).forEach(k=>{const v=p[k];if(typeof v==='string'&&/^https?:\/\//i.test(v)&&k!=='HighResolution'&&k!=='LowResolution')o[k]=v});return Object.keys(o).length?o:undefined};
+/* dd/mm/yyyy → yyyymmdd, to compare edition dates */
+const dnum=d=>{const m=String(d||'').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);return m?+(m[3]+m[2]+m[1]):0};
 async function loadPaper(ed){
   const cur=store.st.paper[ed];
-  if(cur&&cur.pages&&Date.now()-cur.at<2*HOUR)return;
+  /* today's edition (India time) is kept for 2 hours; an older one is looked for again every 20 minutes */
+  const today=dnum(istDateStr(0));
+  if(cur&&cur.pages&&(dnum(cur.date)>=today?Date.now()-cur.at<2*HOUR:Date.now()-(cur.tried||0)<20*MIN))return;
   set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:true,err:''})})});
   /* your GitHub job's copy first (no proxy), then the proxies */
   try{const j=await loadSnapshot();const sp=j.paper&&j.paper[ed];
-    if(sp&&sp.pages&&sp.pages.length){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({loading:false},sp,{at:Date.now()})})});persist();return}}catch(e){}
+    if(sp&&sp.pages&&sp.pages.length&&dnum(sp.date)>=today){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({loading:false},sp,{at:Date.now()})})});persist();return}}catch(e){}
   try{
     const isJson=t=>/^\s*\[/.test(t);
     /* today's date in India, else the day before (Eenadu's edition list is empty around midnight) */
@@ -751,10 +760,13 @@ async function loadPaper(ed){
     let pages=[],date='';
     for(let back=0;back<3&&!pages.length;back++){date=istDate(back);
       try{pages=JSON.parse(await fetchRawAcross('https://epaper.eenadu.net/Home/GetAllpages?editionid='+EDS[ed].id+'&editiondate='+encodeURIComponent(date),isJson,20000))
-        .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution,more:p.XHighResolution?{XHighResolution:p.XHighResolution}:undefined}))}catch(e){}}
+        .map(p=>({no:p.PageNo,img:p.HighResolution,thumb:p.LowResolution,more:pageLinks(p)}))}catch(e){}}
     if(!pages.length)throw new Error('no pages');
-    set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),loading:false}})});persist();
-  }catch(e){set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,err:typeof getFeedProxy==='function'&&getFeedProxy()?'Couldn’t load the page previews right now. Tap Read full paper above.':'Page previews need your feed proxy (Settings → Behavior → Feed proxy): Eenadu’s e-paper only answers from India. Read full paper above works without it.'}})})}
+    /* never an older edition over a newer one already here */
+    if(cur&&cur.pages&&dnum(cur.date)>dnum(date)){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:false,tried:Date.now()})})});return}
+    set({paper:Object.assign({},store.st.paper,{[ed]:{pages,date,at:Date.now(),tried:Date.now(),loading:false}})});persist();
+  }catch(e){if(cur&&cur.pages&&cur.pages.length){set({paper:Object.assign({},store.st.paper,{[ed]:Object.assign({},cur,{loading:false,tried:Date.now()})})});return}
+    set({paper:Object.assign({},store.st.paper,{[ed]:{loading:false,tried:Date.now(),err:typeof getFeedProxy==='function'&&getFeedProxy()?'Couldn’t load the page previews right now. Tap Read full paper above.':'Page previews need your feed proxy (Settings → Behavior → Feed proxy): Eenadu’s e-paper only answers from India. Read full paper above works without it.'}})})}
 }
 /* ---------- the full e-paper, with your own login ----------
    Eenadu (and The Hindu / Business Standard) don't let their e-papers open inside another app or site
@@ -794,8 +806,8 @@ function SigninBar({T,k,readUrl,label}){
    - Zoom: pinch (1×–6×), double-tap a column (2.5×, again to fit), − / + / Fit, ctrl+wheel or + − 0 on a computer.
      Zoomed in, a canvas the size of the screen draws what you see straight from the biggest picture at the screen's
      own pixel density (no huge stretched layer), so text is as sharp as Eenadu's picture allows; Aa says which.
-   - Pictures: the thumbnail at once, then the page picture (…_mr.jpg), then the e-paper's XHighResolution one
-     (…_hr.jpg, listed in `more`) once you zoom in.
+   - Pictures: the thumbnail at once, then the page picture (…_mr.jpg, about 950 px wide), which is the only one with the
+     text: the e-paper's XHighResolution picture (2500 px) holds just the photos and boxes, so it isn't used.
    - Turning: Curl (the page lifts at its edge and folds over the spine, following your finger) or Slide (Aa). Tap the
      left or right edge, swipe, or ← →. Zoomed in, a swipe moves the page; it turns only when you push past the edge.
    - A wide screen (phone sideways, iPad) shows two pages side by side (they slide). Pinch out past fit: all pages.
@@ -937,7 +949,9 @@ function PaperReader({T,ed,p,start,onClose}){
      size of the screen at the screen's own pixel density, so text is as sharp as Eenadu's picture allows ---------- */
   const cvRef=useRef(null),pics=useRef({}),drawRef=useRef(()=>{});
   const [pic,setPic]=useState(null); // what the page under you is drawn from: {kind:'high'|'medium'|'loading', w, h}
-  const picOf=pg=>{const hu=hiOf(pg),cache=pics.current;
+  /* drawn from the page picture that has the text (…_mr.jpg). Eenadu's XHighResolution picture is bigger but holds only the
+     photos and boxes, no text (their own viewer draws the words separately), so it isn't used. */
+  const picOf=pg=>{const hu='',cache=pics.current;
     const get=u=>{let im=cache[u];if(!im){im=new Image();im.referrerPolicy='no-referrer';im.decoding='async';
       im.onload=()=>{im._ok=1;imgOk[u]=1;requestAnimationFrame(()=>drawRef.current())};im.onerror=()=>{im._bad=1;requestAnimationFrame(()=>drawRef.current())};im.src=u;cache[u]=im}return im};
     const hi=hu?get(hu):null;if(hi&&hi._ok)return{im:hi,kind:'high'};
@@ -966,7 +980,7 @@ function PaperReader({T,ed,p,start,onClose}){
   const ease=anim=>anim?'transform '+dur+'ms cubic-bezier(.3,.6,.2,1), opacity '+dur+'ms ease':'none';
   const sheetBox=(s,z,extra,kids)=>{const ids=sheetOf(s),b=base(ids.length);
     return h('div',{key:'sheet'+s,style:Object.assign({position:'absolute',left:0,top:0,width:b.bw*z,height:b.bh*z,display:'flex',filter},extra)},
-      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:s===cur&&imgOk[hiOf(pages[i])]===1,w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
+      ids.map(i=>h(PageImg,{key:i,pg:pages[i],hi:false,w:b.bw*z/ids.length,hgt:b.bh*z})),kids||null)};
   const fitPos=s=>{const b=base(sheetOf(s).length);return{x:(vp.w-b.bw)/2,y:(vp.h-b.bh)/2}};
   const shadow='0 8px 34px rgba(0,0,0,'+(dark?.55:.28)+')';
   let layers;
@@ -1036,10 +1050,8 @@ function PaperReader({T,ed,p,start,onClose}){
     panel?h('div',{onTouchStart:stop,onClick:stop,style:Object.assign({position:'absolute',right:10,top:'calc(64px + env(safe-area-inset-top))',width:'min(320px, calc(100vw - 20px))',boxSizing:'border-box',
         borderRadius:R(18),background:A(T.sheet||T.bg,.96),boxShadow:'0 14px 40px rgba(0,0,0,.35)',padding:14,display:'flex',flexDirection:'column',gap:12},blur)},
       h('div',{style:{fontSize:12.5,lineHeight:1.45,padding:'9px 11px',borderRadius:R(12),background:A(T.fg,.06)}},
-        h('div',{style:{fontWeight:800,color:pic&&pic.kind==='high'?'#2f9e44':pic&&pic.kind==='medium'?'#c2410c':T.fg}},
-          !pic?'Zoom in to load the sharp picture':pic.kind==='high'?'Sharp picture ✓':pic.kind==='loading'?'Loading the sharp picture…':'Only a low-resolution picture'),
-        h('div',{style:{color:T.sub,marginTop:2}},!pic?'This page’s high-resolution picture loads as you zoom.':
-          (pic.w+' × '+pic.h+' px'+(pic.kind==='medium'?' · Eenadu didn’t send a sharper one for this page':'')))),
+        h('div',{style:{fontWeight:800,color:T.fg}},'Page picture'+(pic?': '+pic.w+' × '+pic.h+' px':'')),
+        h('div',{style:{color:T.sub,marginTop:2}},'Eenadu sends the page text only at this size, so past about 2× zoom letters get soft. Their bigger picture has no text in it.')),
       h('div',null,h('div',{style:{fontSize:11.5,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:.5,marginBottom:6}},'Page turn'),
         h(Seg,{T,small:true,value:prefs.turn,onPick:k=>setPref({turn:k}),items:[['curl','Curl'],['slide','Slide']]}),
         spread?h('div',{style:{fontSize:11.5,color:T.sub,marginTop:5}},'Two pages side by side slide.'):null),
@@ -1204,7 +1216,7 @@ async function prepareEdition(ed){
   try{
     await loadPaper(ed);
     const pg=((store.st.paper||{})[ed]||{}).pages||[];if(!pg.length)return;
-    const c=await caches.open(key);const urls=[];pg.forEach(x=>{if(x.img)urls.push(x.img);const hu=hiOf(x);if(hu)urls.push(hu)});
+    const c=await caches.open(key);const urls=[];pg.forEach(x=>{if(x.img)urls.push(x.img)});
     let done=0;const tell=()=>set({prep:Object.assign({},store.st.prep,{[ed]:{done:Math.round(done/urls.length*pg.length),total:pg.length}})});tell();
     await pool2(urls,2,async u=>{try{if(!(await c.match(u))){const r=await fetch(u,{mode:'no-cors',credentials:'omit',referrerPolicy:'no-referrer'});if(r&&(r.ok||r.type==='opaque'))await c.put(u,r)}}finally{done++;if(done%3===0||done===urls.length)tell()}});
     const r2=lsGet('insta_news_ready',{});r2[ed]=key;lsSet('insta_news_ready',r2);tell();
@@ -1307,9 +1319,10 @@ function Widget({T,w,ctx}){
   const onScroll=e=>{const el=e.currentTarget;const i=Math.round(el.scrollLeft/Math.max(1,el.clientWidth));const k=slides[i];if(k&&k!==cur){setCur(k);lsSet(SLIDE_KEY+w.id,k)}};
   const goSlide=k=>{const el=rail.current;const i=slides.indexOf(k);if(el&&i>-1){vib(4);el.scrollTo({left:i*el.clientWidth,behavior:'smooth'})}};
   const shownIds=slides.filter(k=>k!=='paper').map(k=>(picks[k]||[]).slice(0,n).map(e=>e.s.id).join()).join('|');
-  useEffect(()=>{slides.forEach(k=>{if(k!=='paper')(picks[k]||[]).slice(0,n).forEach(e=>{if(texts(e.s,lang,'').need)wantEn(e.s,e.s.desc)})})},[shownIds,lang]);
+  useEffect(()=>{(picks.ee||[]).slice(0,n).forEach(e=>{if(texts(e.s,lang,'').need)wantEn(e.s,e.s.desc)})},[shownIds,lang]);
   /* a tap opens that part of the Newspaper tab: the e-paper in Paper, a paper's stories (or one story) in Shorts */
-  const openPaper=ed2=>{vib(5);try{sessionStorage.setItem('insta_news_tab','paper');sessionStorage.setItem('insta_news_ed',ed2)}catch(e){}ctx.openScope('news')};
+  const openPaper=ed2=>{vib(5);try{sessionStorage.setItem('insta_news_tab','paper');sessionStorage.setItem('insta_news_ed',ed2)}catch(e){}
+    if(prefs.paper==='th'||prefs.paper==='bs')setPrefs({paper:'all'});ctx.openScope('news')};
   const openNews=(k,s,e)=>{if(s)markRead([s.id].concat(e&&e.c?e.c.members.map(m=>m.id):[]));vib(5);try{sessionStorage.setItem('insta_news_tab','shorts');sessionStorage.removeItem('insta_news_quick')}catch(e){}
     if(prefs.paper!==k)setPrefs({paper:k});if(s)openStory(s.id);ctx.openScope('news')};
   const photo=bgK==='photo'&&size!=='s',bg=photo?T.card:widgetBg(T,bgK);
@@ -1319,7 +1332,8 @@ function Widget({T,w,ctx}){
   const box=kids=>h('section',{'aria-label':'Newspaper',style:{margin:'0 16px 14px',background:bg,borderRadius:R(22),overflow:'hidden',position:'relative',color:T.fg}},kids);
   if(!slides.length)return box(h('div',{style:{padding:'13px 14px 14px',fontSize:13,color:T.sub}},'Turn on a paper in Newspaper › Topics.'));
   const lead=(picks.ee||picks.bs||picks.th||[])[0];
-  const txOf=e=>texts(e.s,lang,'');
+  /* each paper in its own language: Eenadu follows తె / EN / Both; The Hindu and Business Standard stay in English */
+  const txOf=e=>pk(e.s)==='ee'?texts(e.s,lang,''):{big:e.s.title,sub:''};
   const papersOf=e=>e.c?e.c.papers:[pk(e.s)];
   const rail1=(kids,pad)=>h('div',{ref:rail,onScroll,className:'sy',style:{display:'flex',overflowX:'auto',scrollSnapType:'x mandatory',WebkitOverflowScrolling:'touch',scrollbarWidth:'none',overscrollBehaviorX:'contain',alignItems:'flex-start'}},
     kids.map((kid,i)=>h('div',{key:slides[i],role:'group','aria-roledescription':'slide','aria-label':SLIDE_NAME[slides[i]]+' ('+(i+1)+' of '+slides.length+')',
@@ -1346,7 +1360,7 @@ function Widget({T,w,ctx}){
     h('button',{onClick:()=>{vib(5);try{sessionStorage.setItem('insta_news_tab','shorts')}catch(e){}ctx.openScope('news')},className:'act98',style:{position:'relative',flex:1,minWidth:0,textAlign:'left',color:photo?'#fff':T.fg}},
       h('span',{style:{display:'block',fontSize:15,fontWeight:800,fontFamily:serif}},'Newspaper'),
       h('span',{style:Object.assign({display:'block',fontSize:11.5,color:photo?'rgba(255,255,255,.85)':T.sub,marginTop:1},ellip)},[date,fresh].filter(Boolean).join(' · '))),
-    big&&cur!=='paper'?pill:null);
+    big&&cur==='ee'?pill:null);
   const rule=bgK==='paper'?h('div',{'aria-hidden':true,style:{margin:'9px 14px 0',borderTop:'2px solid '+T.fg,borderBottom:'1px solid '+T.fg,height:2,opacity:.8}}):null;
   /* the tabs: tap to jump, or swipe the slides */
   const tabs=h('div',{role:'tablist','aria-label':'Slides',className:'sy',style:{display:'flex',gap:6,overflowX:'auto',padding:'10px 14px 0',scrollbarWidth:'none'}},
