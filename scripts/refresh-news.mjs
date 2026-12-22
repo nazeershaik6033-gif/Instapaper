@@ -69,7 +69,9 @@ for (const [ed, id] of [['hyd', 3], ['ap', 2]]) tasks.push(async () => {
         /* where the page's text lives (XHighResolution has none): its file fields, to find a page with real text (PDF?) */
         console.log('e-paper ' + ed + ' page 1 files:', JSON.stringify({ FileName: pages[0].FileName, FullPageName: pages[0].FullPageName, HrFileName: pages[0].HrFileName, DateFolder: pages[0].DateFolder, XHighResolution: pages[0].XHighResolution, HighResolution: pages[0].HighResolution }));
         console.log('e-paper ' + ed + ' page 1 sizes:', JSON.stringify({ PageWidth: pages[0].PageWidth, PageHeight: pages[0].PageHeight, pageImageWidth: pages[0].pageImageWidth, pageImageHeight: pages[0].pageImageHeight, UOM: pages[0].UOM, HrFileName: pages[0].HrFileName, PageId: pages[0].PageId }));
-        out.paper[ed] = { date, at: Date.now(), pages: pages.map(p => ({ no: p.PageNo, img: p.HighResolution, thumb: p.LowResolution, more: more(p) })) }; return;
+        const sec = p => [p.mobDisplayName, p.SectionName, p.NewsProPageTitle, p.PageTitle].filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()).filter((x, i, l) => l.indexOf(x) === i).join(' · ');
+        console.log('e-paper ' + ed + ' sections:', pages.slice(0, 8).map(p => (p.PageNo || '?') + '=' + (sec(p) || '-')).join(' | '));
+        out.paper[ed] = { date, at: Date.now(), pages: pages.map(p => ({ no: p.PageNo, img: p.HighResolution, thumb: p.LowResolution, more: more(p), sec: sec(p) || undefined })) }; return;
       }
     } catch (e) { console.log('e-paper ' + ed + ' ' + date + ' failed:', e.message); }
   }

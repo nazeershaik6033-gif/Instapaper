@@ -21,7 +21,8 @@ const wid=()=>'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* [kind, name, what it shows, icon, colour, default size, top pick] */
 const KINDS=[
-  ['eenadu','Newspaper','Today’s top stories from Eenadu, The Hindu and Business Standard','news','#4f8cff','l',1],
+  ['epaper','E-paper','Today’s Eenadu e-paper: front page, edition, Read','paper','#1565c0','m',1],
+  ['eenadu','Top stories','Today’s top stories from Eenadu, Business Standard and The Hindu','news','#4f8cff','m',1],
   ['trending','Trending','Slides of what’s hot in your feeds','flame',PINK,'l',1],
   ['continue','Continue','The article or video you were partway through','book','#3ddc97','m',1],
   ['upnext','Up next in a group','New posts from Daily Watch, Podcasts…','play','#4f8cff','m',1],
@@ -292,13 +293,18 @@ function WTrending({T,w,ctx,onCfg,onSize}){
     onSetting:patch=>{const p=Object.assign({},patch);if(p.twSize){onSize(TW_BACK[p.twSize]||'l');delete p.twSize}if(Object.keys(p).length)onCfg(p)}}));
 }
 
-/* Newspaper (paper-shorts.js): the day's top stories across your papers; tapping one opens the Newspaper tab at it */
+/* Top stories and E-paper (paper-shorts.js): tapping a story opens it in the Newspaper tab; E-paper opens Paper */
 function WEenadu({T,w,ctx}){
   const NX=window.InstaNews;
   if(!NX)return h(Card,{T,k:'eenadu'},quiet(T,'Loading…'));
   return h(NX.Widget,{T,w,ctx});
 }
-const VIEWS={eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
+function WEpaper({T,w,ctx}){
+  const NX=window.InstaNews;
+  if(!NX||!NX.EpaperWidget)return h(Card,{T,k:'epaper'},quiet(T,'Loading…'));
+  return h(NX.EpaperWidget,{T,w,ctx});
+}
+const VIEWS={epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
   later:WLater,stats:WStats,book:WBook,quote:WQuote,quick:WQuick,saved:WSaved};
 
 /* a widget's own ⚙ (only the kinds with something to set) */
@@ -313,7 +319,7 @@ function WSetup({T,w,ctx,onCfg,onClose}){
           h('button',{key:id||'all',onClick:()=>{vib(5);onCfg({group:id});onClose()},className:'act98',
             style:{display:'flex',alignItems:'center',width:'100%',padding:'12px 14px',textAlign:'left',color:T.fg,fontSize:15,fontWeight:600,borderBottom:'1px solid '+A(T.fg,.08)}},
             h('span',{style:{flex:1}},name),cur===id?h('span',{style:{color:T.accent||'#0a84ff',display:'flex'}},Icons.check(17)):null))))
-      :w.kind==='eenadu'&&window.InstaNews&&window.InstaNews.W_BGS?h(Fragment,null,
+      :(w.kind==='eenadu'||w.kind==='epaper')&&window.InstaNews&&window.InstaNews.W_BGS?h(Fragment,null,
         h('div',{style:{fontSize:12,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em',margin:'4px 2px 8px'}},'Background'),
         h('div',{style:{background:A(T.fg,.05),borderRadius:skR(12),overflow:'hidden'}},window.InstaNews.W_BGS.map(([id,name,desc])=>{const on=((w.cfg||{}).bg||'paper')===id;
           return h('button',{key:id,onClick:()=>{vib(5);onCfg({bg:id});onClose()},className:'act98',
@@ -337,7 +343,7 @@ function Gallery({T,onAdd,onClose}){
 }
 
 /* ---------- Home: the stack, and Edit Home with drag and drop ---------- */
-const defaults=S=>[{id:'w_ee',kind:'eenadu',size:'l'},{id:'w_tr',kind:'trending',size:TW_BACK[S.twSize||'large']||'l',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
+const defaults=S=>[{id:'w_ep',kind:'epaper',size:'m'},{id:'w_ee',kind:'eenadu',size:'m'},{id:'w_tr',kind:'trending',size:TW_BACK[S.twSize||'large']||'l',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
   {id:'w_up',kind:'upnext',size:'m',cfg:{}},{id:'w_fav',kind:'favorites',size:'m'}];
 const GAP=14;
 
@@ -350,6 +356,14 @@ function HomeWidgets(props){
     const cur=Array.isArray(S.homeWidgets)?S.homeWidgets:null;
     onSetting(cur&&!cur.some(w=>w&&w.kind==='eenadu')?{homeWidgets:[{id:'w_ee',kind:'eenadu',size:'l'}].concat(cur),eenaduWidgetV1:true}:{eenaduWidgetV1:true});
   },[]);
+  /* once: the newspaper widget became two (E-paper and Top stories): put E-paper right above Top stories */
+  useEffect(()=>{if(S.epaperWidgetV1||!S.eenaduWidgetV1)return;
+    const cur=Array.isArray(S.homeWidgets)?S.homeWidgets:null;
+    if(!cur||cur.some(w=>w&&w.kind==='epaper')){onSetting({epaperWidgetV1:true});return}
+    const i=cur.findIndex(w=>w&&w.kind==='eenadu');const ep={id:'w_ep',kind:'epaper',size:'m'};
+    const next=i<0?[ep].concat(cur):cur.slice(0,i).concat([ep],cur.slice(i).map(w=>w.kind==='eenadu'&&w.size==='l'?Object.assign({},w,{size:'m'}):w));
+    onSetting({homeWidgets:next,epaperWidgetV1:true});
+  },[S.eenaduWidgetV1]);
   const patchW=(id,fn)=>save(list.map(w=>w.id===id?Object.assign({},w,fn(w)):w));
   const [edit,setEdit]=useState(false);
   const [gal,setGal]=useState(false);
@@ -411,7 +425,7 @@ function HomeWidgets(props){
       h('button',{onClick:()=>{vib(6);setEdit(false)},className:'act95',style:{height:38,padding:'0 18px',borderRadius:skR(19),background:T.fg,color:T.bg,fontSize:14,fontWeight:800}},'Done'))
     :null;
   /* Edit Home: a toolbar above each widget (✕ · name · ⚙ · S M L · ⠿); the widget itself can't be tapped meanwhile */
-  const chrome=w=>{const hasSet=w.kind==='upnext'||w.kind==='eenadu';
+  const chrome=w=>{const hasSet=w.kind==='upnext'||w.kind==='eenadu'||w.kind==='epaper';
     return h(Fragment,null,
       h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'0 16px 6px',height:34}},
         h('button',{onClick:()=>{vib(8);save(list.filter(x=>x.id!==w.id))},'aria-label':'Remove '+KIND[w.kind][1],className:'act90',
