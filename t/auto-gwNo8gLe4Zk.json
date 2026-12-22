@@ -1,1 +1,1 @@
-{"id": "auto-gwNo8gLe4Zk", "url": "https://www.youtube.com/watch?v=gwNo8gLe4Zk", "model": "base", "status": "error", "created": 1797907621, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
+{"id": "auto-gwNo8gLe4Zk", "url": "https://www.youtube.com/watch?v=gwNo8gLe4Zk", "model": "base", "status": "error", "created": 1797936779, "error": "YouTube blocked this server (\"confirm you're not a bot\") and the backup routes failed. It will be tried again later; the app also gets captions itself, or use Gemini / a transcript website."}
