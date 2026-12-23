@@ -10741,10 +10741,10 @@ function App(){
     setAddS(null);
     toastFn(article.isPost?(article.source+' post saved'):article.isVideo?'Video saved':'Saved — '+article.readMin+' min read');
   };
-  const saveStub=(url,folderId)=>{
+  const saveStub=(url,folderId,known)=>{known=known||{}; // known: the title and picture of a news story whose page couldn't be fetched
     if(!url)return;
     const vid=ytIdOf(url);
-    update(d=>({...d,articles:[{id:uid(),url,title:domainOf(url)||url,source:domainOf(url),author:'',image:vid?('https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg'):'',html:'',text:'',excerpt:'',words:0,readMin:0,isVideo:!!vid,videoId:vid,publishedAt:0,addedAt:Date.now(),liked:false,archived:false,folderId:folderId||null,tags:[],progress:0,opens:0,highlights:[]},...d.articles]}));
+    update(d=>({...d,articles:[{id:uid(),url,title:known.title||domainOf(url)||url,source:domainOf(url),author:'',image:vid?('https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg'):known.image||'',html:'',text:'',excerpt:'',words:0,readMin:0,isVideo:!!vid,videoId:vid,publishedAt:0,addedAt:Date.now(),liked:false,archived:false,folderId:folderId||null,tags:[],progress:0,opens:0,highlights:[]},...d.articles]}));
     setAddS(null);toastFn('Link saved — download it later from the article');
   };
   /* Save a My Routine / Catch-up entry straight to Home. YouTube entries are
@@ -10772,7 +10772,7 @@ function App(){
       return;
     }
     toastFn('Saving to Home…');
-    try{await addByUrl(url)}catch(err){saveStub(url)}
+    try{await addByUrl(url)}catch(err){saveStub(url,null,{title:e.title,image:e.image})}
   };
   /* ---------- routine videos: transcript, newspaper edition, summary, translate, notes ---------- */
   const [edition,setEdition]=useState(null); // {id, panel}
@@ -11443,6 +11443,10 @@ function App(){
     const ctx={S,data,brief:data.brief||{},toast:toastFn,openArticle,openPost,openRoutine,watch,openChannel:it=>setHomeChan(it&&it.id),
       openUrl:url=>setBrowserO({url}),openScope:t=>{setQuery('');setScope({type:t})},
       addUrl:url=>{toastFn('Saving…');addByUrl(url).catch(()=>toastFn('Could not save that link'))},
+      /* Front Page's bookmark, tapped again: out of the Library, unless you highlighted something in it */
+      unsaveUrl:url=>{const v=ytIdOf(url);const a=data.articles.find(x=>!x.routineOnly&&(x.url===url||(v&&x.videoId===v)));if(!a)return;
+        if((a.highlights||[]).length||a.edRead||a.editions){toastFn('It has your highlights or an edition. Delete it from your Library.');return}
+        update(d=>({...d,articles:d.articles.filter(x=>x.id!==a.id)}));toastFn('Removed from your Library')},
       openPaper:id=>setPaperOpen(id),openBook:id=>window.dispatchEvent(new CustomEvent('insta-book-open',{detail:{id}})),
       openBooks:()=>{showBooksShelf();setScope({type:'blogs'})},
       papers:(allPapers||[]).slice().sort((x,y)=>(y.at||0)-(x.at||0)),paperToday,

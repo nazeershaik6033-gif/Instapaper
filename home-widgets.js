@@ -2,8 +2,8 @@
    Home is a stack of widgets you arrange. Hold one (or tap Edit Home) and they wiggle:
    - drag the ⠿ handle to move a widget; the others slide out of the way
    - S · M · L resizes it, ✕ removes it, ⚙ sets it up (Up next's group, Newspaper's background…)
-   - + Add widget opens the gallery: 14 kinds, and you can add more than one of each
-   Kinds: Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
+   - + Add widget opens the gallery: 17 kinds, and you can add more than one of each
+   Kinds: Front Page (front-page.js) · Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
    Hot topics · Watch later · This week · Reading a book · From your highlights · Quick save · Saved this week.
    The list lives in data.settings.homeWidgets: [{id, kind, size:'s'|'m'|'l', cfg:{}}].
    A Trending widget keeps its own settings in cfg (twCats, twShow…); with none set it uses the app-wide ones.
@@ -21,6 +21,7 @@ const wid=()=>'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* [kind, name, what it shows, icon, colour, default size, top pick] */
 const KINDS=[
+  ['front','Front Page','News from your papers and what’s trending, five layouts','news','#c4161c','m',1],
   ['epaper','E-paper','Today’s Eenadu e-paper: front page, edition, Read','paper','#1565c0','m',1],
   ['eenadu','Top stories','Today’s top stories from Eenadu, Business Standard and The Hindu','news','#4f8cff','m',1],
   ['trending','Trending','Slides of what’s hot in your feeds','flame',PINK,'l',1],
@@ -304,16 +305,25 @@ function WEpaper({T,w,ctx}){
   if(!NX||!NX.EpaperWidget)return h(Card,{T,k:'epaper'},quiet(T,'Loading…'));
   return h(NX.EpaperWidget,{T,w,ctx});
 }
-const VIEWS={epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
+/* Front Page (front-page.js): news and Trending in one widget */
+function WFront({T,w,ctx,onCfg}){
+  const FP=window.InstaFrontPage;
+  if(!FP||!window.InstaNews)return h(Card,{T,k:'front'},quiet(T,'Loading…'));
+  return h(FP.Widget,{T,w,ctx,onCfg});
+}
+const VIEWS={front:WFront,epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
   later:WLater,stats:WStats,book:WBook,quote:WQuote,quick:WQuick,saved:WSaved};
 
 /* a widget's own ⚙ (only the kinds with something to set) */
-function WSetup({T,w,ctx,onCfg,onClose}){
+function WSetup({T,w,ctx,onCfg,onClose,onOld}){
   const groups=(ctx.brief.groups||[]).filter(g=>(ctx.brief.items||[]).some(it=>it.groupId===g.id&&!it.muted));
   const cur=(w.cfg||{}).group||'';
   return h(Sheet,{portal:true,T,title:KIND[w.kind][1],onClose,z:95},
     h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
-      w.kind==='upnext'?h(Fragment,null,
+      w.kind==='front'?h(Fragment,null,
+        h('div',{style:{fontSize:14,color:T.sub,lineHeight:1.5,padding:'4px 2px 12px'}},'Pick the layout in the widget itself. Which papers and topics it uses is set in Newspaper › Topics.'),
+        onOld?h('button',{onClick:()=>{vib(8);onOld()},className:'act95',style:{width:'100%',minHeight:46,borderRadius:skR(12),background:A(T.fg,.07),color:T.fg,fontSize:15,fontWeight:700}},'Bring back Top stories and Trending'):null)
+      :w.kind==='upnext'?h(Fragment,null,
         h('div',{style:{fontSize:12,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em',margin:'4px 2px 8px'}},'Group'),
         h('div',{style:{background:A(T.fg,.05),borderRadius:skR(12),overflow:'hidden'}},[['','All groups']].concat(groups.map(g=>[g.id,g.name])).map(([id,name])=>
           h('button',{key:id||'all',onClick:()=>{vib(5);onCfg({group:id});onClose()},className:'act98',
@@ -343,7 +353,7 @@ function Gallery({T,onAdd,onClose}){
 }
 
 /* ---------- Home: the stack, and Edit Home with drag and drop ---------- */
-const defaults=S=>[{id:'w_ep',kind:'epaper',size:'m'},{id:'w_ee',kind:'eenadu',size:'m'},{id:'w_tr',kind:'trending',size:TW_BACK[S.twSize||'large']||'l',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
+const defaults=S=>[{id:'w_ep',kind:'epaper',size:'m'},{id:'w_fp',kind:'front',size:'m',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
   {id:'w_up',kind:'upnext',size:'m',cfg:{}},{id:'w_fav',kind:'favorites',size:'m'}];
 const GAP=14;
 
@@ -364,6 +374,15 @@ function HomeWidgets(props){
     const next=i<0?[ep].concat(cur):cur.slice(0,i).concat([ep],cur.slice(i).map(w=>w.kind==='eenadu'&&w.size==='l'?Object.assign({},w,{size:'m'}):w));
     onSetting({homeWidgets:next,epaperWidgetV1:true});
   },[S.eenaduWidgetV1]);
+  /* once: Front Page takes the place of Top stories and Trending. They are kept in homeWidgetsOld, for its ⚙ › Bring back */
+  useEffect(()=>{if(S.frontWidgetV1||!S.epaperWidgetV1)return;
+    const cur=Array.isArray(S.homeWidgets)?S.homeWidgets:null,isOld=w=>w&&(w.kind==='eenadu'||w.kind==='trending');
+    if(!cur||cur.some(w=>w&&w.kind==='front')){onSetting({frontWidgetV1:true});return}
+    const i=cur.findIndex(isOld),fp={id:'w_fp',kind:'front',size:'m',cfg:{}};
+    onSetting(i<0?{frontWidgetV1:true}:{homeWidgets:cur.slice(0,i).concat([fp],cur.slice(i).filter(w=>!isOld(w))),homeWidgetsOld:cur.filter(isOld),frontWidgetV1:true});
+  },[S.epaperWidgetV1]);
+  const bringBack=id=>{const old=(S.homeWidgetsOld||[]).filter(o=>!list.some(w=>w.id===o.id)),i=list.findIndex(w=>w.id===id);
+    onSetting({homeWidgets:list.slice(0,i).concat(old,list.slice(i+1)),homeWidgetsOld:[]});setSetup(null);ctx.toast&&ctx.toast('Your earlier widgets are back')};
   const patchW=(id,fn)=>save(list.map(w=>w.id===id?Object.assign({},w,fn(w)):w));
   const [edit,setEdit]=useState(false);
   const [gal,setGal]=useState(false);
@@ -425,7 +444,7 @@ function HomeWidgets(props){
       h('button',{onClick:()=>{vib(6);setEdit(false)},className:'act95',style:{height:38,padding:'0 18px',borderRadius:skR(19),background:T.fg,color:T.bg,fontSize:14,fontWeight:800}},'Done'))
     :null;
   /* Edit Home: a toolbar above each widget (✕ · name · ⚙ · S M L · ⠿); the widget itself can't be tapped meanwhile */
-  const chrome=w=>{const hasSet=w.kind==='upnext'||w.kind==='eenadu'||w.kind==='epaper';
+  const chrome=w=>{const hasSet=w.kind==='front'||w.kind==='upnext'||w.kind==='eenadu'||w.kind==='epaper';
     return h(Fragment,null,
       h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'0 16px 6px',height:34}},
         h('button',{onClick:()=>{vib(8);save(list.filter(x=>x.id!==w.id))},'aria-label':'Remove '+KIND[w.kind][1],className:'act90',
@@ -452,7 +471,7 @@ function HomeWidgets(props){
     !edit?h('div',{style:{display:'flex',justifyContent:'center',padding:'2px 0 10px'}},
       h('button',{onClick:()=>{vib(6);setEdit(true)},className:'act95',style:{height:36,padding:'0 16px',borderRadius:skR(18),background:A(T.fg,.07),color:T.sub,fontSize:13,fontWeight:700}},'Edit Home')):null,
     gal?h(Gallery,{T,onAdd:addKind,onClose:()=>setGal(false)}):null,
-    setup?(()=>{const w=list.find(x=>x.id===setup);return w?h(WSetup,{T,w,ctx,onCfg:p=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},p)})),onClose:()=>setSetup(null)}):null})():null);
+    setup?(()=>{const w=list.find(x=>x.id===setup);return w?h(WSetup,{T,w,ctx,onOld:(S.homeWidgetsOld||[]).length?()=>bringBack(w.id):null,onCfg:p=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},p)})),onClose:()=>setSetup(null)}):null})():null);
 }
 
 /* ======================== a channel, over Home ========================
