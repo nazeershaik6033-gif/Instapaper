@@ -2,7 +2,7 @@
 //   node scripts/refresh-news.mjs paper-shorts.js out/news.json
 // Reads Eenadu's section pages (www.eenadu.net), The Hindu's and Business Standard's RSS feeds and Eenadu's e-paper
 // page lists, and writes one small JSON the app reads from the `news-data` branch:
-//   {at, stories:[Eenadu…], th:[…], bs:[…], paper:{hyd:{date,pages:[{no,img,thumb,more?}]}, ap:{…}}}
+//   {at, stories:[Eenadu…], th:[…], bs:[…], more:{sk:[Sakshi…], ti:[Times of India…], …}, paper:{hyd:{date,pages:[{no,img,thumb,more?}]}, ap:{…}}}
 // (Full stories are not published here: this repository is public. The app saves them on the phone instead.)
 // The parsing is the app's own (paper-shorts.js runs here in a sandbox), so the phone and the server read pages the same way.
 import fs from 'node:fs';
@@ -51,7 +51,7 @@ async function pool(tasks, n) {
 }
 
 let epBlocked = false;
-const map = {}; let pagesOk = 0; const out = { at: Date.now(), stories: [], th: [], bs: [], paper: {} };
+const map = {}; let pagesOk = 0; const out = { at: Date.now(), stories: [], th: [], bs: [], more: {}, paper: {} };
 const tasks = N._pages.map(page => async () => {
   try { N._absorb(map, N._parse(await get('https://www.eenadu.net/' + page[0], t => t.includes('telugu-news/'))), page); pagesOk++; }
   catch (e) { console.log('eenadu page failed:', page[0] || 'home', e.message); }
@@ -59,6 +59,15 @@ const tasks = N._pages.map(page => async () => {
 for (const k of ['th', 'bs']) tasks.push(async () => {
   try { out[k] = N._finishEn(N._rss(await get(N._papers[k].feed, t => t.includes('<item')), k), k); }
   catch (e) { console.log(k + ' feed failed:', e.message); }
+});
+/* the other papers: each one's own feed (pictures and summaries), else Google News for its site (headlines and links) */
+const plain = x => JSON.parse(JSON.stringify(x));
+const how = {};
+for (const k of N._moreKeys) tasks.push(async () => {
+  for (const [url, google] of N._papers[k].feeds.map(u => [u, false]).concat([[N._gnUrl(k), true]])) {
+    try { const l = plain(N._more(await get(url, t => t.includes('<item'), google ? 2 : 1), k, google)); if (l.length < 3) throw new Error(url + ' -> ' + l.length + ' fresh stories'); out.more[k] = l; how[k] = (google ? 'google ' : 'own ') + l.length + ' (' + l.filter(s => s.img).length + ' pictures)'; return; }
+    catch (e) { console.log(k + ' feed failed:', e.message); }
+  }
 });
 /* e-paper pages: today's date in India, else the day before (the edition list is empty around midnight) */
 const istDate = back => { const d = new Date(Date.now() + 5.5 * 3600e3 - back * 86400e3); return [d.getUTCDate(), d.getUTCMonth() + 1].map(n => String(n).padStart(2, '0')).join('/') + '/' + d.getUTCFullYear(); };
@@ -82,11 +91,14 @@ for (const [ed, id] of [['hyd', 3], ['ap', 2]]) tasks.push(async () => {
     } catch (e) { if (/-> 403\b/.test(e.message)) epBlocked = true; console.log('e-paper ' + ed + ' ' + date + ' failed:', e.message); }
   }
 });
-await pool(tasks, 6);
+await pool(tasks, 8);
 
 /* the last good e-paper, when this run couldn't get one as new */
 let prevSnap = null;
 try { prevSnap = JSON.parse(await get('https://raw.githubusercontent.com/' + REPO + '/news-data/news.json?t=' + Date.now(), t => t.startsWith('{'), 1)); } catch (e) { console.log('no earlier news.json:', e.message); }
+/* a paper that couldn't be read this time keeps its last stories, up to a day */
+for (const k of N._moreKeys) if (!out.more[k]) { const old = ((prevSnap && prevSnap.more || {})[k] || []).filter(s => s.ts && Date.now() - s.ts < 86400e3); if (old.length) { out.more[k] = old; how[k] = 'kept ' + old.length; } }
+console.log('more papers:', N._moreKeys.map(k => k + ' ' + (how[k] || 'none')).join(', '));
 for (const ed of ['hyd', 'ap']) {
   const old = prevSnap && prevSnap.paper && prevSnap.paper[ed];
   if (old && old.pages && old.pages.length && dnum(old.date) > dnum(out.paper[ed] && out.paper[ed].date)) { out.paper[ed] = old; console.log('e-paper ' + ed + ': kept the last good copy, ' + old.date); }
@@ -103,7 +115,7 @@ if (missing.length && epBlocked && process.env.EPAPER_MARK) {
 out.stories = pagesOk ? JSON.parse(JSON.stringify(N._finish(map))) : [];
 out.th = JSON.parse(JSON.stringify(out.th)); out.bs = JSON.parse(JSON.stringify(out.bs));
 console.log(`eenadu pages ${pagesOk}/${N._pages.length}, stories ${out.stories.length}, the hindu ${out.th.length}, business standard ${out.bs.length}, e-paper ${Object.keys(out.paper).join('+') || 'none'}`);
-if (!out.stories.length && !out.th.length && !out.bs.length) { console.error('nothing fetched'); process.exit(1); }
+if (!out.stories.length && !out.th.length && !out.bs.length && !Object.keys(out.more).length) { console.error('nothing fetched'); process.exit(1); }
 fs.mkdirSync(outPath.replace(/[^/]+$/, '') || '.', { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(out));
 
