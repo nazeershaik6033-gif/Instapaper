@@ -1399,5 +1399,8 @@ try{if(!document.getElementById('insta-news-css')){const st=document.createEleme
   st.textContent='@keyframes insta-news-spin{to{transform:rotate(360deg)}}@keyframes insta-news-in{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}@keyframes insta-news-fade{from{opacity:0}to{opacity:1}}';document.head.appendChild(st);
   /* one Telugu face everywhere (phones fall back to their own until it arrives) */
   const ln=document.createElement('link');ln.rel='stylesheet';ln.href='https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700;800&display=swap';document.head.appendChild(ln)}}catch(e){}
-window.InstaNews={NewsScreen,Widget,EpaperWidget,W_BGS,refresh,topStories,openStory,useStore,_st:()=>store.st,_parse:parseList,_article:parseArticle,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
+window.InstaNews={NewsScreen,Widget,EpaperWidget,W_BGS,refresh,topStories,openStory,useStore,
+  /* the pieces front-page.js builds the Front Page widget from */
+  _kit:{usePrefs,prefsNow,useNewsBoot,useBackClose,entriesFor,clusters,getArticle,wantEn,enOf,bigImg,ageLabel,hasTelugu,fontFor,markRead,now:()=>store.st,isRead:id=>!!readMap[id],readIds:()=>new Set(Object.keys(readMap)),pk,PAPERS,TOPIC_COL,Img,StorySheet,Compare},
+  _st:()=>store.st,_parse:parseList,_article:parseArticle,_papers:PAPERS,_rss:parseRss,_finishEn:finishEn,_clusters:clusters,_set:set,_entries:entriesFor,_finish:finish,_absorb:absorb,_pages:PAGES};
 })();

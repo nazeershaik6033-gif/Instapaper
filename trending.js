@@ -699,5 +699,5 @@ function Trending({T,S,brief,onBrief,onSetting,items,groups,favIds,getPosts,data
       insightsEl));
 }
 
-window.InstaTrending={Trending,recordViews,rankWindow,aiBrief,interestProfile,termsOf,TAB:['trend','Trending'],util:{titleOf,thumbOf,nameOf,ago,fmtN,isYt,isShort,src,appLabel,appIcon,keep,kept,aiKeyed,parseJson,stripHtml}};
+window.InstaTrending={Trending,recordViews,rankWindow,searchTrends,aiBrief,interestProfile,termsOf,TAB:['trend','Trending'],util:{titleOf,thumbOf,nameOf,ago,fmtN,isYt,isShort,src,appLabel,appIcon,keep,kept,aiKeyed,parseJson,stripHtml}};
 })();
