@@ -1,6 +1,6 @@
 /* Evolve — Home › Front Page: the news widget
    News on top, Trending as its own dark section below.
-   - Five layouts, picked in the widget (kept in cfg.layout): Peek (cards with the next one showing) · Stack (swipe left = next,
+   - Six layouts, picked in the widget (kept in cfg.layout): List (plain rows, Trending too: nothing slides) · Peek (cards with the next one showing) · Stack (swipe left = next,
      right = save) · Cover (one big cover with a strip of pictures) · Papers (a page per newspaper) · Slim.
    - Tabs: All · each of your papers · Saved (news saved in your Library). All takes turns between the papers.
    - Tap a story: the full-screen short-news reader, swipe up for the next one, through all of today's stories.
@@ -14,7 +14,7 @@
 'use strict';
 const {Fragment,useState,useEffect,useLayoutEffect,useMemo,useRef}=React;
 const HOUR=3600000,DAY=24*HOUR,MAX=150,N0=12,AUTO=6000;
-const LAYOUTS=[['peek','Peek'],['stack','Stack'],['cover','Cover'],['papers','Papers'],['slim','Slim']];
+const LAYOUTS=[['list','List'],['peek','Peek'],['stack','Stack'],['cover','Cover'],['papers','Papers'],['slim','Slim']];
 const LANG_KEY='insta_fp_lang',HID_KEY='insta_fp_hidden',TAB_KEY='insta_fp_tab_',SAVED_KEY='insta_fp_saved',BIG_KEY='insta_fp_big';
 const A=(c,a)=>typeof hexA==='function'?hexA(c,a):c;
 const vib=n=>{try{vibrate&&vibrate(n)}catch(e){}};
@@ -154,6 +154,13 @@ function Papers({pages,onOpen,onAll}){
       h('button',{className:'fp-all',onClick:()=>onAll(g.k)},'All of '+PP[g.k].name+' ›')))));
 }
 
+/* plain rows, for the List layout: news (source and time) and Trending (rank and why) */
+function Rows({items,rank,onOpen,more,onMore}){
+  return h('div',{className:'fp-rows'},items.map((v,i)=>h('button',{key:v.id,className:'fp-rw'+(rank?' fp-rk':''),onClick:()=>onOpen(i)},rank?h('span',{className:'fp-n'},i+1):null,
+      h('span',null,h('b',{className:'fp-h',style:{fontFamily:tf(v.title)}},v.title),h('span',{className:'fp-by'},h(Src,{v}),h('small',null,rank?v.line:v.when))),h(Pic,{v:{img:v.fb||v.img,src:v.src,tint:v.tint}}))),
+    more?h('button',{className:'fp-all fp-more',onClick:onMore},'Show more'):null);
+}
+
 /* ---------- Trending ---------- */
 function useTrending(ctx,st,hidden){
   const [gs,setGs]=useState([]);const TR=window.InstaTrending;
@@ -170,15 +177,18 @@ function useTrending(ctx,st,hidden){
 }
 const idOf=d=>d.t==='news'?String(d.e.s.id):d.t==='saved'?'a:'+d.a.id:d.t==='search'?'g:'+d.x.term:'p:'+d.p.e.url;
 const isVid=d=>d.t==='post'&&window.InstaTrending.util.isYt(d.p);
-function Trending({list,lang,onOpen,onAll}){
+function Trending({list,lang,flat,onOpen,onAll}){
+  const [n,setN]=useState(5);
   const ref=useRef(null),[f,setF]=useState('All');useMouseDrag(ref,'x',stepX);
   const l=list.filter(d=>f==='All'||(f==='Videos')===isVid(d)).slice(0,12);
   /* the searches arrive after the rest: stay on No. 1 until you slide */
   const slid=useRef(false),first=l[0]&&idOf(l[0]);useLayoutEffect(()=>{if(!slid.current&&ref.current)ref.current.scrollLeft=0},[first]);
+  const card=d=>{const v=view(d,lang);v.line=d.t==='news'?'No. '+d.e.s.trendRank+' on its trending list':v.reason;return v};
   return h('div',{className:'fp-tr',role:'region','aria-label':'Trending'},
-    h('div',{className:'fp-thd'},h('h3',{className:'fp-h'},'Trending'),h('div',{role:'group','aria-label':'Show'},['All','News','Videos'].map(x=>h('button',{key:x,'aria-pressed':f===x,onClick:()=>{vib(4);setF(x);if(ref.current)ref.current.scrollLeft=0}},x)))),
-    h('div',{ref,className:'fp-tl',onPointerDown:()=>{slid.current=true},onWheel:()=>{slid.current=true}},l.map((d,i)=>{const v=view(d,lang),r=d.t==='news'?'No. '+d.e.s.trendRank+' on its trending list':v.reason;
-      return h('button',{key:v.id,onClick:()=>onOpen(l,i)},h('span',{className:'fp-n'},i+1),h('span',null,h('strong',{style:{fontFamily:tf(v.title)}},v.title),h('small',{className:'fp-who'},v.src.name),h('small',null,r)),h(Pic,{v}))}),
+    h('div',{className:'fp-thd'},h('h3',{className:'fp-h'},'Trending'),h('div',{role:'group','aria-label':'Show'},['All','News','Videos'].map(x=>h('button',{key:x,'aria-pressed':f===x,onClick:()=>{vib(4);setF(x);setN(5);if(ref.current)ref.current.scrollLeft=0}},x)))),
+    flat&&l.length?h(Fragment,null,h(Rows,{items:l.slice(0,n).map(card),rank:true,onOpen:i=>onOpen(l,i),more:n<l.length,onMore:()=>{vib(4);setN(12)}}),n>=l.length?h('button',{className:'fp-all fp-more',onClick:onAll},'See all trending ›'):null):
+    h('div',{ref,className:'fp-tl',onPointerDown:()=>{slid.current=true},onWheel:()=>{slid.current=true}},l.map((d,i)=>{const v=card(d);
+      return h('button',{key:v.id,onClick:()=>onOpen(l,i)},h('span',{className:'fp-n'},i+1),h('span',null,h('strong',{style:{fontFamily:tf(v.title)}},v.title),h('small',{className:'fp-who'},v.src.name),h('small',null,v.line)),h(Pic,{v}))}),
       l.length?h('button',{className:'fp-tall',onClick:onAll},'See all trending ›'):h('p',{className:'fp-tnone'},f==='Videos'?'No videos yet. Add YouTube channels in My Routine and the fastest ones show here.':'Nothing trending yet.')));
 }
 
@@ -244,12 +254,13 @@ function Widget({T,w,ctx,onCfg}){
   /* the order is worked out once per refresh; hiding a story only takes it out */
   const order=useMemo(()=>tb==='saved'?saved:newsFor(tb),[nKey,prefs,tb,tb==='saved'?saved:0]),list=useMemo(()=>order.filter(d=>!hidden[idOf(d)]),[order,hidden]);
   const pages=useMemo(()=>ly==='papers'?papers.map(p=>({k:p,list:newsFor(p).filter(d=>!hidden[idOf(d)])})):[],[ly,nKey,prefs,hidden]);
+  const [nl,setNl]=useState(6);
   const at=Math.max(0,list.findIndex(d=>idOf(d)===cur[tb])),shown=Math.min(list.length,Math.max(N0,at+3));
-  const items=list.slice(0,shown).map(d=>view(d,lang)),now=items[at];
+  const items=list.slice(0,ly==='list'?nl:shown).map(d=>view(d,lang)),now=items[at],flat=ly==='papers'||ly==='list';
   const setAt=i=>{if(list[i])setCur(c=>Object.assign({},c,{[tb]:idOf(list[i])}))};
   const trend=useTrending(ctx,st,hidden);
   /* English headlines for the Eenadu stories on screen */
-  const near=ly==='papers'?pages.flatMap(g=>g.k==='ee'?g.list.slice(0,5):[]):list.slice(at,at+3),want=(lang==='te'?[]:near.concat(trend.filter(d=>d.t==='news').slice(0,4))).filter(d=>d.t==='news'&&k.pk(d.e.s)==='ee');
+  const near=ly==='papers'?pages.flatMap(g=>g.k==='ee'?g.list.slice(0,5):[]):ly==='list'?list.slice(0,nl):list.slice(at,at+3),want=(lang==='te'?[]:near.concat(trend.filter(d=>d.t==='news').slice(0,4))).filter(d=>d.t==='news'&&k.pk(d.e.s)==='ee');
   useEffect(()=>{want.forEach(d=>k.wantEn(d.e.s,d.e.s.desc))},[want.map(idOf).join()]);
   /* listen */
   const talkId=useRef(0);
@@ -265,7 +276,7 @@ function Widget({T,w,ctx,onCfg}){
   const hide=v=>{vib(6);speak(null);const i=at;saveHidden(Object.assign({},hidden,{[v.id]:Date.now()}));setUndo(v.id);const nx=list[i+1]||list[i-1];if(nx)setCur(c=>Object.assign({},c,{[tb]:idOf(nx)}))};
   useEffect(()=>{if(!undo)return;const t=setTimeout(()=>setUndo(null),5000);return()=>clearTimeout(t)},[undo]);
   /* auto-play: waits while Home is hidden, scrolled away or a story is open */
-  const box=useRef(null),bar=useRef(null),canAuto=auto&&ly!=='papers'&&items.length>1&&!rd;
+  const box=useRef(null),bar=useRef(null),canAuto=auto&&!flat&&items.length>1&&!rd;
   useEffect(()=>{if(!canAuto)return;let t=0;const iv=setInterval(()=>{const r=box.current&&box.current.getBoundingClientRect();if(document.hidden||!r||r.bottom<80||r.top>innerHeight-80||document.querySelector('[role=dialog]'))return;
     t+=200;if(bar.current)bar.current.style.width=Math.min(100,t/AUTO*100)+'%';if(t>=AUTO)setAt((at+1)%items.length)},200);return()=>clearInterval(iv)},[canAuto,at,items.length,tb]);
   const pct=canAuto?0:items.length?(at+1)/items.length*100:0;
@@ -278,6 +289,7 @@ function Widget({T,w,ctx,onCfg}){
   const ago=st.at?Math.max(0,Math.round((Date.now()-st.at)/60000)):null;
   const Lay=ly==='stack'?Stack:Slider;
   const news=ly==='papers'?h(Papers,{key:'pp',pages:pages.map(g=>({k:g.k,items:g.list.slice(0,size==='l'?5:3).map(d=>view(d,lang))})),onAll:openNews,onOpen:(j,i)=>open(pages[j].list,i,k.PAPERS[pages[j].k].name)})
+    :ly==='list'&&items.length?h(Rows,{key:'ls'+tb,items,onOpen:i=>open(list,i,tb==='saved'?'Saved':'News'),more:nl<Math.min(list.length,60),onMore:()=>{vib(4);setNl(nl+6)}})
     :items.length?h(Fragment,null,
       h(Lay,{key:ly+tb,items,at,peek:ly==='peek',label:'Top stories',onAt:i=>{if(talk)speak(null);setAt(i)},onOpen:i=>open(list,i,tb==='saved'?'Saved':'News',n=>setAt(n)),onSave:v=>{if(!isSaved(v))toggle(v)}}),
       ly==='cover'?h(Film,{items,at,read:id=>k.isRead(id),onPick:i=>{vib(4);setAt(i)}}):null,
@@ -290,17 +302,17 @@ function Widget({T,w,ctx,onCfg}){
   return h('section',{ref:box,className:'fp fp-w fp-'+ly+' fp-z'+size,style:vars,'aria-label':'Front Page',onKeyDown:e=>{if(e.key==='Escape')setMenu(false)}},
     h('div',{className:'fp-hd'},h('div',null,h('h2',{className:'fp-h'},'Front Page'),h('small',null,st.loading?'Updating…':ago==null?'Today’s news':ago<2?'Updated just now':ago<90?'Updated '+ago+' min ago':'Updated '+Math.round(ago/60)+' h ago')),
       h('button',{className:'fp-ic fp-tx','aria-label':'Eenadu headlines in Telugu','aria-pressed':lang==='te',onClick:flipLang},'తె'),
-      ly==='papers'?null:h('button',{className:'fp-ic','aria-label':'Play stories automatically','aria-pressed':auto,onClick:()=>{vib(5);setAuto(!auto)}},auto?I.pause():I.play()),
+      flat?null:h('button',{className:'fp-ic','aria-label':'Play stories automatically','aria-pressed':auto,onClick:()=>{vib(5);setAuto(!auto)}},auto?I.pause():I.play()),
       h('button',{className:'fp-ic','aria-label':'More options','aria-expanded':menu,onClick:()=>{vib(5);setMenu(!menu)}},I.dots())),
     menu?h(Fragment,null,h('div',{className:'fp-sc',onClick:()=>setMenu(false)}),h('div',{className:'fp-mn'},
       h('button',{onClick:()=>{setMenu(false);window.InstaNews.refresh(true)}},'Refresh news'),h('button',{onClick:()=>openNews('all')},'Open Newspaper'),
       size==='s'?null:h('button',{onClick:()=>{setMenu(false);onCfg({noRow:!cfg.noRow})}},cfg.noRow?'Show layout options':'Hide layout options'),
       Object.keys(hidden).length?h('button',{onClick:()=>{setMenu(false);saveHidden({})}},'Bring back hidden stories'):null)):null,
     size==='s'||cfg.noRow?null:h('div',{className:'fp-ly',role:'group','aria-label':'Layout'},LAYOUTS.map(([id,name])=>h('button',{key:id,'aria-pressed':ly===id,onClick:()=>{vib(5);speak(null);onCfg({layout:id})}},name))),
-    ly==='papers'||size==='s'?null:h('div',{className:'fp-tb',role:'group','aria-label':'Newspaper',style:{gridTemplateColumns:'repeat('+tabs.length+',minmax(0,1fr))'}},tabs.map(([id,name])=>h('button',{key:id,'aria-pressed':tb===id,onClick:()=>{vib(4);speak(null);put(TAB_KEY+w.id,id);setTabS(id)}},name))),
+    ly==='papers'||size==='s'?null:h('div',{className:'fp-tb',role:'group','aria-label':'Newspaper',style:{gridTemplateColumns:'repeat('+tabs.length+',minmax(0,1fr))'}},tabs.map(([id,name])=>h('button',{key:id,'aria-pressed':tb===id,onClick:()=>{vib(4);speak(null);put(TAB_KEY+w.id,id);setTabS(id);setNl(6)}},name))),
     news,
     undo?h('div',{className:'fp-to',role:'status'},h('span',null,'Story hidden'),h('button',{onClick:()=>{const o=Object.assign({},hidden);delete o[undo];saveHidden(o);setCur(c=>Object.assign({},c,{[tb]:undo}));setUndo(null)}},'Undo')):null,
-    h(Trending,{list:trend,lang,onOpen:(l,i)=>open(l,i,'Trending'),onAll:()=>{vib(5);ctx.trendProps.onSeeAll()}}),
+    h(Trending,{list:trend,lang,flat:ly==='list',onOpen:(l,i)=>open(l,i,'Trending'),onAll:()=>{vib(5);ctx.trendProps.onSeeAll()}}),
     rd?h(Reader,{T,vars,list:rd.list,start:rd.i,label:rd.label,lang,setLang:flipLang,ctx,isSaved,onSave:toggle,talk,speak,onClose:i=>{speak(null);rd.onBack&&rd.onBack(i);setRd(null)}}):null);
 }
 function Film({items,at,read,onPick}){
@@ -316,7 +328,7 @@ const CSS=`
 .fp-w{position:relative;margin:0 16px 14px;background:var(--card);border-radius:26px;overflow:hidden}
 .fp-hd{display:flex;align-items:center;gap:7px;padding:11px 12px 4px 16px}.fp-hd>div{flex:1;min-width:0}.fp-hd .fp-h{font-size:24px;white-space:nowrap}.fp-hd small{display:block}
 .fp .fp-ic{width:44px;height:44px;border-radius:22px;background:var(--in);display:grid;place-items:center;flex:none}.fp .fp-ic[aria-pressed=true]{background:var(--red);color:#fff}.fp-tx{font-weight:700;font-size:16px}
-.fp-ly{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:4px 12px 6px}.fp-ly button{text-align:center;border-radius:12px;background:var(--in);font-weight:700;font-size:13.5px}.fp-ly [aria-pressed=true]{background:var(--red);color:#fff}
+.fp-ly{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:4px 12px 6px}.fp-ly button{text-align:center;border-radius:12px;background:var(--in);font-weight:700;font-size:13px}.fp-ly [aria-pressed=true]{background:var(--red);color:#fff}
 .fp-tb,.fp-pt{display:grid;margin:0 12px 10px;border-bottom:1px solid var(--line);position:relative}.fp-tb button{text-align:center;font-size:14px;font-weight:700;color:var(--sub);border-bottom:3px solid transparent;margin-bottom:-1px}.fp-tb [aria-pressed=true]{color:var(--ink);border-color:var(--mark)}
 .fp-sl,.fp-tl,.fp-film{display:flex;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none}.fp-sl::-webkit-scrollbar,.fp-tl::-webkit-scrollbar,.fp-film::-webkit-scrollbar,.fp-fd::-webkit-scrollbar{display:none}
 .fp-sl{scroll-snap-type:x mandatory}.fp-sl>article{flex:none;width:100%;height:280px;scroll-snap-align:center;scroll-snap-stop:always;position:relative;overflow:hidden;color:#fff;background:#222;cursor:pointer}.fp-zl .fp-sl>article{height:340px}
@@ -333,6 +345,7 @@ const CSS=`
 .fp-stk{position:relative;height:302px;margin:0 18px;touch-action:pan-y}.fp-zl .fp-stk{height:362px}.fp-stk article{position:absolute;inset:0 0 22px;border-radius:22px;overflow:hidden;color:#fff;background:#222;box-shadow:0 5px 16px #0003;transform-origin:50% 100%;cursor:grab}.fp-stamp{position:absolute;top:16px;padding:6px 14px;border-radius:20px;font-weight:700;background:#141414;color:#fff;opacity:0}
 .fp-pt{margin-bottom:0}.fp-pt button{display:grid;justify-items:center;gap:4px;padding:6px 2px 8px;font-size:13px;font-weight:700;color:var(--sub)}.fp-pt [aria-pressed=true]{color:var(--ink)}.fp-pt b{position:absolute;left:0;bottom:-1px;height:3px;background:var(--mark)}
 .fp-sl>section{flex:none;width:100%;scroll-snap-align:center;scroll-snap-stop:always;padding:2px 16px 8px}.fp .fp-rw{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:12px;align-items:center;width:100%;min-height:88px;padding:10px 0;border-bottom:1px solid var(--line)}.fp-rw .fp-h{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:16.5px;line-height:1.3}.fp-rw .fp-pic{position:relative;inset:auto;height:66px;border-radius:12px}.fp-all{color:var(--mark);font-weight:700;font-size:14px}
+.fp-rows{padding:0 16px 4px}.fp-by{display:flex;align-items:center;gap:8px;margin-top:6px;min-width:0}.fp-by small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fp-by .fp-src{font-size:13px;gap:6px;flex:0 1 auto}.fp-by .fp-src i{width:20px;height:20px;border-radius:6px;font-size:10px}.fp .fp-rw.fp-rk{grid-template-columns:24px minmax(0,1fr) 72px}.fp-rk .fp-n{font-size:22px}.fp-tr .fp-rows{padding-top:0}.fp-tr .fp-rw{border-color:#fff2}.fp-tr .fp-by{flex-wrap:wrap;gap:3px 8px}.fp-tr .fp-by small{color:#ffb3b1;font-weight:600}.fp-by .fp-src{max-width:100%;flex-shrink:0}.fp-tr .fp-all{color:#ff9d9b}.fp-tr>.fp-more{padding:0 16px}
 .fp-empty{padding:26px 16px 30px;color:var(--sub);font-size:15px;display:grid;gap:12px}
 .fp-sc{position:fixed;inset:0;z-index:4}.fp-mn{position:absolute;right:12px;top:60px;z-index:5;background:var(--bg);border-radius:16px;padding:6px 0;box-shadow:0 10px 30px #0006;width:230px}.fp-mn button{display:block;width:100%;padding:0 16px;font-weight:600;font-size:15px}
 .fp-to{position:absolute;left:14px;right:14px;top:300px;z-index:4;background:var(--ink);color:var(--bg);border-radius:16px;padding:2px 4px 2px 16px;display:flex;align-items:center;font-size:14px}.fp-to span{flex:1}.fp-to button{padding:0 14px;font-weight:700}
@@ -346,7 +359,7 @@ const CSS=`
 .fp-bd{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:14px 18px calc(10px + env(safe-area-inset-bottom))}.fp-bd>*{flex:none}.fp-bd>.fp-h{font-size:22px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}.fp-bd>p{flex:0 1 auto;min-height:0;font-size:16px;line-height:25px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7}.fp-big .fp-bd>.fp-h{font-size:25px}.fp-big .fp-bd>p{font-size:19px;line-height:29px;-webkit-line-clamp:6}
 .fp-why{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fp-why div{background:var(--in);border-radius:14px;padding:8px 12px;font-size:13px;line-height:1.35}.fp-why b{display:block;font-size:18px}
 .fp-al{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;font-size:14px}.fp-al button{font-weight:700;text-decoration:underline;text-underline-offset:4px}.fp-lk{margin-top:auto;display:flex;gap:7px}.fp-up{text-align:center}
-@media(max-width:350px){.fp-hd .fp-h{font-size:19px}.fp-hd small{white-space:nowrap;font-size:12px}.fp-ly button{font-size:12px}.fp-tb button{font-size:12.5px}}
+@media(max-width:350px){.fp-hd .fp-h{font-size:19px}.fp-hd small{white-space:nowrap;font-size:12px}.fp-ly{grid-template-columns:repeat(3,minmax(0,1fr))}.fp-tb button{font-size:12.5px}}
 @media(max-height:700px){.fp-p{flex-basis:23%}.fp-bd{gap:7px;padding-top:10px}.fp-bd>p{-webkit-line-clamp:4}.fp-big .fp-p{flex-basis:14%}.fp-big .fp-bd>p{-webkit-line-clamp:3}.fp-bd>.fp-h{-webkit-line-clamp:3}}
 @media(prefers-reduced-motion:reduce){.fp *,.fp-in{transition:none!important;animation:none!important}}`;
 try{if(!document.getElementById('insta-fp-css')){const s=document.createElement('style');s.id='insta-fp-css';s.textContent=CSS;document.head.appendChild(s)}}catch(e){}

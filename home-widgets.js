@@ -21,7 +21,7 @@ const wid=()=>'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* [kind, name, what it shows, icon, colour, default size, top pick] */
 const KINDS=[
-  ['front','Front Page','News from your papers and what’s trending, five layouts','news','#c4161c','m',1],
+  ['front','Front Page','News from your papers and what’s trending, six layouts','news','#c4161c','m',1],
   ['epaper','E-paper','Today’s Eenadu e-paper: front page, edition, Read','paper','#1565c0','m',1],
   ['eenadu','Top stories','Today’s top stories from Eenadu, Business Standard and The Hindu','news','#4f8cff','m',1],
   ['trending','Trending','Slides of what’s hot in your feeds','flame',PINK,'l',1],
