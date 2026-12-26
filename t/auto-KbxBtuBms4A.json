@@ -1,1 +1,1 @@
-{"id": "auto-KbxBtuBms4A", "url": "https://www.youtube.com/watch?v=KbxBtuBms4A", "model": "base", "status": "error", "created": 1798246445, "error": "ERROR: [youtube] KbxBtuBms4A: Video unavailable. This content isn’t available."}
+{"id": "auto-KbxBtuBms4A", "url": "https://www.youtube.com/watch?v=KbxBtuBms4A", "model": "base", "status": "error", "created": 1798249566, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
