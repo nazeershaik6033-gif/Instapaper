@@ -1,1 +1,1 @@
-{"id": "auto-6W3Ci52J74A", "url": "https://www.youtube.com/watch?v=6W3Ci52J74A", "model": "base", "status": "error", "created": 1798481968, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
+{"id": "auto-6W3Ci52J74A", "url": "https://www.youtube.com/watch?v=6W3Ci52J74A", "model": "base", "status": "error", "created": 1798544261, "error": "ERROR: [youtube] 6W3Ci52J74A: Video unavailable. This content isn’t available."}
