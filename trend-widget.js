@@ -202,6 +202,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onWatch,onChannel,onSeeAll,onSa
   const iconBtn=(label,icon,fn)=>h('button',{onClick:fn,'aria-label':label,title:label,className:'act90',
     style:{width:36,height:36,borderRadius:skR(18),flexShrink:0,background:A(T.fg,.08),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},icon);
   const pauseBtn=n>1&&auto?iconBtn(paused?'Play slides':'Pause slides',paused?Icons.play(14,true):h('svg',{width:14,height:14,viewBox:'0 0 24 24',fill:'currentColor','aria-hidden':true},h('rect',{x:6,y:5,width:4,height:14,rx:1}),h('rect',{x:14,y:5,width:4,height:14,rx:1})),()=>setPaused(!paused)):null;
+  const minBtn=window.InstaHomeWidgets?h(window.InstaHomeWidgets.MinBtn):null;
   const gearBtn=iconBtn('Widget settings',Icons.gear(17),()=>setSetOpen(true));
   const flame=h('span',{style:{width:30,height:30,borderRadius:skR(15),flexShrink:0,background:A(PINK,dk?.2:.12),color:PINK,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.flame(17));
   const chips=cats.length?h('div',{className:'sx',style:{display:'flex',gap:6,overflowX:'auto',margin:'0 -14px',padding:'0 14px'}},
@@ -243,9 +244,9 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onWatch,onChannel,onSeeAll,onSa
             h('span',{style:{display:'block',fontSize:14.5,fontWeight:650,marginTop:3,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},U.titleOf(p)),
             h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:2,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},[U.nameOf(p.it),metaOf(p),liftOf(p)].filter(Boolean).join(' · ')))),
         n>1?h('div',{'aria-hidden':true,style:{display:'flex',flexDirection:'column',gap:3}},list.map((_,j)=>h('span',{key:j,style:{width:4,height:j===cur?10:4,borderRadius:2,background:j===cur?T.fg:A(T.fg,.25)}}))):null,
-        h('button',{onClick:()=>setSetOpen(true),'aria-label':'Widget settings',className:'act90',style:{width:32,height:32,borderRadius:skR(16),flexShrink:0,color:T.sub,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(16)))
+        h('button',{onClick:()=>setSetOpen(true),'aria-label':'Widget settings',className:'act90',style:{width:32,height:32,borderRadius:skR(16),flexShrink:0,color:T.sub,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(16)),minBtn)
       :h('div',{style:{display:'flex',alignItems:'center',gap:10}},flame,h('span',{style:{flex:1,fontSize:13.5,color:T.sub}},'Nothing trending in the last '+winLabel+'.'),
-        h('button',{onClick:()=>setSetOpen(true),'aria-label':'Widget settings',className:'act90',style:{width:32,height:32,borderRadius:skR(16),color:T.sub,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(16)))),
+        h('button',{onClick:()=>setSetOpen(true),'aria-label':'Widget settings',className:'act90',style:{width:32,height:32,borderRadius:skR(16),color:T.sub,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(16)),minBtn)),
       '12px 12px'),sheet);
   }
 
@@ -280,7 +281,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onWatch,onChannel,onSeeAll,onSa
 
   if(size==='medium'){
     return h(Fragment,null,shell(h(Fragment,null,
-      h('div',{style:{display:'flex',alignItems:'center',gap:8}},flame,h('span',{style:{flex:1,fontSize:16,fontWeight:800}},'Trending'),pauseBtn,gearBtn),
+      h('div',{style:{display:'flex',alignItems:'center',gap:8}},flame,h('span',{style:{flex:1,fontSize:16,fontWeight:800}},'Trending'),pauseBtn,gearBtn,minBtn),
       chips,bars,p?h(Fragment,null,slide,titleEl,metaEl,aiLine):empty)),sheet);
   }
 
@@ -302,7 +303,7 @@ function TrendWidget({T,S,brief,onSetting,onOpen,onWatch,onChannel,onSeeAll,onSa
     h('div',{style:{display:'flex',alignItems:'center',gap:8}},flame,
       h('button',{onClick:onSeeAll?()=>{vibrate&&vibrate(5);onSeeAll()}:undefined,disabled:!onSeeAll,className:'act98',style:{flex:1,minWidth:0,textAlign:'left',color:T.fg,padding:0}},h('div',{style:{fontSize:17,fontWeight:800}},'Trending'),
         h('div',{style:{fontSize:11.5,color:T.sub,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},(curCat==='all'?'All your feeds':catName)+' · last '+winLabel)),
-      pauseBtn,gearBtn),
+      pauseBtn,gearBtn,minBtn),
     chips,bars,
     p?h(Fragment,null,slide,titleEl,metaEl,aiLine):empty,
     up.length||onSeeAll?h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',marginTop:2}},

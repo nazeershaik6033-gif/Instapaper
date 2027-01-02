@@ -158,6 +158,8 @@ function DeckColumn({T,col,feeds,seen,cfg,refreshing,onRefresh,onOpen,onSeen,onU
       h('div',{style:{flex:1,minWidth:0}},
         h('div',{style:{fontSize:17,fontWeight:750,color:T.fg,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}},col.title),
         h('div',{style:{fontSize:11,color:T.sub,marginTop:2}},col.items.length+' Source'+(col.items.length===1?'':'s')+' / '+all.length+' Item'+(all.length===1?'':'s'))),
+      /* app bar mode: this header covers the app's, so the app's + is here too */
+      onFs?iconBtn('Add',Icons.plus(21),()=>window.dispatchEvent(new Event('insta-add'))):null,
       iconBtn(refreshing?'Refreshing':'Refresh',Icons.refresh(19),onRefresh,undefined,refreshing),
       /* phones: ♥ Favorites sits here (it used to be first in the bottom bar); the hide-read eye now lives in the Filter menu */
       onFav?iconBtn(favOn?'Back to your columns':'Favorites',Icons.heart(20,favOn),onFav,favOn,false,favOn?FAV_PINK:undefined):null,

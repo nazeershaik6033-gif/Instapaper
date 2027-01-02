@@ -1,17 +1,19 @@
 /* Evolve — Home › widgets
-   Home is a stack of widgets you arrange. Hold one (or tap Edit Home) and they wiggle:
-   - drag the ⠿ handle to move a widget; the others slide out of the way
-   - S · M · L resizes it, ✕ removes it, ⚙ sets it up (Up next's group, Newspaper's background…)
-   - + Add widget opens the gallery: 17 kinds, and you can add more than one of each
-   Kinds: Front Page (front-page.js) · Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
+   Home is a stack of widgets you arrange. Hold one and it comes up under your finger, ready to drag (or tap Edit Home):
+   - while you arrange, every widget is a small tile, so the whole Home fits on the screen however tall the widgets are
+   - drag a tile (from ⠿ at once, from anywhere on it after a short hold), or tap ↑ ↓ to move it one place
+   - tap a tile for its size, set-up (⚙), To top and Remove (with Undo)
+   - + Add widget opens the gallery: 19 kinds, and you can add more than one of each
+   Kinds: Watch (watch.js) · Front Page and All trending (front-page.js) · Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
    Hot topics · Watch later · This week · Reading a book · From your highlights · Quick save · Saved this week.
-   The list lives in data.settings.homeWidgets: [{id, kind, size:'s'|'m'|'l', cfg:{}}].
+   ⌃ in a widget's header minimises it to a slim bar with its name; tap the bar to open it again.
+   The list lives in data.settings.homeWidgets: [{id, kind, size:'s'|'m'|'l', min, cfg:{}}].
    A Trending widget keeps its own settings in cfg (twCats, twShow…); with none set it uses the app-wide ones.
    Loaded after trend-widget.js and before app.js; app.js globals (h, Icons, Sheet, hexA, isDarkTheme, vibrate, AvatarPic,
    srcOf, ytIdOf, entryThumb, groupColor, fmtAgo, cleanEntryTitle, loadBriefCached) are used at call time. */
 (function(){
 'use strict';
-const {Fragment,useState,useEffect,useMemo,useRef}=React;
+const {Fragment,useState,useEffect,useMemo,useRef,useContext}=React;
 const HOUR=3600000,DAY=86400000;
 const PINK='#ff4d7d';
 const A=(c,a)=>typeof hexA==='function'?hexA(c,a):c;
@@ -21,10 +23,12 @@ const wid=()=>'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* [kind, name, what it shows, icon, colour, default size, top pick] */
 const KINDS=[
-  ['front','Front Page','News from your papers and what’s trending, six layouts','news','#c4161c','m',1],
+  ['watch','Watch','Videos as big posters, on subjects you pick','play','#e0457b','m',1],
+  ['front','Front Page','News from your papers and what’s trending, seven layouts','news','#c4161c','m',1],
+  ['hot','All trending','Google, the papers, videos, Wikipedia and tech in one list','flame','#ff6b3d','m',1],
   ['epaper','E-paper','Today’s Eenadu e-paper: front page, edition, Read','paper','#1565c0','m',1],
   ['eenadu','Top stories','Today’s top stories from Eenadu, Business Standard and The Hindu','news','#4f8cff','m',1],
-  ['trending','Trending','Slides of what’s hot in your feeds','flame',PINK,'l',1],
+  ['trending','Trending in your feeds','Slides of what’s hot among the accounts you follow','flame',PINK,'l',1],
   ['continue','Continue','The article or video you were partway through','book','#3ddc97','m',1],
   ['upnext','Up next in a group','New posts from Daily Watch, Podcasts…','play','#4f8cff','m',1],
   ['news','Headlines','Top stories from your Brief','news','#ff9f0a','m',1],
@@ -59,6 +63,20 @@ const IC={
 };
 const icon=(k,s)=>(IC[k]||IC.spark)(s);
 
+/* ---------- minimise ---------- */
+/* each widget on Home gets {name, fn} here; its header shows MinBtn, which is nothing anywhere else */
+const MinCtx=React.createContext(null);
+function MinBtn({style}){const m=useContext(MinCtx);if(!m)return null;
+  return h('button',{onClick:e=>{e.stopPropagation();vib(6);m.fn()},'aria-label':'Minimise '+m.name,'aria-expanded':true,title:'Minimise',className:'act90',
+    style:Object.assign({width:36,height:44,padding:0,margin:'-7px -8px -7px 0',flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',color:'inherit',background:'transparent',opacity:.6},style)},SV(19,P('M6 15l6-6 6 6')))}
+function MinBar({T,name,ic,col,onOpen,style}){
+  return h('button',{onClick:()=>{vib(6);onOpen()},'aria-label':'Open '+name,'aria-expanded':false,className:'act98',
+      style:Object.assign({display:'flex',alignItems:'center',gap:11,width:'calc(100% - 32px)',height:54,margin:'0 16px 14px',padding:'0 14px 0 12px',textAlign:'left',background:T.card,color:T.fg,borderRadius:skR(20)},style)},
+    h('span',{style:{width:30,height:30,borderRadius:skR(10),flexShrink:0,background:A(col,.18),color:col,display:'flex',alignItems:'center',justifyContent:'center'}},icon(ic,16)),
+    h('span',{style:{flex:1,minWidth:0,fontSize:15,fontWeight:750,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},name),
+    h('span',{'aria-hidden':true,style:{display:'flex',opacity:.6}},SV(19,P('M6 9l6 6 6-6'))));
+}
+
 /* ---------- pieces every widget uses ---------- */
 function Card({T,k,title,sub,right,onHead,children,pad}){
   const kind=KIND[k]||KINDS[0],col=kind[4];
@@ -69,7 +87,7 @@ function Card({T,k,title,sub,right,onHead,children,pad}){
         h('span',{style:{display:'block',fontSize:15,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},title||kind[1]),
         sub?h('span',{style:{display:'block',fontSize:11.5,color:T.sub,marginTop:1,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},sub):null),
       onHead&&!right?h('span',{'aria-hidden':true,style:{display:'flex',color:T.sub,flexShrink:0}},Icons.chevR(15)):null,
-      right||null),
+      right||null,h(MinBtn)),
     children);
 }
 const more=(T,label,fn)=>h('button',{onClick:()=>{vib(5);fn()},className:'act95',style:{flexShrink:0,fontSize:12.5,fontWeight:700,color:T.accent||'#0a84ff',padding:'4px 2px'}},label||'Open ›');
@@ -311,7 +329,18 @@ function WFront({T,w,ctx,onCfg}){
   if(!FP||!window.InstaNews)return h(Card,{T,k:'front'},quiet(T,'Loading…'));
   return h(FP.Widget,{T,w,ctx,onCfg});
 }
-const VIEWS={front:WFront,epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
+function WHot({T,w,ctx,onCfg}){
+  const FP=window.InstaFrontPage;
+  if(!FP||!FP.HotWidget||!window.InstaNews)return h(Card,{T,k:'hot'},quiet(T,'Loading…'));
+  return h(FP.HotWidget,{T,w,ctx,onCfg});
+}
+/* Watch (watch.js): posters you tap to play */
+function WWatch({T,w,ctx,onCfg}){
+  const WX=window.InstaWatch;
+  if(!WX||!window.InstaNews)return h(Card,{T,k:'watch'},quiet(T,'Loading…'));
+  return h(WX.Widget,{T,w,ctx,onCfg});
+}
+const VIEWS={watch:WWatch,front:WFront,hot:WHot,epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
   later:WLater,stats:WStats,book:WBook,quote:WQuote,quick:WQuick,saved:WSaved};
 
 /* a widget's own ⚙ (only the kinds with something to set) */
@@ -321,7 +350,7 @@ function WSetup({T,w,ctx,onCfg,onClose,onOld}){
   return h(Sheet,{portal:true,T,title:KIND[w.kind][1],onClose,z:95},
     h('div',{style:{padding:'0 18px calc(18px + env(safe-area-inset-bottom))'}},
       w.kind==='front'?h(Fragment,null,
-        h('div',{style:{fontSize:14,color:T.sub,lineHeight:1.5,padding:'4px 2px 12px'}},'Pick the layout in the widget itself. Which papers and topics it uses is set in Newspaper › Topics.'),
+        h('div',{style:{fontSize:14,color:T.sub,lineHeight:1.5,padding:'4px 2px 12px'}},'Pick the layout in the widget’s ⋯ menu. Which papers and topics it uses is set in Newspaper › Topics.'),
         onOld?h('button',{onClick:()=>{vib(8);onOld()},className:'act95',style:{width:'100%',minHeight:46,borderRadius:skR(12),background:A(T.fg,.07),color:T.fg,fontSize:15,fontWeight:700}},'Bring back Top stories and Trending'):null)
       :w.kind==='upnext'?h(Fragment,null,
         h('div',{style:{fontSize:12,fontWeight:800,color:T.sub,textTransform:'uppercase',letterSpacing:'.04em',margin:'4px 2px 8px'}},'Group'),
@@ -355,7 +384,11 @@ function Gallery({T,onAdd,onClose}){
 /* ---------- Home: the stack, and Edit Home with drag and drop ---------- */
 const defaults=S=>[{id:'w_ep',kind:'epaper',size:'m'},{id:'w_fp',kind:'front',size:'m',cfg:{}},{id:'w_cont',kind:'continue',size:'m'},
   {id:'w_up',kind:'upnext',size:'m',cfg:{}},{id:'w_fav',kind:'favorites',size:'m'}];
-const GAP=14;
+const TGAP=8; // between tiles while arranging (also in HWCSS)
+const HWCSS=`.hw-it{position:relative;-webkit-touch-callout:none}.hw-edit .hw-it{margin:0 16px 8px}.hw-tile{position:relative}.hw-grip{touch-action:none;cursor:grab}
+.hw-sort .hw-it{transition:transform .18s cubic-bezier(.2,.8,.2,1)}.hw-sort .hw-it.hw-up{transition:none;z-index:5;cursor:grabbing}.hw-sort .hw-it.hw-land{transition:transform .17s cubic-bezier(.2,.8,.2,1)}
+.hw-up .hw-tile{box-shadow:0 0 0 2px #2f7de1,0 14px 30px rgba(0,0,0,.32)}
+@media(prefers-reduced-motion:reduce){.hw-sort .hw-it,.hw-sort .hw-it.hw-land{transition:none}}`;
 
 function HomeWidgets(props){
   const {T,S,onSetting}=props;
@@ -387,89 +420,134 @@ function HomeWidgets(props){
   const [edit,setEdit]=useState(false);
   const [gal,setGal]=useState(false);
   const [setup,setSetup]=useState(null);
-  /* drag: the order while dragging lives here; it is saved when you let go */
-  const [order,setOrder]=useState(null);
-  const [drag,setDrag]=useState(null); // {id, dy}
-  const dragRef=useRef(null);
-  const boxes=useRef({});
-  const shown=order?order.map(id=>list.find(w=>w.id===id)).filter(Boolean):list;
-  const ctx=props.ctx;
-
-  /* hold a widget for a moment → Edit Home */
-  const holdT=useRef(null);
-  const holdStart=e=>{if(edit)return;if(e.target&&e.target.closest&&e.target.closest('input,textarea'))return;
-    clearTimeout(holdT.current);const x=e.clientX,y=e.clientY;holdT.current=setTimeout(()=>{vib(18);setEdit(true)},550);
-    const mv=ev=>{if(Math.abs(ev.clientX-x)>8||Math.abs(ev.clientY-y)>8)stop()};
-    const stop=()=>{clearTimeout(holdT.current);window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',stop);window.removeEventListener('pointercancel',stop)};
-    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',stop);window.addEventListener('pointercancel',stop)};
+  const [open,setOpen]=useState('');   // the tile showing its size, set-up and remove
+  const [gone,setGone]=useState(null); // just removed: {w, i}, for Undo
+  useEffect(()=>{if(!gone)return;const t=setTimeout(()=>setGone(null),7000);return()=>clearTimeout(t)},[gone]);
+  const rootRef=useRef(null),boxes=useRef({}),listRef=useRef(list);listRef.current=list;
+  const saveRef=useRef(save);saveRef.current=save;
+  const ctx=Object.assign({},props.ctx,{hasHot:list.some(w=>w.kind==='hot')});
+  const nowSave=next=>ReactDOM.flushSync(()=>saveRef.current(next));
+  const still=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){return false}};
 
   const scroller=el=>{let p=el&&el.parentElement;while(p){const s=getComputedStyle(p);if(/(auto|scroll)/.test(s.overflowY)&&p.scrollHeight>p.clientHeight)return p;p=p.parentElement}return document.scrollingElement};
-  const onGrip=(e,id)=>{
-    e.preventDefault();e.stopPropagation();
-    const el=boxes.current[id];if(!el)return;
-    try{e.currentTarget.setPointerCapture(e.pointerId)}catch(_){}
-    vib(10);
-    const ids=shown.map(w=>w.id);
-    const sc=scroller(el);
-    dragRef.current={id,ids,startY:e.clientY,base:0,sc,scroll0:sc?sc.scrollTop:0,raf:0,lastY:e.clientY};
-    setOrder(ids);setDrag({id,dy:0});
-  };
-  const onMove=e=>{const d=dragRef.current;if(!d)return;e.preventDefault();d.lastY=e.clientY;step()};
-  const step=()=>{const d=dragRef.current;if(!d)return;
-    const scrollDy=d.sc?d.sc.scrollTop-d.scroll0:0;
-    let dy=d.lastY-d.startY+scrollDy-d.base;
-    const ids=d.ids,i=ids.indexOf(d.id),me=boxes.current[d.id];if(!me)return;
-    const hMe=me.offsetHeight;
-    /* passed the middle of a neighbour → swap, and keep the widget under the finger */
-    if(dy<0&&i>0){const prev=boxes.current[ids[i-1]];if(prev&&-dy>prev.offsetHeight/2){ids.splice(i,1);ids.splice(i-1,0,d.id);d.base-=prev.offsetHeight+GAP;dy+=prev.offsetHeight+GAP;vib(4)}}
-    else if(dy>0&&i<ids.length-1){const nx=boxes.current[ids[i+1]];if(nx&&dy>nx.offsetHeight/2){ids.splice(i,1);ids.splice(i+1,0,d.id);d.base+=nx.offsetHeight+GAP;dy-=nx.offsetHeight+GAP;vib(4)}}
-    setOrder(ids.slice());setDrag({id:d.id,dy});
-    /* near the top or bottom edge: scroll the page along */
-    if(d.sc){const r=d.sc===document.scrollingElement?{top:0,bottom:window.innerHeight}:d.sc.getBoundingClientRect();
-      const v=d.lastY<r.top+90?-12:d.lastY>r.bottom-130?12:0;
-      cancelAnimationFrame(d.raf);if(v){d.raf=requestAnimationFrame(()=>{if(!dragRef.current)return;d.sc.scrollTop+=v;step()})}}
-    void hMe};
-  const onUp=()=>{const d=dragRef.current;if(!d)return;cancelAnimationFrame(d.raf);dragRef.current=null;
-    const ids=d.ids;save(ids.map(id=>list.find(w=>w.id===id)).filter(Boolean));setDrag(null);setOrder(null);vib(6)};
+  /* Dragging moves the tiles with plain styles: nothing re-renders, and no tile changes place in the page, until you let go.
+     (Changing the page under a finger makes browsers drop the drag.) */
+  const dragRef=useRef(null),quietTill=useRef(0);
+  const frame=()=>{const d=dragRef.current;if(!d||d.done)return;
+    if(!d.moved)return;
+    const dy=Math.max(d.tops[0]-d.tops[d.from]-24,Math.min(d.tops[d.n-1]+d.hs[d.n-1]-d.hs[d.from]-d.tops[d.from]+24,d.y-d.y0+d.off+(d.sc?d.sc.scrollTop-d.scroll0:0)));
+    const mid=d.tops[d.from]+d.hs[d.from]/2+dy;let over=d.from;
+    for(let i=d.from+1;i<d.n;i++)if(mid>d.tops[i])over=i;
+    for(let i=d.from-1;i>=0;i--)if(mid<d.tops[i]+d.hs[i])over=i;
+    d.els[d.from].style.transform='translateY('+dy+'px) scale(1.03)';
+    if(over!==d.over){d.over=over;vib(5);const step=d.hs[d.from]+TGAP;
+      d.els.forEach((el,i)=>{if(i===d.from)return;const sh=i>d.from&&i<=over?-step:i<d.from&&i>=over?step:0;el.style.transform=sh?'translateY('+sh+'px)':''})}};
+  const auto=()=>{const d=dragRef.current;if(!d||d.done)return;
+    if(d.sc&&d.moved){const r=d.sc===document.scrollingElement?{top:0,bottom:window.innerHeight}:d.sc.getBoundingClientRect();
+      const up=r.top+120-d.y,dn=d.y-(r.bottom-150),v=up>0?-Math.min(16,2+up/6):dn>0?Math.min(16,2+dn/6):0;
+      if(v){const b=d.sc.scrollTop;d.sc.scrollTop+=v;if(d.sc.scrollTop!==b)frame()}}
+    d.raf=requestAnimationFrame(auto)};
+  /* snap: the tile comes to the finger as soon as it moves (after a hold on Home, where the widget was much bigger) */
+  const begin=(id,y,pid,snap)=>{
+    if(dragRef.current)return;const ids=listRef.current.map(w=>w.id),els=ids.map(x=>boxes.current[x]),from=ids.indexOf(id);
+    if(from<0||els.some(x=>!x))return;
+    const sc=scroller(els[from]),r=els[from].getBoundingClientRect();
+    const d=dragRef.current={id,ids,els,n:ids.length,from,over:from,tops:els.map(x=>x.offsetTop),hs:els.map(x=>x.offsetHeight),y,y0:y,off:snap?y-(r.top+r.height/2):0,sc,scroll0:sc?sc.scrollTop:0,moved:false,pid,raf:0};
+    rootRef.current.classList.add('hw-sort');els[from].classList.add('hw-up');
+    const mv=e=>{if(e.pointerId!==d.pid)return;d.y=e.clientY;if(!d.moved&&Math.abs(d.y-d.y0)>4)d.moved=true;frame()};
+    const end=e=>{if(e.pointerId!==d.pid)return;drop(e.type==='pointercancel')};
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+    d.off_=()=>{window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);cancelAnimationFrame(d.raf)};
+    d.raf=requestAnimationFrame(auto)};
+  const drop=cancel=>{const d=dragRef.current;if(!d||d.done)return;d.done=true;d.off_();if(d.moved)quietTill.current=Date.now()+400;
+    const o=cancel?d.from:d.over,el=d.els[d.from];
+    if(cancel)d.els.forEach((x,i)=>{if(i!==d.from)x.style.transform=''});
+    const to=o>d.from?d.tops[o]+d.hs[o]-d.hs[d.from]-d.tops[d.from]:d.tops[o]-d.tops[d.from];
+    el.classList.add('hw-land');el.style.transform=to?'translateY('+to+'px)':'';
+    d.t=setTimeout(()=>{dragRef.current=null;if(rootRef.current)rootRef.current.classList.remove('hw-sort');
+      d.els.forEach(x=>{x.style.transform='';x.classList.remove('hw-up','hw-land')});
+      if(o!==d.from){vib(8);const ids=d.ids.slice();ids.splice(d.from,1);ids.splice(o,0,d.id);const cur=listRef.current;
+        nowSave(ids.map(x=>cur.find(w=>w.id===x)).filter(Boolean).concat(cur.filter(w=>!ids.includes(w.id))))}},still()?0:170)};
+  useEffect(()=>{const el=rootRef.current;
+    /* must be there before the finger goes down, and not passive: it is what stops the page scrolling during a drag */
+    const tm=e=>{if(dragRef.current&&e.cancelable)e.preventDefault()};
+    el.addEventListener('touchmove',tm,{passive:false});
+    return()=>{el.removeEventListener('touchmove',tm);clearTimeout(holdT.current);const d=dragRef.current;if(d){d.off_();clearTimeout(d.t);dragRef.current=null}}},[]);
+
+  /* a press that stays put for a moment; moving or lifting first is a scroll or a tap */
+  const holdT=useRef(null);
+  const press=(e,ms,fn)=>{clearTimeout(holdT.current);const x=e.clientX,y=e.clientY,id=e.pointerId;
+    const stop=()=>{clearTimeout(holdT.current);window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',stop);window.removeEventListener('pointercancel',stop)};
+    const mv=ev=>{if(ev.pointerId===id&&(Math.abs(ev.clientX-x)>8||Math.abs(ev.clientY-y)>8))stop()};
+    holdT.current=setTimeout(()=>{stop();fn(y,id)},ms);
+    window.addEventListener('pointermove',mv);window.addEventListener('pointerup',stop);window.addEventListener('pointercancel',stop)};
+  const onDown=(e,id)=>{if(e.button||!e.currentTarget.contains(e.target)||dragRef.current)return; // (sheets a widget opens live elsewhere in the page)
+    if(edit){if(e.target.closest('button'))return;
+      if(e.target.closest('.hw-grip')||e.pointerType==='mouse'){vib(8);begin(id,e.clientY,e.pointerId);return}
+      press(e,170,(y,pid)=>{vib(12);begin(id,y,pid)});return}
+    if(e.target.closest('input,textarea'))return;
+    press(e,500,(y,pid)=>{vib(18);quietTill.current=Infinity;
+      window.addEventListener('pointerup',()=>{quietTill.current=Date.now()+400},{once:true});window.addEventListener('pointercancel',()=>{quietTill.current=Date.now()+400},{once:true});
+      ReactDOM.flushSync(()=>{setOpen('');setEdit(true)});
+      const el=boxes.current[id],sc=scroller(el);if(el&&sc){const r=el.getBoundingClientRect();sc.scrollTop+=r.top+r.height/2-y}
+      begin(id,y,pid,true)})};
+  const swallow=e=>{if(Date.now()<quietTill.current&&rootRef.current.contains(e.target)){e.stopPropagation();e.preventDefault()}};
+
+  /* ↑ ↓ and To top: the tiles glide to their new places */
+  const moveTo=(id,to)=>{const cur=listRef.current,i=cur.findIndex(w=>w.id===id);to=Math.max(0,Math.min(cur.length-1,to));if(i<0||to===i||dragRef.current)return;vib(5);
+    const was={};cur.forEach(w=>{const el=boxes.current[w.id];if(el)was[w.id]=el.offsetTop});const f=document.activeElement;
+    const next=cur.slice(),x=next.splice(i,1)[0];next.splice(to,0,x);nowSave(next);
+    if(f&&f!==document.activeElement&&f.isConnected)f.focus({preventScroll:true});
+    if(!still())next.forEach(w=>{const el=boxes.current[w.id],dy=el?was[w.id]-el.offsetTop:0;if(dy&&el.animate)el.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'})});
+    const el=boxes.current[id];if(el)el.scrollIntoView({block:'nearest',behavior:still()?'auto':'smooth'})};
+  const remove=w=>{vib(8);setGone({w,i:list.findIndex(x=>x.id===w.id)});setOpen('');save(list.filter(x=>x.id!==w.id))};
+  const putBack=()=>{vib(6);const next=list.slice();next.splice(gone.i,0,gone.w);save(next);setGone(null)};
+  const finish=()=>{vib(6);setEdit(false);setOpen('');setGone(null)};
 
   const addKind=k=>{const kd=KIND[k];const w={id:wid(),kind:k,size:kd[5],cfg:{}};
     if(k==='upnext'){const g=(ctx.brief.groups||[]).find(g=>(ctx.brief.items||[]).some(it=>it.groupId===g.id&&!it.muted));if(g)w.cfg.group=g.id}
     save([w].concat(list));setGal(false);ctx.toast&&ctx.toast(kd[1]+' added');
     try{const sc=scroller(boxes.current[list[0]&&list[0].id]);if(sc)sc.scrollTo({top:0,behavior:'smooth'})}catch(e){}};
 
-  const css=h('style',null,'@keyframes wwig{0%{transform:rotate(-.6deg)}50%{transform:rotate(.6deg)}100%{transform:rotate(-.6deg)}}');
-  const editBar=edit?h('div',{style:{position:'sticky',top:0,zIndex:6,display:'flex',alignItems:'center',gap:8,padding:'8px 16px 10px',background:A(T.bg,.94),backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},
-      h('button',{onClick:()=>setGal(true),className:'act95',style:{display:'flex',alignItems:'center',gap:6,height:38,padding:'0 15px',borderRadius:skR(19),background:T.card,color:T.fg,fontSize:14,fontWeight:700}},Icons.plus(16),'Add widget'),
-      h('span',{style:{flex:1,fontSize:12,color:T.sub,textAlign:'center'}},'Drag ⠿ to move'),
-      h('button',{onClick:()=>{vib(6);setEdit(false)},className:'act95',style:{height:38,padding:'0 18px',borderRadius:skR(19),background:T.fg,color:T.bg,fontSize:14,fontWeight:800}},'Done'))
+  const css=h('style',null,HWCSS);
+  const editBar=edit?h('div',{style:{position:'sticky',top:0,zIndex:6,padding:'8px 16px 10px',background:A(T.bg,.94),backdropFilter:'blur(12px)',WebkitBackdropFilter:'blur(12px)'}},
+      h('div',{style:{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}},
+        h('button',{onClick:()=>setGal(true),className:'act95',style:{display:'flex',alignItems:'center',gap:6,height:44,padding:'0 16px',borderRadius:skR(22),background:T.card,color:T.fg,fontSize:14,fontWeight:700}},Icons.plus(16),'Add widget'),
+        h('button',{onClick:finish,className:'act95',style:{height:44,padding:'0 20px',borderRadius:skR(22),background:T.fg,color:T.bg,fontSize:14,fontWeight:800}},'Done')),
+      gone?h('div',{role:'status',style:{display:'flex',alignItems:'center',marginTop:8,background:T.fg,color:T.bg,borderRadius:skR(14),padding:'0 4px 0 14px',fontSize:13.5}},h('span',{style:{flex:1}},KIND[gone.w.kind][1]+' removed'),
+          h('button',{onClick:putBack,style:{height:44,padding:'0 12px',fontWeight:800,color:'inherit'}},'Undo'))
+        :h('div',{style:{marginTop:8,fontSize:12.5,color:T.sub}},'Drag a widget to move it. Tap one to resize or remove it.'))
     :null;
-  /* Edit Home: a toolbar above each widget (✕ · name · ⚙ · S M L · ⠿); the widget itself can't be tapped meanwhile */
-  const chrome=w=>{const hasSet=w.kind==='front'||w.kind==='upnext'||w.kind==='eenadu'||w.kind==='epaper';
-    return h(Fragment,null,
-      h('div',{style:{display:'flex',alignItems:'center',gap:8,margin:'0 16px 6px',height:34}},
-        h('button',{onClick:()=>{vib(8);save(list.filter(x=>x.id!==w.id))},'aria-label':'Remove '+KIND[w.kind][1],className:'act90',
-          style:{width:30,height:30,borderRadius:skR(15),flexShrink:0,background:'#ff453a',color:'#fff',display:'flex',alignItems:'center',justifyContent:'center'}},Icons.x(14)),
-        h('span',{style:{flex:1,minWidth:0,fontSize:13,fontWeight:750,color:T.fg,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},KIND[w.kind][1]),
-        hasSet?h('button',{onClick:()=>setSetup(w.id),'aria-label':'Set up '+KIND[w.kind][1],className:'act90',style:{width:32,height:32,borderRadius:skR(16),flexShrink:0,background:A(T.fg,.1),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center'}},Icons.gear(15)):null,
-        h('div',{role:'group','aria-label':'Size',style:{display:'flex',padding:2,borderRadius:skR(16),flexShrink:0,background:A(T.fg,.1)}},
-          ['s','m','l'].map(z=>h('button',{key:z,onClick:()=>{vib(5);patchW(w.id,()=>({size:z}))},'aria-pressed':w.size===z,'aria-label':{s:'Small',m:'Medium',l:'Large'}[z],
-            style:{width:30,height:28,borderRadius:skR(14),fontSize:11.5,fontWeight:800,background:w.size===z?T.fg:'transparent',color:w.size===z?T.bg:T.fg}},z.toUpperCase()))),
-        h('span',{onPointerDown:e=>onGrip(e,w.id),onPointerMove:onMove,onPointerUp:onUp,onPointerCancel:onUp,role:'button','aria-label':'Drag to move '+KIND[w.kind][1],
-          style:{width:40,height:32,borderRadius:skR(16),flexShrink:0,background:A(T.fg,.1),color:T.fg,display:'flex',alignItems:'center',justifyContent:'center',touchAction:'none',cursor:'grab'}},icon('grip',18))),
-      h('div',{style:{position:'absolute',left:16,right:16,top:40,bottom:0,zIndex:3,borderRadius:skR(22)}}))};
+  const SZ={s:'Small',m:'Medium',l:'Large'};
+  const arrow=(w,i,d)=>h('button',{onClick:()=>moveTo(w.id,i+d),disabled:d<0?i===0:i===list.length-1,'aria-label':'Move '+KIND[w.kind][1]+(d<0?' up':' down'),className:'act90',
+    style:{width:38,height:44,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',color:T.fg,background:'transparent',opacity:(d<0?i===0:i===list.length-1)?.25:1}},SV(19,P(d<0?'M12 19V5M6 11l6-6 6 6':'M12 5v14M6 13l6 6 6-6')));
+  /* a widget while you arrange: one small tile */
+  const tile=(w,i)=>{const kd=KIND[w.kind],on=open===w.id,hasSet=['front','upnext','eenadu','epaper'].includes(w.kind);
+    const act=(label,fn,extra)=>h('button',{onClick:fn,className:'act95',style:Object.assign({height:44,padding:'0 13px',borderRadius:skR(13),background:A(T.fg,.08),color:T.fg,fontSize:13.5,fontWeight:700,whiteSpace:'nowrap',flex:'1 1 auto'},extra)},label);
+    return h('div',{className:'hw-tile',style:{background:T.card,borderRadius:skR(18)}},
+      h('div',{style:{display:'flex',alignItems:'center',height:62,paddingLeft:12}},
+        h('div',{role:'button',tabIndex:0,'aria-expanded':on,'aria-label':kd[1]+', '+SZ[w.size||'m']+'. Options',onClick:()=>{vib(4);setOpen(on?'':w.id)},onKeyDown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setOpen(on?'':w.id)}},
+            style:{flex:1,minWidth:0,height:'100%',display:'flex',alignItems:'center',gap:11,cursor:'grab'}},
+          h('span',{style:{width:36,height:36,borderRadius:skR(11),flexShrink:0,background:A(kd[4],.18),color:kd[4],display:'flex',alignItems:'center',justifyContent:'center'}},icon(kd[3],19)),
+          h('span',{style:{minWidth:0}},h('span',{style:{display:'block',fontSize:15,fontWeight:750,color:T.fg,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},kd[1]),
+            h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:1}},SZ[w.size||'m']+(w.min?' · Minimised':'')))),
+        arrow(w,i,-1),arrow(w,i,1),
+        h('span',{className:'hw-grip','aria-hidden':true,style:{width:44,height:'100%',flexShrink:0,color:T.sub,display:'flex',alignItems:'center',justifyContent:'center'}},icon('grip',20))),
+      on?h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,padding:'2px 12px 12px'}},
+        h('div',{role:'group','aria-label':'Size',style:{display:'flex',flex:'1 1 100%',padding:3,borderRadius:skR(14),background:A(T.fg,.08)}},['s','m','l'].map(z=>h('button',{key:z,onClick:()=>{vib(5);patchW(w.id,()=>({size:z}))},'aria-pressed':w.size===z,
+          style:{flex:1,height:44,borderRadius:skR(11),fontSize:13.5,fontWeight:700,textAlign:'center',background:w.size===z?T.fg:'transparent',color:w.size===z?T.bg:T.fg}},SZ[z]))),
+        i?act('To top',()=>moveTo(w.id,0)):null,hasSet?act('Set up',()=>setSetup(w.id)):null,act(w.min?'Open up':'Minimise',()=>{vib(5);patchW(w.id,x=>({min:!x.min}))}),act('Remove',()=>remove(w),{color:'#e5342a'})):null)};
 
-  return h('div',{style:{position:'relative'}},css,editBar,
-    shown.length?null:h('div',{style:{margin:'10px 16px 16px',padding:'26px 18px',borderRadius:skR(22),border:'2px dashed '+A(T.fg,.18),textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
-      'Your Home is empty.',h('div',{style:{marginTop:10}},h('button',{onClick:()=>{setEdit(true);setGal(true)},className:'act95',style:{height:38,padding:'0 16px',borderRadius:skR(19),background:T.fg,color:T.bg,fontWeight:750}},'+ Add widget'))),
-    shown.map((w,i)=>{const V=VIEWS[w.kind];const dragging=drag&&drag.id===w.id;
-      return h('div',{key:w.id,ref:el=>{if(el)boxes.current[w.id]=el;else delete boxes.current[w.id]},onPointerDown:holdStart,
-          style:{position:'relative',transform:dragging?'translateY('+drag.dy+'px) scale(1.02)':'none',zIndex:dragging?5:1,
-            transition:dragging?'none':'transform 200ms ease',filter:dragging?'drop-shadow(0 18px 30px rgba(0,0,0,.45))':'none',
-            animation:edit&&!drag?'wwig 360ms ease-in-out '+(i%3)*90+'ms infinite':'none'}},
-        edit?chrome(w):null,
-        h(V,{T,w,ctx,onCfg:patch=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},patch)})),onSize:z=>patchW(w.id,()=>({size:z}))}))}),
+  return h('div',{ref:rootRef,className:'hw'+(edit?' hw-edit':''),onClickCapture:swallow,onContextMenu:e=>{if(edit||dragRef.current)e.preventDefault()},style:{position:'relative'}},css,editBar,
+    list.length?null:h('div',{style:{margin:'10px 16px 16px',padding:'26px 18px',borderRadius:skR(22),border:'2px dashed '+A(T.fg,.18),textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
+      'Your Home is empty.',h('div',{style:{marginTop:10}},h('button',{onClick:()=>{setEdit(true);setGal(true)},className:'act95',style:{height:44,padding:'0 16px',borderRadius:skR(22),background:T.fg,color:T.bg,fontWeight:750}},'+ Add widget'))),
+    /* the widget itself stays in the page, hidden, while you arrange: it keeps its place and doesn't load again */
+    list.map((w,i)=>h('div',{key:w.id,ref:el=>{if(el)boxes.current[w.id]=el;else delete boxes.current[w.id]},className:'hw-it',onPointerDown:e=>onDown(e,w.id)},
+        edit?tile(w,i):null,
+        h('div',{style:{display:edit?'none':'block'}},w.min?h(MinBar,{T,name:KIND[w.kind][1],ic:KIND[w.kind][3],col:KIND[w.kind][4],onOpen:()=>patchW(w.id,()=>({min:false}))})
+          :h(MinCtx.Provider,{value:{name:KIND[w.kind][1],fn:()=>patchW(w.id,()=>({min:true}))}},h(VIEWS[w.kind],{T,w,ctx,onCfg:patch=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},patch)})),onSize:z=>patchW(w.id,()=>({size:z}))}))))),
     !edit?h('div',{style:{display:'flex',justifyContent:'center',padding:'2px 0 10px'}},
-      h('button',{onClick:()=>{vib(6);setEdit(true)},className:'act95',style:{height:36,padding:'0 16px',borderRadius:skR(18),background:A(T.fg,.07),color:T.sub,fontSize:13,fontWeight:700}},'Edit Home')):null,
+      h('button',{onClick:()=>{vib(6);const sc=scroller(rootRef.current);ReactDOM.flushSync(()=>setEdit(true));if(sc)sc.scrollTop=0},className:'act95',style:{height:44,padding:'0 18px',borderRadius:skR(22),background:A(T.fg,.07),color:T.sub,fontSize:13.5,fontWeight:700}},'Edit Home')):null,
     gal?h(Gallery,{T,onAdd:addKind,onClose:()=>setGal(false)}):null,
     setup?(()=>{const w=list.find(x=>x.id===setup);return w?h(WSetup,{T,w,ctx,onOld:(S.homeWidgetsOld||[]).length?()=>bringBack(w.id):null,onCfg:p=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},p)})),onClose:()=>setSetup(null)}):null})():null);
 }
@@ -512,5 +590,5 @@ function ChannelSheet({T,it,brief,onPlay,onFav,onRoutine,onExternal,onClose}){
           subline(T,ago(p.e.publishedMs)+(seen[p.e.url]?' · watched':'')))))));
 }
 
-window.InstaHomeWidgets={HomeWidgets,KINDS,ChannelSheet};
+window.InstaHomeWidgets={MinCtx,MinBtn,MinBar,HomeWidgets,KINDS,ChannelSheet};
 })();

@@ -2797,11 +2797,11 @@ const AddIcons={
   docs:s=>Svg({size:s},...duo('M5 5.6C5 4.7 5.7 4 6.6 4h7.2L19 9.2v9.2c0 .9-.7 1.6-1.6 1.6H6.6c-.9 0-1.6-.7-1.6-1.6V5.6Z'),P('M13.6 4.2V8c0 .7.5 1.2 1.2 1.2h4'),h('circle',{cx:11,cy:14,r:2.6,stroke:'currentColor',strokeWidth:1.7,fill:'none'}),P('M13 16l2.2 2.2')),
   folder:s=>Svg({size:s},...duo('M3.6 7.2c0-1.3 1.1-2.4 2.4-2.4h3.3l2.1 2.2h6.6c1.3 0 2.4 1.1 2.4 2.4v7.6c0 1.3-1.1 2.4-2.4 2.4H6c-1.3 0-2.4-1.1-2.4-2.4V7.2Z'),P('M12 10.6v5M9.5 13.1h5'))
 };
-function TouchGrid({T,onClose,actions,anchorBottom,center,cols}){
+function TouchGrid({T,onClose,actions,anchorBottom,anchorTop,center,cols}){
   const dark=isDarkTheme(T.id);
   return h('div',{style:{position:'fixed',inset:0,zIndex:75}},
     h('div',{onClick:onClose,className:'fdin',style:{position:'absolute',inset:0,background:dark?'rgba(0,0,0,.45)':'rgba(0,0,0,.18)'}}),
-    h('div',{className:'ppin',style:{position:'fixed',right:center?0:14,left:center?0:'auto',margin:center?'0 auto':0,transformOrigin:center?'bottom center':'bottom right',bottom:anchorBottom,
+    h('div',{className:'ppin',style:{position:'fixed',right:center?0:14,left:center?0:'auto',margin:center?'0 auto':0,transformOrigin:anchorTop?'top right':center?'bottom center':'bottom right',bottom:anchorTop?'auto':anchorBottom,top:anchorTop,
       width:cols===4?'min(94vw,372px)':'min(84vw,316px)',background:dark?'rgba(34,34,38,.86)':hexA(T.bg,.86),color:T.fg,backdropFilter:'saturate(180%) blur(28px)',WebkitBackdropFilter:'saturate(180%) blur(28px)',
       border:'0.5px solid '+(dark?'rgba(255,255,255,.12)':'rgba(0,0,0,.08)'),borderRadius:skR(26),padding:'14px 8px 10px',
       boxShadow:'0 18px 50px rgba(0,0,0,'+(dark?.55:.18)+'), inset 0 0.5px 0 rgba(255,255,255,'+(dark?.08:.7)+')',
@@ -2954,19 +2954,20 @@ function FolderItem({T,folder,active,onClick,onLongPress}){
 /* Books live in Blogs, under a "Books" chip beside "All posts" (books.js) */
 function showBooksShelf(){try{localStorage.setItem('insta_blogs_cat','books');localStorage.setItem('insta_blogs_mode','mag')}catch(e){}window.dispatchEvent(new Event('insta-books-show'))}
 
-/* Bottom navigation: a frosted capsule floating above the bottom edge, icons only with the + in the middle.
-   Compact (it hugs its five icons). A highlight pill glides (with a little squash-and-stretch) to the active tab; the + glows, springs when
-   pressed and spins into an × while the Add menu is open. Always visible. */
+/* Bottom navigation: a frosted capsule floating above the bottom edge, icons only, with your widgets in the middle (+ is in the header).
+   Compact (it hugs its five icons). A highlight pill glides (with a little squash-and-stretch) to the active tab. */
 /* the Library button: a shelf of books */
 const libIcon=s=>Svg({size:s},P('M5 4.5h3.6v15H5z'),P('M10.3 4.5h3.6v15h-3.6z'),P('M15.6 5.6l3.4-.9 3 14.2-3.4.9z'));
-const NAV_ITEMS=[['news','Newspaper',s=>Icons.newspaper(s)],['brief','My Routine',s=>Icons.play(s)],['plus','Add',s=>Icons.plus(s)],['home','Library',s=>libIcon(s)],['blogs','Blogs',s=>Icons.rss(s)]];
+/* the middle button: your widgets (Home) */
+const widgetsIcon=s=>Svg({size:s},P('M5.5 4h4A1.5 1.5 0 0 1 11 5.5v6A1.5 1.5 0 0 1 9.5 13h-4A1.5 1.5 0 0 1 4 11.5v-6A1.5 1.5 0 0 1 5.5 4z'),P('M15.5 4h3A1.5 1.5 0 0 1 20 5.5v2A1.5 1.5 0 0 1 18.5 9h-3A1.5 1.5 0 0 1 14 7.5v-2A1.5 1.5 0 0 1 15.5 4z'),P('M15.5 12h3a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1-1.5 1.5h-3a1.5 1.5 0 0 1-1.5-1.5v-5a1.5 1.5 0 0 1 1.5-1.5z'),P('M5.5 16h4a1.5 1.5 0 0 1 1.5 1.5v1A1.5 1.5 0 0 1 9.5 20h-4A1.5 1.5 0 0 1 4 18.5v-1A1.5 1.5 0 0 1 5.5 16z'));
+const NAV_ITEMS=[['news','Newspaper',s=>Icons.newspaper(s)],['brief','My Routine',s=>Icons.play(s)],['dash','Widgets',s=>widgetsIcon(s)],['home','Library',s=>libIcon(s)],['blogs','Blogs',s=>Icons.rss(s)]];
 const NAV_BTN=58; /* each slot; the capsule hugs its icons (≈300px) so it floats free of the screen edges */
 const NAV_LIFT=74; /* px from the safe-area edge to just above the capsule — for content and the mini player */
-function FloatingNav({T,active,onTab,overVideo,plusOpen,hidden}){
+function FloatingNav({T,active,onTab,overVideo,hidden}){
   const dark=overVideo||isDarkTheme(T.id);
   const idx=NAV_ITEMS.findIndex(n=>n[0]===active);
-  const fg=overVideo?'#ffffff':T.fg, onFg=overVideo?'#000000':T.bg;
-  return h('nav',{'aria-label':'Sections','aria-hidden':hidden?true:undefined,style:{position:'fixed',left:0,right:0,bottom:'calc(8px + '+SAFE_BF+')',zIndex:plusOpen?1076:35,
+  const fg=overVideo?'#ffffff':T.fg;
+  return h('nav',{'aria-label':'Sections','aria-hidden':hidden?true:undefined,style:{position:'fixed',left:0,right:0,bottom:'calc(8px + '+SAFE_BF+')',zIndex:35,
       display:'flex',justifyContent:'center',padding:'0 14px',pointerEvents:'none',
       transform:hidden?'translateY(calc(100% + 24px))':'none',transition:'transform 280ms cubic-bezier(.2,.8,.2,1)'}},
     h('div',{style:{pointerEvents:hidden?'none':'auto',width:'auto',padding:6,borderRadius:skR(30),
@@ -2974,16 +2975,12 @@ function FloatingNav({T,active,onTab,overVideo,plusOpen,hidden}){
         border:(T.navBorder&&!overVideo?'1px':'0.5px')+' solid '+(T.navBorder&&!overVideo?T.navBorder:dark?'rgba(255,255,255,.13)':'rgba(0,0,0,.08)'),
         boxShadow:'0 10px 34px rgba(0,0,0,'+(dark?.5:.14)+'), inset 0 0.5px 0 rgba(255,255,255,'+(dark?.08:.6)+')'}},
       h('div',{style:{position:'relative',display:'flex',width:NAV_BTN*NAV_ITEMS.length}},
-        idx>=0&&idx!==2?h('div',{'aria-hidden':true,className:'navpill',style:{position:'absolute',top:0,bottom:0,left:0,width:'20%',transform:'translateX('+(idx*100)+'%)',pointerEvents:'none'}},
+        idx>=0?h('div',{'aria-hidden':true,className:'navpill',style:{position:'absolute',top:0,bottom:0,left:0,width:'20%',transform:'translateX('+(idx*100)+'%)',pointerEvents:'none'}},
           h('span',{key:idx,className:'navgoo',style:{position:'absolute',top:0,bottom:0,left:3,right:3,borderRadius:skR(23),background:T.navActive&&!overVideo?T.navActive:dark?'rgba(255,255,255,.14)':hexA(T.fg,.07)}})):null,
-        NAV_ITEMS.map(([k,l,ic],i)=>{const on=i===idx;const plus=k==='plus';
-          return h('button',{key:k,onClick:()=>{vibrate(plus?10:6);onTab(k)},'aria-label':plus&&plusOpen?'Close':l,'aria-current':on?'page':undefined,'aria-expanded':plus?!!plusOpen:undefined,
-            className:plus?'navplusb':'act90',
+        NAV_ITEMS.map(([k,l,ic],i)=>{const on=i===idx;
+          return h('button',{key:k,onClick:()=>{vibrate(6);onTab(k)},'aria-label':l,title:l,'aria-current':on?'page':undefined,className:'act90',
             style:{position:'relative',width:NAV_BTN,flexShrink:0,height:46,display:'flex',alignItems:'center',justifyContent:'center',color:on?(T.navOn&&!overVideo?T.navOn:fg):(overVideo?'rgba(255,255,255,.62)':T.sub),transition:'color 260ms'}},
-            plus?h('span',{className:'navplus',style:{width:48,height:48,margin:'-1px 0',borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',background:T.navPlus&&!overVideo?T.navPlus:hexA(fg,dark?.16:.09),color:T.navPlusFg&&!overVideo?T.navPlusFg:overVideo?'rgba(255,255,255,.8)':T.sub,
-                boxShadow:T.navPlus&&!overVideo?(plusOpen?'0 0 0 3px '+hexA(fg,.1):'none'):'inset 0 0 0 1px '+hexA(fg,dark?.18:.12)+(plusOpen?', 0 0 0 3px '+hexA(fg,.08):'')}},
-                h('span',{style:{display:'flex',transform:plusOpen?'rotate(135deg)':'none',transition:'transform 520ms cubic-bezier(.3,1.5,.5,1)'}},ic(22)))
-              :h('span',{key:on?'on':'off',className:on?'tabpop':undefined,style:{display:'flex'}},ic(k==='brief'?19:22)));
+            h('span',{key:on?'on':'off',className:on?'tabpop':undefined,style:{display:'flex'}},ic(k==='brief'?19:22)));
         }))));
 }
 /* Sidebar: a floating frosted card (~270px). Header with today's summary, a search that filters the menu
@@ -11288,6 +11285,7 @@ function App(){
     if(tag)toastFn('Tagged '+tag+' · it’s under that tab on Home')};
   const [homeFilters,setHomeFiltersS]=useState(()=>{try{return localStorage.getItem('insta_home_filters')==='1'}catch(e){return false}});
   const setHomeFilters=v=>{vibrate(6);setHomeFiltersS(v);try{localStorage.setItem('insta_home_filters',v?'1':'0')}catch(e){}};
+  useEffect(()=>{const f=()=>setSheet({type:'plus'});window.addEventListener('insta-add',f);return()=>window.removeEventListener('insta-add',f)},[]);
   const goHome=()=>{
     setQuery('');
     setScope({type:'dash'});
@@ -11344,7 +11342,7 @@ function App(){
         h('button',{onClick:closeSearch,style:{color:T.accent,fontSize:15.5,fontWeight:500,padding:'6px 2px',flexShrink:0}},'Cancel')):
       h('div',{style:{display:'flex',alignItems:'center',gap:2,padding:'0 8px 0 4px',height:44}},
         headerBtn(scope.type==='tag'?Icons.back(23):Icons.menu(23),()=>scope.type==='tag'?setScope({type:'tags'}):setSidebar(true)),
-        h('button',{onClick:()=>{vibrate(6);goHome()},'aria-label':'Evolve · Home',title:'Home',className:'act90',
+        window.innerWidth<350&&scope.type!=='dash'?null:h('button',{onClick:()=>{vibrate(6);goHome()},'aria-label':'Evolve · Home',title:'Home',className:'act90',
           style:{width:30,height:30,padding:0,marginRight:6,flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',background:'transparent'}},
           h('img',{src:'logo-mark.svg',alt:'',width:26,height:26,style:{display:'block',width:26,height:26,filter:'drop-shadow(0 1px 3px rgba(20,160,110,.35))'}})),
         scope.type==='dash'?h('button',{onClick:goHome,'aria-label':'Home · scroll to top',style:{minWidth:0,padding:'0 2px',margin:0,fontFamily:WORDMARK,fontSize:23,fontWeight:700,letterSpacing:'-.01em',lineHeight:1,color:T.fg,textAlign:'left',whiteSpace:'nowrap'}},'Evolve')
@@ -11352,6 +11350,7 @@ function App(){
         h('div',{style:{flex:1}}),
         isArticleScope?headerBtn(Icons.search(21),()=>setSearchOpenH(true)):null,
         headerBtn(Icons.ai(22),()=>setAiOpen({})),
+        h('button',{onClick:()=>{vibrate(8);setSheet({type:'plus'})},'aria-label':'Add','aria-haspopup':'menu',title:'Add',className:'act90',style:{width:34,height:34,borderRadius:skR(17),marginLeft:2,marginRight:6,background:T.navPlus||T.card,color:T.navPlusFg||T.fg,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.plus(20)),
         h('button',{onClick:()=>setSettingsOpen(true),'aria-label':'Settings',className:'act90',style:{width:34,height:34,borderRadius:skR(17),marginLeft:2,marginRight:4,background:T.card,color:T.fg,display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0}},Icons.gear(18)),
         EMBEDDED?headerBtn(Icons.back(23),exitToHost):null));
   }
@@ -11439,7 +11438,7 @@ function App(){
     const openPost=p=>{const u=p.e.url;update(d=>({...d,brief:{...d.brief,seen:{...((d.brief&&d.brief.seen)||{}),[u]:Date.now()}}}));
       if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')};
     /* posts play in My Routine's own player (YouTube, Instagram reels and posts…), from the one tapped, through the widget's list */
-    const watch=(list,i)=>{if(window.InstaRoutine&&window.InstaRoutine.ReelsHost&&list&&list.length){setHomeChan(null);setHomeReels({list,i:Math.max(0,i||0)})}else if(list&&list[i])openPost(list[i])};
+    const watch=(list,i,o)=>{if(window.InstaRoutine&&window.InstaRoutine.ReelsHost&&list&&list.length){setHomeChan(null);setHomeReels({list,i:Math.max(0,i||0),play:!!(o&&o.play)})}else if(list&&list[i])openPost(list[i])};
     const ctx={S,data,brief:data.brief||{},toast:toastFn,openArticle,openPost,openRoutine,watch,openChannel:it=>setHomeChan(it&&it.id),
       openUrl:url=>setBrowserO({url}),openScope:t=>{setQuery('');setScope({type:t})},
       addUrl:url=>{toastFn('Saving…');addByUrl(url).catch(()=>toastFn('Could not save that link'))},
@@ -11461,7 +11460,7 @@ function App(){
         onFav:it=>setBrief(b=>{const f=(b.favorites||[]).slice(),k=f.indexOf(it.id);if(k>=0)f.splice(k,1);else f.push(it.id);toastFn(k>=0?'Removed from Favorites':'Added to Favorites');return{...b,favorites:f}}),
         onRoutine:it=>{setHomeChan(null);openRoutine({col:it.groupId?'g:'+it.groupId:'all'})},
         onExternal:it=>{if(window.instaOpenInApp)window.instaOpenInApp(it.url);else window.open(it.url,'_blank','noopener')}}):null,
-      homeReels&&RX&&RX.ReelsHost?h(RX.ReelsHost,{T,S,posts:homeReels.list,start:homeReels.i,
+      homeReels&&RX&&RX.ReelsHost?h(RX.ReelsHost,{T,S,posts:homeReels.list,start:homeReels.i,play:homeReels.play,
         isDone:p=>!!(brief0.seen||{})[p.e.url],
         onDone:p=>setBrief(b=>({...b,seen:{...(b.seen||{}),[p.e.url]:Date.now()}})),
         isSaved:e=>!!isEntrySaved(e.url),onSave:p=>saveRoutineEntry(p.e,p.it.name),onOpen:p=>openPost(p),
@@ -11577,8 +11576,8 @@ function App(){
     !showTabs&&!selecting&&!reading&&scope.type!=='turn'&&scope.type!=='brief'?h('button',{onClick:()=>setSheet({type:'plus'}),className:'act90 trt',
       style:{position:'fixed',right:18,bottom:'calc('+((ttsUI?94:24)+(showTabs?62:0))+'px + '+SAFE_BF+')',width:56,height:56,borderRadius:'50%',background:T.fg,color:T.bg,display:'flex',alignItems:'center',justifyContent:'center',boxShadow:'0 6px 22px rgba(0,0,0,.32)',zIndex:32}},Icons.plus(25)):null,
 
-    showTabs?h(FloatingNav,{T,active:['news','home','brief','blogs'].includes(scope.type)?scope.type:null,hidden:scope.type==='brief'&&deckBar&&rtBarsHidden&&!(sheet&&sheet.type==='plus'),plusOpen:!!(sheet&&sheet.type==='plus'),overVideo:false, /* the routine's tabs follow the app theme, so the bar does too */
-      onTab:k=>{if(k==='plus'){setSheet(sheet&&sheet.type==='plus'?null:{type:'plus'});return}if(k==='browse'){setBrowserO({url:''});return}
+    showTabs?h(FloatingNav,{T,active:['news','dash','home','brief','blogs'].includes(scope.type)?scope.type:null,hidden:scope.type==='brief'&&deckBar&&rtBarsHidden,overVideo:false, /* the routine's tabs follow the app theme, so the bar does too */
+      onTab:k=>{if(k==='dash'){goHome();return}if(k==='browse'){setBrowserO({url:''});return}
         if(scope.type===k){if(k==='news')window.dispatchEvent(new Event('insta-news-top'));else if(k==='brief')window.dispatchEvent(new Event('insta-routine-tab'));else listScrollRef.current&&listScrollRef.current.scrollTo({top:0,behavior:'smooth'});return}
         setScope({type:k});setQuery('');setSelecting(null)}}):null,
     sidebar?h(Sidebar,{T,scope,folders:data.folders,counts:sidebarCounts(data),z:browserO?95:60, /* opened from the browser's ☰ it sits on top; picking a section leaves the browser */
@@ -11602,7 +11601,7 @@ function App(){
     addS?h(AddSheet,{T,folders:data.folders,prefill:addS.prefill,defaultFolder:scope.type==='folder'?scope.id:null,
       onSave:addByUrl,onSaveStub:saveStub,onClose:()=>setAddS(null)}):null,
 
-    sheet&&sheet.type==='plus'?h(TouchGrid,{T,cols:4,onClose:()=>setSheet(null),center:showTabs,anchorBottom:showTabs?'calc('+(NAV_LIFT+(ttsUI?72:8))+'px + '+SAFE_B+')':'calc('+(ttsUI?94:24)+'px + 70px + '+SAFE_B+')',actions:[
+    sheet&&sheet.type==='plus'?h(TouchGrid,{T,cols:4,onClose:()=>setSheet(null),anchorTop:showTabs?'calc(50px + '+SAFE_T+')':undefined,anchorBottom:'calc('+(ttsUI?94:24)+'px + 70px + '+SAFE_B+')',actions:[
       {icon:AddIcons.link(25),label:'Save a link',onClick:()=>setAddS({prefill:''})},
       {icon:AddIcons.note(25),label:'Note to self',onClick:()=>setSheet({type:'quickNote'})},
       {icon:AddIcons.scan(25),label:'Scan text',onClick:()=>setOcrO({})},

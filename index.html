@@ -171,8 +171,6 @@ html.motion-subtle .pgin{animation-duration:180ms}
 .navpill{transition:transform 480ms cubic-bezier(.34,1.3,.5,1)}
 .navgoo{animation:navgoo 480ms cubic-bezier(.3,1.2,.5,1) both}
 @keyframes navgoo{0%{transform:scale(.82,.86);opacity:.55}40%{transform:scale(1.22,.9);opacity:1}72%{transform:scale(.96,1.04)}100%{transform:none}}
-.navplus{transition:transform 560ms cubic-bezier(.2,1.7,.4,1),box-shadow 300ms}
-.navplusb:active .navplus{transform:scale(.82);transition-duration:130ms}
 /* book reader: chapter / page arrivals */
 .bkinR{animation:bkinR 300ms cubic-bezier(.2,.85,.25,1) both}.bkinL{animation:bkinL 300ms cubic-bezier(.2,.85,.25,1) both}.bkfade{animation:fdk2 240ms ease both}
 @keyframes bkinR{from{transform:translate3d(36%,0,0);opacity:.2}to{transform:none;opacity:1}}
@@ -270,7 +268,9 @@ setTimeout(function(){
 <script src="favorites.js"></script>
 <script src="home-topics.js"></script>
 <script src="paper-shorts.js"></script>
+<script src="trend-all.js"></script>
 <script src="front-page.js"></script>
+<script src="watch.js"></script>
 <script src="app.js"></script>
 <script>
 if('serviceWorker' in navigator){
