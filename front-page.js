@@ -8,6 +8,7 @@
      kept in cfg.follow) · Telugu · English · Papers (every paper by name, and on/off) · Saved (news saved in your Library).
    - 🔍 searches every story of today's papers; a search can be followed.
    - Play the headlines: reads the list aloud, one story after the other.
+   - ⌃ minimises the widget, or only its Trending card (cfg.trMin).
    - Tap a story: the full-screen short-news reader, swipe up for the next one, through all of today's stories.
      It opens the full story in the app, the original in the in-app browser, the same story in the other papers and Compare.
    - Trending: one ranked list of everything (trend-all.js), India or World, with how each entry moved. Videos play in
@@ -29,6 +30,8 @@ const calm=()=>{try{return matchMedia('(prefers-reduced-motion: reduce)').matche
 const K=()=>window.InstaNews._kit;
 /* links open inside the app, in its own browser */
 const openLink=u=>{if(window.instaOpenInApp)window.instaOpenInApp(u);else window.open(u,'_blank','noopener')};
+/* Home's minimise (home-widgets.js) */
+const minBtn=()=>window.InstaHomeWidgets?h(window.InstaHomeWidgets.MinBtn,{style:{margin:0}}):null;
 const clampI=(i,n)=>Math.max(0,Math.min(n-1,i));
 
 /* ---------- icons ---------- */
@@ -224,7 +227,7 @@ function Trending({ctx,st,prefs,hidden,lang,onOpen,onAll,rows}){
   const card=d=>{const v=view(d,lang),other=[...new Set((d.more||[]).filter(m=>m.t!==d.t).map(m=>m.t))].map(t=>{const m=d.more.find(x=>x.t===t);return t==='post'?window.InstaTrending.util.nameOf(m.p.it):lineOf(m)+(t==='wiki'?' on Wikipedia':'')});
     v.line=[lineOf(d,v)].concat(other.slice(0,2)).join(' · ');v.move=ff==='all'?hot.moves[v.id]:null;return v};
   return h('div',{className:'fp-card fp-tr',role:'region','aria-label':'Trending'},
-    h('div',{className:'fp-thd'},h('h3',{className:'fp-h'},'Trending'),h('div',{role:'group','aria-label':'Where'},[['IN','India'],['global','World']].map(([x,name])=>h('button',{key:x,'aria-pressed':region===x,onClick:()=>{if(x!==region)setReg(x)}},name)))),
+    h('div',{className:'fp-thd'},h('h3',{className:'fp-h'},'Trending'),h('div',{role:'group','aria-label':'Where'},[['IN','India'],['global','World']].map(([x,name])=>h('button',{key:x,'aria-pressed':region===x,onClick:()=>{if(x!==region)setReg(x)}},name))),minBtn()),
     h('div',{ref:chips,className:'fp-ch',role:'group','aria-label':'Show'},[['all','All']].concat(kinds).map(([x,name])=>h('button',{key:x,'aria-pressed':ff===x,onClick:()=>{vib(4);setF(x);setN(rows)}},h('span',null,name)))),
     l.length?h(Fragment,null,h(Rows,{items:shown.map(card),rank:true,onOpen:i=>onOpen(l,i)}),
         h('div',{className:'fp-tft'},n<l.length?h('button',{onClick:()=>{vib(4);setN(n+10)}},'Show more'):null,onAll?h('button',{onClick:onAll},'In your feeds ›'):null))
@@ -404,13 +407,14 @@ function Widget({T,w,ctx,onCfg}){
           tb==='saved'?null:h('button',{className:'fp-ic','aria-label':'Hide this story',onClick:()=>hide(now)},I.x())))
       :nothing===null?null:h('div',{className:'fp-empty'},nothing||(st.loading||!st.at&&!st.err?'Fetching today’s papers…':h(Fragment,null,st.err||'No stories here right now.',h('button',{className:'fp-ln',onClick:()=>window.InstaNews.refresh(true)},'Try again')))));
   const upd=st.loading?'Updating…':ago==null?'Today’s news':ago<2?'Just now':ago<90?ago+' min ago':Math.round(ago/60)+' h ago';
+  const HW=window.InstaHomeWidgets;
   const mItem=(name,fn)=>h('button',{onClick:()=>{setMenu(false);fn()}},name);
   return h('section',{ref:box,className:'fp fp-w fp-'+ly+' fp-z'+size,style:vars,'aria-label':'Front Page',onKeyDown:e=>{if(e.key==='Escape'){setMenu(false);setQ(null)}}},
     h('div',{className:'fp-card'},searching?h('div',{className:'fp-hd fp-qq'},h('input',{type:'search',value:q,autoFocus:true,onChange:e=>{setQ(e.target.value);setNl(rowsN)},placeholder:'Search today’s papers','aria-label':'Search today’s papers',enterKeyHint:'search',autoCorrect:'off'}),h('button',{className:'fp-ic','aria-label':'Close search',onClick:()=>{vib(4);setQ(null);setNl(rowsN)}},I.x()))
     :h('div',{className:'fp-hd'},h('div',null,h('h2',{className:'fp-h'},'Front Page'),h('small',null,new Date().toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'})+' · '+upd)),
       h('button',{className:'fp-ic','aria-label':'Search the news',onClick:()=>{vib(5);speak(null);setMenu(false);setNl(rowsN);setQ('')}},I.find()),
       h('button',{className:'fp-ic fp-tx','aria-label':'Telugu headlines in Telugu','aria-pressed':lang==='te',onClick:flipLang},'తె'),
-      h('button',{className:'fp-ic','aria-label':'Layout and more','aria-expanded':menu,onClick:()=>{vib(5);setMenu(!menu)}},I.dots())),
+      h('button',{className:'fp-ic','aria-label':'Layout and more','aria-expanded':menu,onClick:()=>{vib(5);setMenu(!menu)}},I.dots()),minBtn()),
     ly==='papers'||size==='s'||searching?null:h('div',{ref:tabRef,className:'fp-tb',role:'group','aria-label':'Which news'},tabs.map(([id,name])=>h('button',{key:id,'aria-pressed':id==='pick'?onePaper:tb===id,'aria-haspopup':id==='pick'?'dialog':undefined,onClick:()=>{vib(4);id==='pick'?setPick(true):setTab(id)}},h('span',null,name,id==='pick'?h('i',{'aria-hidden':true},' ▾'):null)))),
     news,R.player),
     menu?h(Fragment,null,h('div',{className:'fp-sc',onClick:()=>setMenu(false)}),h('div',{className:'fp-mn'},
@@ -419,7 +423,7 @@ function Widget({T,w,ctx,onCfg}){
       mItem('Refresh news',()=>window.InstaNews.refresh(true)),h('button',{onClick:()=>openNews('all')},'Open Newspaper'),
       Object.keys(hidden).length?mItem('Bring back hidden stories',()=>saveHidden({})):null)):null,
     undo?h('div',{className:'fp-to',role:'status'},h('span',null,'Story hidden'),h('button',{onClick:()=>{const o=Object.assign({},hidden);delete o[undo];saveHidden(o);setCur(c=>Object.assign({},c,{[tb]:undo}));setUndo(null)}},'Undo')):null,
-    ctx.hasHot||searching?null:h(Trending,{ctx,st,prefs,hidden,lang,rows:size==='s'?3:size==='l'?8:5,onOpen:(l,i)=>open(l,i,'Trending'),onAll:()=>{vib(5);ctx.trendProps.onSeeAll()}}),
+    ctx.hasHot||searching?null:cfg.trMin?h(HW.MinBar,{T,name:'Trending',ic:'flame',col:'#ff6b3d',style:{width:'100%',margin:0},onOpen:()=>onCfg({trMin:false})}):h(HW.MinCtx.Provider,{value:{name:'Trending',fn:()=>onCfg({trMin:true})}},h(Trending,{ctx,st,prefs,hidden,lang,rows:size==='s'?3:size==='l'?8:5,onOpen:(l,i)=>open(l,i,'Trending'),onAll:()=>{vib(5);ctx.trendProps.onSeeAll()}})),
     pick?h(PaperPick,{T,vars,cur:tb,prefs,setPrefs,st,onPick:id=>{setPick(false);setTab(id)},onClose:()=>setPick(false)}):null,
     R.reader);
 }
@@ -465,7 +469,7 @@ const CSS=`
 .fp-empty{padding:26px 16px 30px;color:var(--sub);font-size:15px;display:grid;gap:12px}
 .fp-sc{position:fixed;inset:0;z-index:4}.fp-mn{position:absolute;right:12px;top:60px;z-index:5;background:var(--bg);border-radius:16px;padding:6px 0;box-shadow:0 10px 30px #0006;width:264px}.fp-mn button{display:block;width:100%;padding:0 16px;font-weight:600;font-size:15px}
 .fp-to{position:absolute;left:14px;right:14px;top:300px;z-index:4;background:var(--ink);color:var(--bg);border-radius:16px;padding:2px 4px 2px 16px;display:flex;align-items:center;font-size:14px}.fp-to span{flex:1}.fp-to button{padding:0 14px;font-weight:700}
-.fp-thd{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 2px 18px}.fp-thd .fp-h{font-size:22px;letter-spacing:-.3px}.fp-thd>div{display:flex;background:var(--in);border-radius:22px}.fp .fp-thd button{padding:0 14px;border-radius:22px;font-size:14px;font-weight:700;color:var(--sub)}.fp .fp-thd [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.fp-thd{display:flex;align-items:center;justify-content:space-between;padding:12px 12px 2px 18px}.fp-thd .fp-h{font-size:22px;letter-spacing:-.3px}.fp-thd .fp-h{flex:1}.fp-thd>div{display:flex;background:var(--in);border-radius:22px}.fp .fp-thd button{padding:0 14px;border-radius:22px;font-size:14px;font-weight:700;color:var(--sub)}.fp .fp-thd [aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .fp-n{font:700 36px/1 Lora,Georgia,serif;min-width:24px}
 .fp .fp-tnone{color:var(--sub);font-size:14px;padding:14px 16px}
 .fp-in{position:fixed;inset:0;z-index:58;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);animation:fp-up .26s cubic-bezier(.2,.8,.2,1)}@keyframes fp-up{from{transform:translateY(60px);opacity:0}}
@@ -488,7 +492,7 @@ const CSS=`
 .fp-fo{padding:2px 16px 8px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.fp-fo p{font-size:14.5px;line-height:1.45;color:var(--sub)}.fp-fo form{display:flex;gap:8px}.fp .fp-fo .fp-go{flex:none;padding:0 18px}.fp-go:disabled{opacity:.45}.fp-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.fp-tags button{display:flex;align-items:center;gap:8px;padding:0 14px;border-radius:22px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:700}.fp-idea button{background:var(--in);color:var(--ink)}.fp-idea small{flex:1 1 100%}
 .fp-plr{display:flex;align-items:center;gap:8px;margin:0 12px 13px;padding:8px 8px 8px 16px;border-radius:18px;background:var(--in)}.fp-plr>span{flex:1;min-width:0}.fp-plr b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fp-plr small{display:block}
 .fp-empty{padding-top:16px}
-@media(max-width:350px){.fp .fp-lk .fp-go{padding:0 8px;font-size:14px}.fp .fp-lk .fp-ln{padding:0 6px}.fp-lk .fp-ln svg{display:none}.fp .fp-lk .fp-ln span{font-size:12px}.fp-hd .fp-h{font-size:19px}.fp-hd small{white-space:nowrap;font-size:12px}}
+@media(max-width:350px){.fp .fp-hd>.fp-ic{width:37px}.fp-hd{padding-left:14px}.fp .fp-lk .fp-go{padding:0 8px;font-size:14px}.fp .fp-lk .fp-ln{padding:0 6px}.fp-lk .fp-ln svg{display:none}.fp .fp-lk .fp-ln span{font-size:12px}.fp-hd .fp-h{font-size:19px}.fp-hd small{white-space:nowrap;font-size:12px}}
 @media(max-height:700px){.fp-p{flex-basis:23%}.fp-bd{gap:7px;padding-top:10px}.fp-bd>p{-webkit-line-clamp:4}.fp-big .fp-p{flex-basis:14%}.fp-big .fp-bd>p{-webkit-line-clamp:3}.fp-bd>.fp-h{-webkit-line-clamp:3}}
 @media(prefers-reduced-motion:reduce){.fp *,.fp-in{transition:none!important;animation:none!important}}`;
 try{if(!document.getElementById('insta-fp-css')){const s=document.createElement('style');s.id='insta-fp-css';s.textContent=CSS;document.head.appendChild(s)}}catch(e){}

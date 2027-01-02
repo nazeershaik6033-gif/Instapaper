@@ -1351,6 +1351,9 @@ const widgetBox=(T,bg,kids,label)=>h('section',{'aria-label':label,style:{margin
 const bgOfW=(T,w)=>widgetBg(T,W_BGS.some(b=>b[0]===(w.cfg||{}).bg)?w.cfg.bg:'paper');
 function useNewsBoot(){useEffect(()=>{let t=0;Promise.resolve(refresh(false)).then(()=>{t=setTimeout(prepareToday,4000)});return()=>clearTimeout(t)},[])}
 
+/* Home's minimise button (home-widgets.js) */
+const minBtn=style=>window.InstaHomeWidgets?h(window.InstaHomeWidgets.MinBtn,{style}):null;
+
 function EpaperWidget({T,w,ctx}){
   const st=useStore();useNewsBoot();
   const [prefs,setPrefs]=usePrefs();
@@ -1374,16 +1377,16 @@ function EpaperWidget({T,w,ctx}){
   const line2=[p.date||'',pages.length?pages.length+' pages':''].filter(Boolean).join(' · ');
   const status=p.loading&&old?'Looking for today’s paper…':old?(p.why==='notyet'?'Yesterday’s paper · today’s isn’t out yet':p.why==='blocked'?'Yesterday’s paper · couldn’t reach Eenadu today':'Yesterday’s paper · looking for today’s'):saved;
   const retry=old&&!p.loading&&p.why!=='notyet'?h('button',{onClick:e=>{e.stopPropagation();vib(5);loadPaper(ed,true)},className:'act95',style:{marginLeft:6,fontSize:11.5,fontWeight:800,color:T.accent||'#0a84ff'}},'Try again'):null;
-  if(size==='s')return widgetBox(T,bg,h('button',{onClick:open,className:'act98',style:{display:'flex',alignItems:'center',gap:12,width:'100%',padding:'11px 14px',textAlign:'left',color:T.fg}},
+  if(size==='s')return widgetBox(T,bg,h('div',{style:{display:'flex',alignItems:'center',paddingRight:14,color:T.fg}},h('button',{onClick:open,className:'act98',style:{display:'flex',alignItems:'center',gap:12,flex:1,minWidth:0,padding:'11px 8px 11px 14px',textAlign:'left',color:T.fg}},
     pic(34,52),h('span',{style:{flex:1,minWidth:0}},h('span',{style:Object.assign({display:'block',fontSize:15,fontWeight:750},ellip)},'Today’s e-paper'),
       h('span',{style:Object.assign({display:'block',fontSize:12,color:T.sub,marginTop:1},ellip)},EDS[ed].name+(line2?' · '+line2:''))),
-    h('span',{style:{fontSize:13,fontWeight:750,color:T.accent||'#0a84ff',flexShrink:0}},'Read ›')),'E-paper');
+    h('span',{style:{fontSize:13,fontWeight:750,color:T.accent||'#0a84ff',flexShrink:0}},'Read ›')),minBtn()),'E-paper');
   const big=size==='l';
   return widgetBox(T,bg,h('div',{style:{padding:'13px 14px 13px'}},
     h('div',{style:{display:'flex',gap:13,alignItems:'stretch'}},
       pic(big?92:74,big?144:116),
       h('div',{style:{flex:1,minWidth:0,display:'flex',flexDirection:'column',gap:6}},
-        h('div',null,h('div',{style:{fontSize:16,fontWeight:800,fontFamily:"'Lora',Georgia,serif"}},'Today’s e-paper'),
+        h('div',null,h('div',{style:{display:'flex',alignItems:'center',fontSize:16,fontWeight:800,fontFamily:"'Lora',Georgia,serif"}},h('span',{style:{flex:1,minWidth:0}},'Today’s e-paper'),minBtn({margin:'-12px -8px -12px 0'})),
           h('div',{style:Object.assign({fontSize:12,color:T.sub,marginTop:2},ellip)},EDS[ed].name+(line2?' · '+line2:'')),
           status?h('div',{style:{display:'flex',alignItems:'center',marginTop:2,minWidth:0}},h('span',{style:Object.assign({fontSize:11.5,fontWeight:700,minWidth:0,color:old?'#b45309':/✓/.test(status)?'#2f9e44':T.sub},ellip)},status),retry):null),
         h('div',{style:{display:'flex',alignItems:'center',gap:8,marginTop:'auto'}},edPick,
@@ -1416,7 +1419,7 @@ function Widget({T,w,ctx}){
       h('span',{style:Object.assign({display:'block',fontSize:11.5,color:T.sub,marginTop:1},ellip)},sub)),
     big&&(flt==='all'||flt==='ee')?h('div',{role:'group','aria-label':'Eenadu headline language',style:{display:'flex',padding:2,borderRadius:R(14),flexShrink:0,background:chip}},
       [['te','తె'],['en','EN']].map(([k,l])=>{const on=lang===k||(lang==='both'&&k==='te');return h('button',{key:k,'aria-pressed':on,onClick:()=>{vib(4);setPrefs({lang:k})},
-        style:{height:26,padding:'0 9px',borderRadius:R(12),fontSize:k==='te'?12.5:11.5,fontWeight:750,fontFamily:k==='te'?TE_FONT:undefined,background:on?T.fg:'transparent',color:on?T.bg:T.sub}},l)})):null);
+        style:{height:26,padding:'0 9px',borderRadius:R(12),fontSize:k==='te'?12.5:11.5,fontWeight:750,fontFamily:k==='te'?TE_FONT:undefined,background:on?T.fg:'transparent',color:on?T.bg:T.sub}},l)})):null,minBtn());
   const filters=papers.length>1?h('div',{role:'tablist','aria-label':'Paper',className:'sy',style:{display:'flex',gap:6,overflowX:'auto',padding:'10px 14px 2px',scrollbarWidth:'none'}},
     [['all','All']].concat(papers.map(k=>[k,k==='bs'?'Business Std':PAPER_NAME[k]])).map(([k,l])=>{const on=flt===k;
       return h('button',{key:k,role:'tab','aria-selected':on,onClick:()=>setFlt(k),className:'act95',style:{flexShrink:0,height:30,padding:'0 12px',borderRadius:R(15),fontSize:12.5,fontWeight:700,whiteSpace:'nowrap',

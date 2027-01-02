@@ -6,13 +6,14 @@
    - + Add widget opens the gallery: 18 kinds, and you can add more than one of each
    Kinds: Front Page and All trending (front-page.js) · Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
    Hot topics · Watch later · This week · Reading a book · From your highlights · Quick save · Saved this week.
-   The list lives in data.settings.homeWidgets: [{id, kind, size:'s'|'m'|'l', cfg:{}}].
+   ⌃ in a widget's header minimises it to a slim bar with its name; tap the bar to open it again.
+   The list lives in data.settings.homeWidgets: [{id, kind, size:'s'|'m'|'l', min, cfg:{}}].
    A Trending widget keeps its own settings in cfg (twCats, twShow…); with none set it uses the app-wide ones.
    Loaded after trend-widget.js and before app.js; app.js globals (h, Icons, Sheet, hexA, isDarkTheme, vibrate, AvatarPic,
    srcOf, ytIdOf, entryThumb, groupColor, fmtAgo, cleanEntryTitle, loadBriefCached) are used at call time. */
 (function(){
 'use strict';
-const {Fragment,useState,useEffect,useMemo,useRef}=React;
+const {Fragment,useState,useEffect,useMemo,useRef,useContext}=React;
 const HOUR=3600000,DAY=86400000;
 const PINK='#ff4d7d';
 const A=(c,a)=>typeof hexA==='function'?hexA(c,a):c;
@@ -61,6 +62,20 @@ const IC={
 };
 const icon=(k,s)=>(IC[k]||IC.spark)(s);
 
+/* ---------- minimise ---------- */
+/* each widget on Home gets {name, fn} here; its header shows MinBtn, which is nothing anywhere else */
+const MinCtx=React.createContext(null);
+function MinBtn({style}){const m=useContext(MinCtx);if(!m)return null;
+  return h('button',{onClick:e=>{e.stopPropagation();vib(6);m.fn()},'aria-label':'Minimise '+m.name,'aria-expanded':true,title:'Minimise',className:'act90',
+    style:Object.assign({width:36,height:44,padding:0,margin:'-7px -8px -7px 0',flexShrink:0,display:'flex',alignItems:'center',justifyContent:'center',color:'inherit',background:'transparent',opacity:.6},style)},SV(19,P('M6 15l6-6 6 6')))}
+function MinBar({T,name,ic,col,onOpen,style}){
+  return h('button',{onClick:()=>{vib(6);onOpen()},'aria-label':'Open '+name,'aria-expanded':false,className:'act98',
+      style:Object.assign({display:'flex',alignItems:'center',gap:11,width:'calc(100% - 32px)',height:54,margin:'0 16px 14px',padding:'0 14px 0 12px',textAlign:'left',background:T.card,color:T.fg,borderRadius:skR(20)},style)},
+    h('span',{style:{width:30,height:30,borderRadius:skR(10),flexShrink:0,background:A(col,.18),color:col,display:'flex',alignItems:'center',justifyContent:'center'}},icon(ic,16)),
+    h('span',{style:{flex:1,minWidth:0,fontSize:15,fontWeight:750,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},name),
+    h('span',{'aria-hidden':true,style:{display:'flex',opacity:.6}},SV(19,P('M6 9l6 6 6-6'))));
+}
+
 /* ---------- pieces every widget uses ---------- */
 function Card({T,k,title,sub,right,onHead,children,pad}){
   const kind=KIND[k]||KINDS[0],col=kind[4];
@@ -71,7 +86,7 @@ function Card({T,k,title,sub,right,onHead,children,pad}){
         h('span',{style:{display:'block',fontSize:15,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},title||kind[1]),
         sub?h('span',{style:{display:'block',fontSize:11.5,color:T.sub,marginTop:1,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},sub):null),
       onHead&&!right?h('span',{'aria-hidden':true,style:{display:'flex',color:T.sub,flexShrink:0}},Icons.chevR(15)):null,
-      right||null),
+      right||null,h(MinBtn)),
     children);
 }
 const more=(T,label,fn)=>h('button',{onClick:()=>{vib(5);fn()},className:'act95',style:{flexShrink:0,fontSize:12.5,fontWeight:700,color:T.accent||'#0a84ff',padding:'4px 2px'}},label||'Open ›');
@@ -508,13 +523,13 @@ function HomeWidgets(props){
             style:{flex:1,minWidth:0,height:'100%',display:'flex',alignItems:'center',gap:11,cursor:'grab'}},
           h('span',{style:{width:36,height:36,borderRadius:skR(11),flexShrink:0,background:A(kd[4],.18),color:kd[4],display:'flex',alignItems:'center',justifyContent:'center'}},icon(kd[3],19)),
           h('span',{style:{minWidth:0}},h('span',{style:{display:'block',fontSize:15,fontWeight:750,color:T.fg,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}},kd[1]),
-            h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:1}},SZ[w.size||'m']))),
+            h('span',{style:{display:'block',fontSize:12,color:T.sub,marginTop:1}},SZ[w.size||'m']+(w.min?' · Minimised':'')))),
         arrow(w,i,-1),arrow(w,i,1),
         h('span',{className:'hw-grip','aria-hidden':true,style:{width:44,height:'100%',flexShrink:0,color:T.sub,display:'flex',alignItems:'center',justifyContent:'center'}},icon('grip',20))),
       on?h('div',{style:{display:'flex',flexWrap:'wrap',gap:8,padding:'2px 12px 12px'}},
         h('div',{role:'group','aria-label':'Size',style:{display:'flex',flex:'1 1 100%',padding:3,borderRadius:skR(14),background:A(T.fg,.08)}},['s','m','l'].map(z=>h('button',{key:z,onClick:()=>{vib(5);patchW(w.id,()=>({size:z}))},'aria-pressed':w.size===z,
           style:{flex:1,height:44,borderRadius:skR(11),fontSize:13.5,fontWeight:700,textAlign:'center',background:w.size===z?T.fg:'transparent',color:w.size===z?T.bg:T.fg}},SZ[z]))),
-        i?act('To top',()=>moveTo(w.id,0)):null,hasSet?act('Set up',()=>setSetup(w.id)):null,act('Remove',()=>remove(w),{color:'#e5342a'})):null)};
+        i?act('To top',()=>moveTo(w.id,0)):null,hasSet?act('Set up',()=>setSetup(w.id)):null,act(w.min?'Open up':'Minimise',()=>{vib(5);patchW(w.id,x=>({min:!x.min}))}),act('Remove',()=>remove(w),{color:'#e5342a'})):null)};
 
   return h('div',{ref:rootRef,className:'hw'+(edit?' hw-edit':''),onClickCapture:swallow,onContextMenu:e=>{if(edit||dragRef.current)e.preventDefault()},style:{position:'relative'}},css,editBar,
     list.length?null:h('div',{style:{margin:'10px 16px 16px',padding:'26px 18px',borderRadius:skR(22),border:'2px dashed '+A(T.fg,.18),textAlign:'center',color:T.sub,fontSize:14,lineHeight:1.5}},
@@ -522,7 +537,8 @@ function HomeWidgets(props){
     /* the widget itself stays in the page, hidden, while you arrange: it keeps its place and doesn't load again */
     list.map((w,i)=>h('div',{key:w.id,ref:el=>{if(el)boxes.current[w.id]=el;else delete boxes.current[w.id]},className:'hw-it',onPointerDown:e=>onDown(e,w.id)},
         edit?tile(w,i):null,
-        h('div',{style:{display:edit?'none':'block'}},h(VIEWS[w.kind],{T,w,ctx,onCfg:patch=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},patch)})),onSize:z=>patchW(w.id,()=>({size:z}))})))),
+        h('div',{style:{display:edit?'none':'block'}},w.min?h(MinBar,{T,name:KIND[w.kind][1],ic:KIND[w.kind][3],col:KIND[w.kind][4],onOpen:()=>patchW(w.id,()=>({min:false}))})
+          :h(MinCtx.Provider,{value:{name:KIND[w.kind][1],fn:()=>patchW(w.id,()=>({min:true}))}},h(VIEWS[w.kind],{T,w,ctx,onCfg:patch=>patchW(w.id,x=>({cfg:Object.assign({},x.cfg||{},patch)})),onSize:z=>patchW(w.id,()=>({size:z}))}))))),
     !edit?h('div',{style:{display:'flex',justifyContent:'center',padding:'2px 0 10px'}},
       h('button',{onClick:()=>{vib(6);const sc=scroller(rootRef.current);ReactDOM.flushSync(()=>setEdit(true));if(sc)sc.scrollTop=0},className:'act95',style:{height:44,padding:'0 18px',borderRadius:skR(22),background:A(T.fg,.07),color:T.sub,fontSize:13.5,fontWeight:700}},'Edit Home')):null,
     gal?h(Gallery,{T,onAdd:addKind,onClose:()=>setGal(false)}):null,
@@ -567,5 +583,5 @@ function ChannelSheet({T,it,brief,onPlay,onFav,onRoutine,onExternal,onClose}){
           subline(T,ago(p.e.publishedMs)+(seen[p.e.url]?' · watched':'')))))));
 }
 
-window.InstaHomeWidgets={HomeWidgets,KINDS,ChannelSheet};
+window.InstaHomeWidgets={MinCtx,MinBtn,MinBar,HomeWidgets,KINDS,ChannelSheet};
 })();
