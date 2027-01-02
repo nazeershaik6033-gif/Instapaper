@@ -1,1 +1,1 @@
-{"id": "auto-uCkqBbDJycQ", "url": "https://www.youtube.com/watch?v=uCkqBbDJycQ", "model": "base", "status": "error", "created": 1798804155, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
+{"id": "auto-uCkqBbDJycQ", "url": "https://www.youtube.com/watch?v=uCkqBbDJycQ", "model": "base", "status": "error", "created": 1798863359, "error": "open() got an unexpected keyword argument 'metadata_errors'"}
