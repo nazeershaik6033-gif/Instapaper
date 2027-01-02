@@ -3,8 +3,8 @@
    - while you arrange, every widget is a small tile, so the whole Home fits on the screen however tall the widgets are
    - drag a tile (from ⠿ at once, from anywhere on it after a short hold), or tap ↑ ↓ to move it one place
    - tap a tile for its size, set-up (⚙), To top and Remove (with Undo)
-   - + Add widget opens the gallery: 18 kinds, and you can add more than one of each
-   Kinds: Front Page and All trending (front-page.js) · Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
+   - + Add widget opens the gallery: 19 kinds, and you can add more than one of each
+   Kinds: Watch (watch.js) · Front Page and All trending (front-page.js) · Newspaper (paper-shorts.js) · Trending (trend-widget.js) · Continue · Up next in a group · Headlines · Favorites · AI briefing · Today's paper ·
    Hot topics · Watch later · This week · Reading a book · From your highlights · Quick save · Saved this week.
    ⌃ in a widget's header minimises it to a slim bar with its name; tap the bar to open it again.
    The list lives in data.settings.homeWidgets: [{id, kind, size:'s'|'m'|'l', min, cfg:{}}].
@@ -23,6 +23,7 @@ const wid=()=>'w'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 /* [kind, name, what it shows, icon, colour, default size, top pick] */
 const KINDS=[
+  ['watch','Watch','Videos as big posters, on subjects you pick','play','#e0457b','m',1],
   ['front','Front Page','News from your papers and what’s trending, seven layouts','news','#c4161c','m',1],
   ['hot','All trending','Google, the papers, videos, Wikipedia and tech in one list','flame','#ff6b3d','m',1],
   ['epaper','E-paper','Today’s Eenadu e-paper: front page, edition, Read','paper','#1565c0','m',1],
@@ -333,7 +334,13 @@ function WHot({T,w,ctx,onCfg}){
   if(!FP||!FP.HotWidget||!window.InstaNews)return h(Card,{T,k:'hot'},quiet(T,'Loading…'));
   return h(FP.HotWidget,{T,w,ctx,onCfg});
 }
-const VIEWS={front:WFront,hot:WHot,epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
+/* Watch (watch.js): posters you tap to play */
+function WWatch({T,w,ctx,onCfg}){
+  const WX=window.InstaWatch;
+  if(!WX||!window.InstaNews)return h(Card,{T,k:'watch'},quiet(T,'Loading…'));
+  return h(WX.Widget,{T,w,ctx,onCfg});
+}
+const VIEWS={watch:WWatch,front:WFront,hot:WHot,epaper:WEpaper,eenadu:WEenadu,trending:WTrending,continue:WContinue,upnext:WUpNext,news:WNews,favorites:WFavorites,ai:WAi,paper:WPaper,topics:WTopics,
   later:WLater,stats:WStats,book:WBook,quote:WQuote,quick:WQuick,saved:WSaved};
 
 /* a widget's own ⚙ (only the kinds with something to set) */

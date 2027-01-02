@@ -147,11 +147,12 @@ function AboutSheet({T,S,p,done,saved,onDone,onSave,onOpen,onClose,toastFn,onSha
 const REEL_BG='#000'; // flat black behind everything: page, top bar and bottom bar are one colour
 const CHEV_DOWN=s=>Svg({size:s},P('M6 9.5l6 6 6-6'));
 const DOC_ICON=s=>Svg({size:s},h('rect',{x:5,y:3.5,width:14,height:17,rx:2.6,stroke:'currentColor',strokeWidth:1.8,fill:'none'}),P('M9 8.5h6M9 12h6M9 15.5h4'));
-function Reels({T,posts,start,isDone,onDone,onAction,onClose,onArticle,articleUrl}){
+/* play: start the first one at once (it was opened by tapping a play button) */
+function Reels({T,posts,start,play,isDone,onDone,onAction,onClose,onArticle,articleUrl}){
   useQ(T);
   /* always light-on-dark over the gradient, whatever the app theme */
   const P={dk:true,fg:'#fff',bg:'#000',a:x=>'rgba(255,255,255,'+x+')',ok:'#7ee29a',shade:x=>'rgba(0,0,0,'+x+')'};
-  const ref=useRef(null);const [idx,setIdx]=useState(start||0);const [playing,setPlaying]=useState(null);const [more,setMore]=useState(false);
+  const ref=useRef(null);const [idx,setIdx]=useState(start||0);const [playing,setPlaying]=useState(play?start||0:null);const [more,setMore]=useState(false);
   const [vidFail,setVidFail]=useState({});const [onlyApp,setOnlyApp]=useState(-1);
   useEffect(()=>{const el=ref.current;if(el)el.scrollTop=(start||0)*el.clientHeight},[]);
   const onScroll=()=>{const el=ref.current;if(!el)return;const i=Math.round(el.scrollTop/Math.max(1,el.clientHeight));if(i!==idx){setIdx(i);setPlaying(null);setMore(false);setOnlyApp(-1)}};
@@ -384,11 +385,11 @@ function SocialFeed({T,S,posts:allPosts,accounts,platform,isDone,onDone,isSaved,
 
 /* its own name: window.InstaSocial belongs to social.js (the browser's YouTube / Instagram / X viewer) */
 /* the video viewer on its own, with its More and caption sheets (used by My Routine's search results) */
-function ReelsHost({T,S,posts,start,isDone,onDone,isSaved,onSave,onOpen,notesOf,onNote,toastFn,onClose,onArticle,articleUrl}){
+function ReelsHost({T,S,posts,start,play,isDone,onDone,isSaved,onSave,onOpen,notesOf,onNote,toastFn,onClose,onArticle,articleUrl}){
   const [sheet,setSheet]=useState(null);
   const act=(k,p)=>{if(k==='share')shareText(displayName(p.it)+(platformOf(p.it)?' on '+((PLAT[platformOf(p.it)]||{}).label||''):''),'',p.e.url);else if(k==='open')onOpen(p);else setSheet({k,p})};
   return h(Fragment,null,
-    toBody(h(Reels,{T,posts,start,isDone,onDone,onAction:act,onClose,onArticle,articleUrl})),
+    toBody(h(Reels,{T,posts,start,play,isDone,onDone,onAction:act,onClose,onArticle,articleUrl})),
     sheet&&sheet.k==='caption'?toBody(h(CaptionSheet,{T,p:sheet.p,note:notesOf(sheet.p.e.url),onNote,onOpen:p=>{setSheet(null);onOpen(p)},onClose:()=>setSheet(null)})):null,
     sheet&&sheet.k==='about'?toBody(h(AboutSheet,{T,S,p:sheet.p,done:isDone(sheet.p),saved:isSaved(sheet.p.e),onDone,onSave,onOpen,onClose:()=>setSheet(null),toastFn,
       onShare:p=>act('share',p),onCaption:p=>setSheet({k:'caption',p})})):null);

@@ -679,7 +679,10 @@ function ShortCard({T,e,i,n,hgt,prefs,setPrefs,ctx,onOpen,onCompare,onPaper}){
 function Shorts({T,list,prefs,setPrefs,ctx,onOpen,onCompare,onPaper,reserve}){
   const ref=useRef(null);const hgt=useFill(ref,reserve||92);
   const [idx,setIdx]=useState(0);
+  /* go to the story that was tapped elsewhere. The page height settles just after opening, so go again when it changes */
+  const goal=useRef(null);
   useEffect(()=>{let id='';try{id=sessionStorage.getItem(FOCUS_KEY)||'';sessionStorage.removeItem(FOCUS_KEY)}catch(x){}
+    if(id)goal.current={id,at:Date.now()};else if(goal.current&&Date.now()-goal.current.at<1500)id=goal.current.id;
     if(!id||!ref.current)return;const k=list.findIndex(e=>e.s.id===id||(e.c&&e.c.members.some(m=>m.id===id)));if(k>0)requestAnimationFrame(()=>{if(ref.current)ref.current.scrollTop=k*hgt})},[list.length,hgt]);
   useEffect(()=>{if(ref.current){ref.current.scrollTop=0;setIdx(0)}},[prefs.paper,prefs.order]);
   const onScroll=ev=>{const k=Math.round(ev.currentTarget.scrollTop/hgt);if(k!==idx)setIdx(k)};
